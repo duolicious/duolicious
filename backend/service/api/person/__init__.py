@@ -1223,7 +1223,10 @@ async def get_update_notifications(
     type: str,
     frequency: str,
 ) -> object:
-    person_uuid = person_uuid_from_token(token)
+    params = dict(
+        person_uuid=person_uuid_from_token(token),
+        frequency=frequency,
+    )
 
     queries: list[tuple[str, Literal['intro', 'chat', 'visitor']]]
     if type == 'Intros':
@@ -1242,11 +1245,6 @@ async def get_update_notifications(
         return 'Invalid type', 400
 
     async with api_tx('READ COMMITTED') as tx:
-        params = dict(
-            person_uuid=person_uuid,
-            frequency=frequency,
-        )
-
         query_results = []
         for q, kind in queries:
             query_results.append((await tx.require_one(q, params))['ok'])
