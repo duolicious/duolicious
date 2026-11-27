@@ -151,6 +151,7 @@ const SignUpBannerCard = ({ prospectHandle }: {
           />
           <View style={{ flex: 1 }}>
             <Pressable
+              role="button"
               onPress={() => showSignUp(true, `Join or sign in${signUpPurpose}`)}
               style={{
                 backgroundColor: appTheme.brandColor,
