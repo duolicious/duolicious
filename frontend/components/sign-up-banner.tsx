@@ -10,6 +10,7 @@ import {
   JOIN_FREE_LABEL,
   hasMobileJoinBar,
   showSignUp,
+  showSignUpFor,
 } from './modal/sign-up-modal';
 import { ButtonWithCenteredText } from './button/centered-text';
 import { TAB_BAR_HEIGHT } from './navigation/tab-bar';
@@ -29,9 +30,9 @@ const useProspectPrompt = (prospectHandle: string | undefined) => {
     messageLabel: prospectName && prospectName.length <= 7
       ? `Message ${prospectName}`
       : undefined,
-    signUpMessage: prospectName && prospectName.length <= 15
-      ? `Join or sign in to message ${prospectName}`
-      : undefined,
+    signUpPurpose: prospectName && prospectName.length <= 15
+      ? ` to message ${prospectName}`
+      : '',
     caption: prospectName && prospectName.length <= 15
       ? `Join free to message ${prospectName}`
       : undefined,
@@ -45,7 +46,7 @@ const SignUpBannerCard = ({ prospectHandle }: {
   const { width: windowWidth } = useWindowDimensions();
   const numActiveUsers = useNumActiveUsers(undefined);
   const isNumActiveUsersInPane = useIsSignedOutCardShown();
-  const { messageLabel, signUpMessage } = useProspectPrompt(prospectHandle);
+  const { messageLabel, signUpPurpose } = useProspectPrompt(prospectHandle);
   const [showNumActiveUsers, setShowNumActiveUsers] = useState(false);
   const [cardWidth, setCardWidth] = useState<number>();
 
@@ -150,7 +151,7 @@ const SignUpBannerCard = ({ prospectHandle }: {
           />
           <View style={{ flex: 1 }}>
             <Pressable
-              onPress={() => showSignUp(true, signUpMessage)}
+              onPress={() => showSignUp(true, `Join or sign in${signUpPurpose}`)}
               style={{
                 backgroundColor: appTheme.brandColor,
                 borderRadius: 999,
@@ -189,7 +190,7 @@ const JoinBar = ({ target, prospectHandle }: {
   const { appTheme } = useAppTheme();
   const insets = useSafeAreaInsets();
   const numActiveUsers = useNumActiveUsers(undefined);
-  const { messageLabel, signUpMessage, caption } =
+  const { messageLabel, signUpPurpose, caption } =
     useProspectPrompt(prospectHandle);
 
   const isAboveTabBar = target === 'search';
@@ -236,14 +237,14 @@ const JoinBar = ({ target, prospectHandle }: {
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <ButtonWithCenteredText
             secondary={true}
-            onPress={() => showSignUp(true, signUpMessage)}
+            onPress={() => showSignUpFor('signIn', signUpPurpose)}
             containerStyle={{ flex: 1, marginTop: 0, marginBottom: 0, height: 48 }}
             textStyle={{ fontWeight: '700' }}
           >
             Sign in
           </ButtonWithCenteredText>
           <ButtonWithCenteredText
-            onPress={() => showSignUp(true, signUpMessage)}
+            onPress={() => showSignUpFor('join', signUpPurpose)}
             containerStyle={{ flex: 1, marginTop: 0, marginBottom: 0, height: 48 }}
             textStyle={{ fontWeight: '700' }}
           >

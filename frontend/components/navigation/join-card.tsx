@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { DefaultText } from '../default-text';
 import { Logo16 } from '../logo';
 import { ButtonWithCenteredText } from '../button/centered-text';
-import { JOIN_FREE_LABEL, showSignUp } from '../modal/sign-up-modal';
+import { JOIN_FREE_LABEL, showSignUpFor } from '../modal/sign-up-modal';
 import { useNumActiveUsers } from '../welcome-screen';
 
 const JoinCard = () => {
@@ -22,14 +22,14 @@ const JoinCard = () => {
         </DefaultText>
       </View>
       <ButtonWithCenteredText
-        onPress={() => showSignUp(true)}
+        onPress={() => showSignUpFor('join')}
         containerStyle={styles.joinButton}
         textStyle={styles.buttonText}
       >
         {JOIN_FREE_LABEL}
       </ButtonWithCenteredText>
       <ButtonWithCenteredText
-        onPress={() => showSignUp(true)}
+        onPress={() => showSignUpFor('signIn')}
         backgroundColor="#ffffff"
         borderWidth={1}
         textColor="#000000"

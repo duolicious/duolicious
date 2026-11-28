@@ -11,8 +11,12 @@ const load = (OS = 'web') => {
 
   const experiments = require('./experiments');
 
-  const variantOf = (experiment: string, variants: readonly [string, ...string[]]): string =>
-    experiments.experimentVariant(experiment, variants);
+  const variantOf = (
+    experiment: string,
+    variants: readonly [string, ...string[]],
+    isExposure?: boolean,
+  ): string =>
+    experiments.experimentVariant(experiment, variants, isExposure);
 
   return { ...experiments, japi, variantOf };
 };
@@ -67,6 +71,15 @@ test('an exposure is reported once per page load', () => {
     experiment: 'hero-copy',
     variant,
   }]]);
+});
+
+test('a variant can be read without reporting an exposure', () => {
+  const { variantOf, japi } = load();
+  const variant = variantOf('hero-copy', ['control', 'short'], false);
+
+  expect(japi).not.toHaveBeenCalled();
+  expect(variantOf('hero-copy', ['control', 'short'])).toBe(variant);
+  expect(japi).toHaveBeenCalledTimes(1);
 });
 
 test('native apps always get the control and report nothing', () => {
