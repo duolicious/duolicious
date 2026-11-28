@@ -18,6 +18,19 @@ const showSignUp = (isVisible: boolean, message?: string) => {
 
 const JOIN_FREE_LABEL = 'Join\xa0free';
 
+const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') => {
+  const isSpecific = experimentVariant(
+    isMobile() ? 'join-modal-heading-mobile' : 'join-modal-heading-desktop',
+    ['control', 'specific']) === 'specific';
+
+  const action =
+    !isSpecific ? 'Join or sign in' :
+    intent === 'join' ? 'Join free' :
+    'Sign in';
+
+  showSignUp(true, `${action}${purpose}`);
+};
+
 const hasMobileJoinBar = (): boolean =>
   isMobile() &&
   experimentVariant('mobile-join-bar', ['control', 'bar']) === 'bar';
@@ -100,6 +113,7 @@ export {
   JOIN_FREE_LABEL,
   hasMobileJoinBar,
   showSignUp,
+  showSignUpFor,
   useShowSignUp,
   SignUpModal,
 };
