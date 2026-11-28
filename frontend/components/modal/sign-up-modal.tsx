@@ -21,7 +21,8 @@ const JOIN_FREE_LABEL = 'Join\xa0free';
 const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') => {
   const isSpecific = experimentVariant(
     isMobile() ? 'join-modal-heading-mobile' : 'join-modal-heading-desktop',
-    ['control', 'specific']) === 'specific';
+    ['control', 'specific'],
+    intent === 'join') === 'specific';
 
   const action =
     !isSpecific ? 'Join or sign in' :

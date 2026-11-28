@@ -36,13 +36,14 @@ const reported = new Set<string>();
 const experimentVariant = <const V extends readonly [string, ...string[]]>(
   experiment: string,
   variants: V,
+  isExposure = true,
 ): V[number] => {
   if (webVisitorId === undefined) return variants[0];
   if (localStorage.getItem('web_visitor_is_member')) return variants[0];
 
   const variant = variants[hash(`${webVisitorId}:${experiment}`) % variants.length];
 
-  if (!reported.has(experiment)) {
+  if (isExposure && !reported.has(experiment)) {
     reported.add(experiment);
     japi('post', '/experiment-exposure', {
       web_visitor_id: webVisitorId,
