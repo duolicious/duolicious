@@ -18,17 +18,22 @@ const OnlineDot = ({
   innerD,
   coreD,
   ringColor,
+  label,
   style,
 }: {
   outerD: number,
   innerD: number,
   coreD?: number,
   ringColor: string,
+  label: string,
   style?: StyleProp<ViewStyle>,
 }) => {
 
   return (
     <View
+      accessible
+      role="img"
+      aria-label={label}
       // Using explicit width/height instead of "aspectRatio: 1" makes the
       // PixelRatio rounding actually take effect in layout.
       style={[
@@ -195,6 +200,7 @@ const OnlineIndicator = ({
         outerD={outerD}
         innerD={innerD}
         ringColor={ringBackgroundColor}
+        label="Online"
         style={style}
       />
     );
@@ -206,6 +212,7 @@ const OnlineIndicator = ({
         innerD={innerD}
         coreD={coreD}
         ringColor={ringBackgroundColor}
+        label="Online recently"
         style={style}
       />
     ) : (

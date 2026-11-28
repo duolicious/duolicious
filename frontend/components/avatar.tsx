@@ -174,11 +174,13 @@ const Avatar = ({
             borderRadius: 999,
           }}
         >
-          <FontAwesomeIcon
-            icon={faLock}
-            size={18}
-            style={{color: appTheme.secondaryColor }}
-          />
+          <View role="img" aria-label="Locked">
+            <FontAwesomeIcon
+              icon={faLock}
+              size={18}
+              style={{color: appTheme.secondaryColor }}
+            />
+          </View>
           {size >= 90 &&
             <DefaultText
               style={{
