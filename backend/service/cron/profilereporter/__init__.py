@@ -9,6 +9,7 @@ from service.cron.cronutil import (
 )
 import asyncio
 import random
+import time
 from collections.abc import Mapping
 from openai import AsyncOpenAI
 from pydantic import BaseModel
@@ -99,8 +100,14 @@ async def report_profiles_once() -> None:
         await tx.execute(Q_SELECT_UNMODERATED_PERSON_ABOUT)
         rows = await tx.fetchall()
 
+    started_at = time.monotonic()
+
     for row in rows:
         await log_stacktrace(lambda: moderate(row))
+
+    logger.info(
+        f"Moderated {len(rows)} bios in "
+        f"{time.monotonic() - started_at:.1f} seconds")
 
 
 async def report_profiles_forever() -> None:
