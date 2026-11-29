@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { LayoutChangeEvent, StyleSheet, View, ViewProps } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Gesture, GestureDetector, PanGesture } from 'react-native-gesture-handler';
 import { useAppTheme } from '../app-theme/app-theme';
@@ -9,6 +9,15 @@ import { LINEAR_SCALE, Scale } from '../scales/scales';
 
 const THUMB_SIZE = 32;
 const PURPLE = '#70f';
+
+const STEP_KEYS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowDown: -1,
+  ArrowRight: 1,
+  ArrowUp: 1,
+  PageDown: -10,
+  PageUp: 10,
+};
 
 type SliderLabel = {
   text: string
@@ -24,7 +33,7 @@ type SliderUnits = {
 const formatSliderValue = (value: number, { valueRewriter }: SliderUnits) =>
   valueRewriter ? valueRewriter(value) : value.toLocaleString('en');
 
-type UnlimitableSlider = { defaultValue: number, unlimitedLabel?: string };
+type UnlimitableSlider = { defaultValue?: number, unlimitedLabel?: string };
 
 const isUnlimitedSliderValue = (slider: UnlimitableSlider, value: number) =>
   !!slider.unlimitedLabel && value === slider.defaultValue;
@@ -36,6 +45,9 @@ const sliderLabel = (
   slider.unlimitedLabel && isUnlimitedSliderValue(slider, value) ?
     { text: slider.unlimitedLabel, isAny: true } :
     { text: formatSliderValue(value, slider), unit: slider.unitsLabel };
+
+const labelText = ({ text, unit }: SliderLabel) =>
+  unit ? `${text} ${unit}` : text;
 
 const rangeSliderLabel = (
   title: string,
@@ -63,6 +75,8 @@ const Slider = ({
   onValuesChange,
   onSlidingComplete,
   scale = LINEAR_SCALE,
+  title,
+  units,
 }: {
   minimumValue: number
   maximumValue: number
@@ -71,6 +85,8 @@ const Slider = ({
   onValuesChange: (values: number[]) => void
   onSlidingComplete?: (values: number[]) => void
   scale?: Scale
+  title: string
+  units: SliderUnits & UnlimitableSlider
 }) => {
   const { appTheme } = useAppTheme();
   const [trackWidth, setTrackWidth] = useState(0);
@@ -82,6 +98,56 @@ const Slider = ({
     range;
   const toValue = (fraction: number) => Math.round(
     scale.scaleValue(minimumValue + fraction * range, minimumValue, maximumValue));
+
+  const keyStep = scale === LINEAR_SCALE ? 1 / range : 0.01;
+  const step = (value: number, steps: number) => {
+    let fraction = toFraction(value);
+    let next = value;
+    while (next === value && fraction >= 0 && fraction <= 1) {
+      fraction += steps * keyStep;
+      next = toValue(Math.min(1, Math.max(0, fraction)));
+    }
+    return next;
+  };
+
+  const thumbProps = (index: number): ViewProps => {
+    const min = values[index - 1] ?? minimumValue;
+    const max = values[index + 1] ?? maximumValue;
+    const change = (value: number) => {
+      const next = values.map((v, j) =>
+        j === index ? Math.min(max, Math.max(min, value)) : v);
+      if (next[index] === values[index]) return;
+      onValuesChange(next);
+      onSlidingComplete?.(next);
+    };
+
+    return {
+      role: 'slider',
+      accessible: true,
+      tabIndex: 0,
+      'aria-label': values.length === 2 ?
+        `${index ? 'Maximum' : 'Minimum'} ${title.toLowerCase()}` :
+        title,
+      'aria-valuemin': min,
+      'aria-valuemax': max,
+      'aria-valuenow': values[index],
+      'aria-valuetext': labelText(sliderLabel(units, values[index])),
+      accessibilityActions: [{ name: 'increment' }, { name: 'decrement' }],
+      onAccessibilityAction: ({ nativeEvent }) => change(step(
+        values[index], nativeEvent.actionName === 'increment' ? 1 : -1)),
+      onKeyDown: (event) => {
+        const steps = STEP_KEYS[event.key];
+        const value =
+          event.key === 'Home' ? min :
+          event.key === 'End' ? max :
+          steps ? step(values[index], steps) :
+          undefined;
+        if (value === undefined) return;
+        event.preventDefault();
+        change(value);
+      },
+    };
+  };
 
   const latest = useRef({
     values, trackWidth, toFraction, toValue, onValuesChange, onSlidingComplete,
@@ -176,17 +242,25 @@ const Slider = ({
           left={fraction * trackWidth}
           hollow={hollow[i]}
           isDragging={draggingIndex === i}
+          accessibilityProps={thumbProps(i)}
         />
       )}
     </View>
   );
 };
 
-const SliderThumb = ({ gesture, left, hollow, isDragging }: {
+const SliderThumb = ({
+  gesture,
+  left,
+  hollow,
+  isDragging,
+  accessibilityProps,
+}: {
   gesture: PanGesture
   left: number
   hollow: boolean
   isDragging: boolean
+  accessibilityProps: ViewProps
 }) => {
   const { appTheme } = useAppTheme();
   const { hovered, hoverProps } = useHover();
@@ -195,6 +269,7 @@ const SliderThumb = ({ gesture, left, hollow, isDragging }: {
     <GestureDetector gesture={gesture}>
       <Animated.View
         {...hoverProps}
+        {...accessibilityProps}
         style={[
           styles.thumb,
           {
@@ -226,7 +301,7 @@ const SliderValue = ({ label, inHeading = false }: {
             { color: appTheme.brandColor, fontWeight: '600' },
         ]}
       >
-        {label.unit ? `${label.text} ${label.unit}` : label.text}
+        {labelText(label)}
       </DefaultText>
     );
   }
