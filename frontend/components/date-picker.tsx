@@ -185,6 +185,8 @@ const DatePicker = forwardRef((
         </View>
       </View>
       <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
         style={{
           zIndex: -1,
           elevation: -1,
