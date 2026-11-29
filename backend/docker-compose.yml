@@ -181,7 +181,8 @@ services:
       DUO_CRON_AUDIO_CLEANER_DRY_RUN: ${DUO_CRON_AUDIO_CLEANER_DRY_RUN:-false}
       DUO_CRON_AUDIO_CLEANER_POLL_SECONDS: '1'
 
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-unused-in-dev-env}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://openaimock:3006/v1}
       DUO_VERIFICATION_IMAGE_BASE_URL: http://s3mock:9090/s3-mock-bucket
       DUO_VERIFICATION_MOCK_RESPONSE_FILE: test/input/verification-mock-response-file
       DUO_CRON_CLUB_SEO_MOCK_DESCRIPTION: 'A friendly description for this club.'
@@ -235,6 +236,13 @@ services:
 
     ports:
       - "3002:3002"
+
+  openaimock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: openaimock
 
   spotifymock:
     build:

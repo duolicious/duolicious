@@ -316,10 +316,14 @@ def _should_shadow_ban(
     return bot_report_count >= SHADOW_BAN_REPORT_THRESHOLD
 
 
-async def shadow_ban_by_human(tx: Tx, object_uuid: str) -> list[int]:
+async def shadow_ban(
+    tx: Tx,
+    object_uuid: str,
+    shadow_banned_by: Literal['human', 'model'],
+) -> list[int]:
     cur = await tx.execute(
         Q_SHADOW_BAN,
-        params=dict(object_uuid=object_uuid, shadow_banned_by='human'))
+        params=dict(object_uuid=object_uuid, shadow_banned_by=shadow_banned_by))
 
     return [row['id'] for row in await cur.fetchall()]
 
@@ -372,8 +376,11 @@ async def skip_by_uuid(
                 ),
             )
 
-        if is_shadow_banned:
-            banned_ids = await shadow_ban_by_human(tx, object_uuid)
+        if source == 'profile reporter':
+            banned_ids = await shadow_ban(tx, object_uuid, 'model')
+            is_shadow_banned = bool(banned_ids)
+        elif is_shadow_banned:
+            banned_ids = await shadow_ban(tx, object_uuid, 'human')
 
     await count_network_activity('shadow_bans', banned_ids)
 
@@ -386,7 +393,7 @@ async def skip_by_uuid(
             is_shadow_banned=is_shadow_banned,
             underage_source=(
                 source
-                if is_underage_member_report or source == 'chat model'
+                if source == 'chat model' or is_underage_report(reason)
                 else None),
             messages=messages,
         )
