@@ -20,16 +20,16 @@ const JOIN_FREE_LABEL = 'Join\xa0free';
 
 const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') => {
   const isSpecific = experimentVariant(
-    isMobile() ? 'join-modal-heading-mobile' : 'join-modal-heading-desktop',
+    isMobile() ? 'modal-heading-mobile' : 'modal-heading-desktop',
     ['control', 'specific'],
     intent === 'join') === 'specific';
 
-  const action =
-    !isSpecific ? 'Join or sign in' :
-    intent === 'join' ? 'Join free' :
-    'Sign in';
+  const heading =
+    !isSpecific ? `Join or sign in${purpose}` :
+    intent === 'join' ? `Create your free account${purpose}` :
+    `Sign in${purpose || ' to Duolicious'}`;
 
-  showSignUp(true, `${action}${purpose}`);
+  showSignUp(true, heading);
 };
 
 const hasMobileJoinBar = (): boolean =>
