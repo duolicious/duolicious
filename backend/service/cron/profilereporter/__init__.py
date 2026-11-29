@@ -40,17 +40,26 @@ from other members or to sell something, for example "looking for paypigs",
 "I want to be spoiled", "I sell content", "my throne is: ...", findom, wanting
 a sugar daddy, or sharing a paid-content, wishlist or payment handle. False
 for mentioning a job, wanting a partner who has a job, or offering to pay.
+
+offers_money: true if the author implies they will give money or gifts to
+other members in exchange for dating, company or sex, for example looking for
+a sugar baby, calling themselves a sugar daddy or sugar mommy, "I'll spoil
+you", offering an allowance or an arrangement, or wanting to be someone's
+paypig. False for offering to pay for a date, having a good job, or being
+generous in a general sense.
 """.strip()
 
 
 class Verdict(BaseModel):
     confesses_minor: bool
     seeks_money: bool
+    offers_money: bool
 
 
 async def classify(about: str) -> Verdict:
     if not about.strip():
-        return Verdict(confesses_minor=False, seeks_money=False)
+        return Verdict(
+            confesses_minor=False, seeks_money=False, offers_money=False)
 
     completion = await AsyncOpenAI().chat.completions.parse(
         model=PROFILE_REPORTER_MODEL,
@@ -77,6 +86,7 @@ async def moderate(row: Mapping[str, str]) -> None:
     violations = [
         *(['Child safety'] if verdict.confesses_minor else []),
         *(['Asking for money'] if verdict.seeks_money else []),
+        *(['Offering money'] if verdict.offers_money else []),
     ]
 
     logger.info(f"{row['object_uuid']} violations: {violations}")

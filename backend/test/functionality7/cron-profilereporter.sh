@@ -16,11 +16,12 @@ delete_emails
 ../util/create-user.sh user2 0 0
 ../util/create-user.sh user3 0 0
 ../util/create-user.sh user4 0 0
+../util/create-user.sh user5 0 0
 ../util/create-user.sh reporterbot 0 0
 
 q "update person set roles = '{\"bot\", \"mod\"}' where name = 'reporterbot'"
 
-set_gold false "name in ('user1', 'user2', 'user3')"
+set_gold false "name in ('user1', 'user2', 'user3', 'user5')"
 
 shadow_banned_by () {
   q "select coalesce(shadow_banned_by::text, 'nobody') from person where name = '$1'"
@@ -80,3 +81,14 @@ get_emails | grep -qF 'Automatically lodged report: Asking for money'
 
 [[ "$(shadow_banned_by user3)" == model ]]
 [[ "$(shadow_banned_by user4)" == nobody ]]
+
+delete_emails
+
+assume_role user5
+jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
+
+assert_eventually 1 report_subjects '[automoded - shadow banned]'
+[[ "$(report_subjects '[underage')" == 0 ]]
+get_emails | grep -qF 'Automatically lodged report: Offering money'
+
+[[ "$(shadow_banned_by user5)" == model ]]

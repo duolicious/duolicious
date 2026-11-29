@@ -19,6 +19,7 @@ app.post('/v1/chat/completions', (req, res) => {
         content: JSON.stringify({
           confesses_minor: /\b17\b/.test(bio),
           seeks_money: /paypigs/.test(bio),
+          offers_money: /sugar baby/.test(bio),
         }),
       },
     }],
