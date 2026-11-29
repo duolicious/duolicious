@@ -364,11 +364,13 @@ const ProfileCard = ({
             alignItems: 'center',
           }}
         >
-          <FontAwesomeIcon
-            icon={faLock}
-            size={sizeForCardWidth(cardWidth, 18, 30)}
-            style={{color: 'white'}}
-          />
+          <View role="img" aria-label="Locked">
+            <FontAwesomeIcon
+              icon={faLock}
+              size={sizeForCardWidth(cardWidth, 18, 30)}
+              style={{color: 'white'}}
+            />
+          </View>
           <DefaultText
             style={{
               color: 'white',

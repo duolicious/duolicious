@@ -193,6 +193,9 @@ const VisitorsItemContent = ({
         >
           {dataItem.is_new &&
             <View
+              accessible
+              role="img"
+              aria-label="New"
               style={{
                 backgroundColor: appTheme.brandColor,
                 height: 12,
