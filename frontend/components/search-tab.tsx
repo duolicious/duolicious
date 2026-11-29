@@ -36,7 +36,6 @@ import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { encodedAnonymousAnswers } from '../events/anonymous-answers';
 import { getPublicSearchFilters } from '../events/public-search-filters';
 import { experimentVariant } from '../api/experiments';
-import { DefaultText } from './default-text';
 import { genders } from '../data/option-groups';
 import {
   areSearchResultsRecent,
@@ -65,23 +64,6 @@ type SearchScreenProps = CompositeScreenProps<
 const styles = StyleSheet.create({
   safeAreaView: {
     flex: 1,
-  },
-  pitch: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 4,
-  },
-  pitchHeading: {
-    fontSize: 24,
-    fontWeight: '900',
-    textAlign: 'center',
-    textWrap: 'balance',
-  },
-  pitchBody: {
-    fontSize: 16,
-    lineHeight: 22,
-    textAlign: 'center',
-    textWrap: 'balance',
   },
   listContainerStyle: {
     paddingTop: 0,
@@ -120,17 +102,6 @@ const SearchTab = () => {
 };
 
 const ProfileCardMemo = memo(ProfileCard);
-
-const SearchPitch = () => (
-  <View style={styles.pitch}>
-    <DefaultText style={styles.pitchHeading}>
-      Touch grass? No. Touch hearts.
-    </DefaultText>
-    <DefaultText style={styles.pitchBody}>
-      100% free messaging and matching because monetizing loneliness is cringe.
-    </DefaultText>
-  </View>
-);
 
 type PageItem = {
   prospect_person_id: number
@@ -233,9 +204,6 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
 
   const selectedClub = useSearchClub();
   const hasClubRow = !isPublic;
-  const hasPitch = isPublic && experimentVariant(
-    isMobile() ? 'search-pitch-mobile' : 'search-pitch-desktop',
-    ['control', 'pitch']) === 'pitch';
 
   const [isFiltersHintDismissed, setIsFiltersHintDismissed] = useState(true);
 
@@ -308,8 +276,8 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
     [selectedClub, isPublic]);
 
   const listHeaderComponent = useMemo(
-    () => hasClubRow ? <ClubRow /> : hasPitch ? <SearchPitch /> : null,
-    [hasClubRow, hasPitch]);
+    () => hasClubRow ? <ClubRow /> : null,
+    [hasClubRow]);
 
   const cardWidth = (width ?? 0) / numColumns;
 

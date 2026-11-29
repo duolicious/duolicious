@@ -32,10 +32,6 @@ const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') => {
   showSignUp(true, heading);
 };
 
-const hasMobileJoinBar = (): boolean =>
-  isMobile() &&
-  experimentVariant('mobile-join-bar', ['control', 'bar']) === 'bar';
-
 const useShowSignUp = () => {
   const [isVisible, setIsVisible] = useState<boolean>(
     () => lastEvent<boolean>('show-sign-up') ?? false);
@@ -112,7 +108,6 @@ const SignUpModal = () => {
 
 export {
   JOIN_FREE_LABEL,
-  hasMobileJoinBar,
   showSignUp,
   showSignUpFor,
   useShowSignUp,
