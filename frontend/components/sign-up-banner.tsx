@@ -8,7 +8,6 @@ import { isMobile, viewportPosition } from '../util/util';
 import { useAppTheme } from '../app-theme/app-theme';
 import {
   JOIN_FREE_LABEL,
-  hasMobileJoinBar,
   showSignUp,
   showSignUpFor,
 } from './modal/sign-up-modal';
@@ -67,7 +66,7 @@ const SignUpBannerCard = ({ prospectHandle }: {
     <View
       style={{
         position: viewportPosition(),
-        bottom: isMobile() ? 70 : 20,
+        bottom: 20,
         left: 0,
         right: 0,
         height: 100,
@@ -264,12 +263,12 @@ const SignUpBanner = () => {
     return null;
   }
 
-  if (target === 'search' && !isMobile()) {
-    return null;
+  if (isMobile()) {
+    return <JoinBar target={target} prospectHandle={prospectHandle} />;
   }
 
-  if (hasMobileJoinBar()) {
-    return <JoinBar target={target} prospectHandle={prospectHandle} />;
+  if (target === 'search') {
+    return null;
   }
 
   return <SignUpBannerCard prospectHandle={prospectHandle} />;
