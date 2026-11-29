@@ -27,4 +27,6 @@ WHERE
     person.id = unmoderated_person.person_id
 AND
     person.uuid = %(uuid)s
+AND
+    person.about = %(about)s
 """

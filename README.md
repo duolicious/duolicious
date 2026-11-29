@@ -88,8 +88,8 @@ localhost ports, so the web app talks to your local backend with no extra
 configuration.
 
 The local `docker compose up` stack runs without any secrets — it mocks the
-OpenAI-backed features (account verification and club SEO descriptions), so you
-don't need a key for development.
+OpenAI-backed features (account verification, club SEO descriptions and bio
+moderation), so you don't need a key for development.
 
 A real deployment **requires** `OPENAI_API_KEY`: the cron container won't start
 without it, so a misconfigured deploy fails fast instead of silently shipping

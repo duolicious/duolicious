@@ -1,0 +1,10 @@
+{
+  "name": "openaimock",
+  "version": "1.0.0",
+  "description": "Mocks OpenAI's chat completions endpoint during tests.",
+  "main": "index.js",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

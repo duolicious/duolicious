@@ -9,13 +9,26 @@ set -ex
 
 q "delete from person"
 q "delete from unmoderated_person"
+q "delete from network_activity"
 delete_emails
 
 ../util/create-user.sh user1 0 0
 ../util/create-user.sh user2 0 0
+../util/create-user.sh user3 0 0
+../util/create-user.sh user4 0 0
 ../util/create-user.sh reporterbot 0 0
 
 q "update person set roles = '{\"bot\", \"mod\"}' where name = 'reporterbot'"
+
+set_gold false "name in ('user1', 'user2', 'user3')"
+
+shadow_banned_by () {
+  q "select coalesce(shadow_banned_by::text, 'nobody') from person where name = '$1'"
+}
+
+report_subjects () {
+  get_emails | grep -F 'Report:' | grep -cF "$1" || true
+}
 
 assume_role user1
 jc PATCH /profile-info -d '{ "about": "18. just looking for friends" }'
@@ -42,6 +55,28 @@ diff -u --color \
   <(_get_emails) \
   ../../test/fixtures/cron-emails-profilereporter
 
-! get_emails | grep -F 'Report:' | grep -F '[underage'
+[[ "$(report_subjects '[automoded - shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[underage')" == 1 ]]
+
+[[ "$(shadow_banned_by user1)" == nobody ]]
+[[ "$(shadow_banned_by user2)" == model ]]
+[[ "$(q "select round(sum(shadow_bans)) from network_activity")" == 1 ]]
+[[ "$(q "select count(*) from unmoderated_person")" == 0 ]]
 
 [[ "$(q "select required_verification_level_id from person where name = 'user2'")" == 1 ]]
+
+delete_emails
+
+assume_role user3
+jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
+
+assume_role user4
+jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
+
+assert_eventually 2 report_subjects 'Report:'
+[[ "$(report_subjects '[automoded - shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[underage')" == 0 ]]
+get_emails | grep -qF 'Automatically lodged report: Asking for money'
+
+[[ "$(shadow_banned_by user3)" == model ]]
+[[ "$(shadow_banned_by user4)" == nobody ]]
