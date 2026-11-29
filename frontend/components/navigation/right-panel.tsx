@@ -93,6 +93,7 @@ const SponsoredRightPanelContent = () => {
       <a
         href={partner.link}
         target="_blank"
+        aria-label={partner.name}
         style={{
           display: 'block',
           width: '100%',
@@ -103,6 +104,7 @@ const SponsoredRightPanelContent = () => {
         }}
       >
         <img
+          aria-hidden
           src={`${PARTNER_URL}/${partner.file}`}
           style={{
             width: '100%',
