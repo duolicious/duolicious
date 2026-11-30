@@ -36,6 +36,10 @@ import { OnlineIndicator } from './online-indicator';
 import * as _ from 'lodash';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useProfileLink } from '../navigation/use-profile-link';
+import { useIsWebLoggedOut } from '../events/signed-in-user';
+import { anonymousAnswers } from '../events/anonymous-answers';
+import { experimentVariant } from '../api/experiments';
+import { isMobile } from '../util/util';
 
 // This component wouldn't need to exist if expo-image (and expo itself (and the
 // JS eco system generally)) wasn't buggy trash. This fixes an issue on
@@ -190,6 +194,17 @@ const PhotoOrSkeleton_ = ({
 
 const PhotoOrSkeleton = memo(PhotoOrSkeleton_);
 
+const ONLINE_INDICATOR_OVERHANG = 4;
+
+const hasMatchPercentage = (isPublic: boolean): boolean =>
+  !isPublic ||
+  anonymousAnswers.length > 0 ||
+  experimentVariant(
+    isMobile()
+      ? 'default-match-percentage-mobile'
+      : 'default-match-percentage-desktop',
+    ['control', 'hidden']) === 'control';
+
 const ProfileCard = ({
   item,
   numColumns,
@@ -216,6 +231,10 @@ const ProfileCard = ({
   } = item;
 
   const { appTheme } = useAppTheme();
+
+  const isPublic = useIsWebLoggedOut();
+
+  const [onlineIndicatorWidth, setOnlineIndicatorWidth] = useState(0);
 
   const { isSkipped, wasPostSkipFiredInThisSession } = useSkipped(personUuid);
 
@@ -281,9 +300,10 @@ const ProfileCard = ({
         <UserDetails
           name={name}
           age={age}
-          matchPercentage={matchPercentage}
+          matchPercentage={hasMatchPercentage(isPublic) ? matchPercentage : null}
           verified={verified}
           cardWidth={cardWidth}
+          onlineIndicatorWidth={onlineIndicatorWidth}
         />
         {onlineStatus === 'offline' && prospectMessagedPersonState &&
           <View
@@ -319,17 +339,21 @@ const ProfileCard = ({
           </View>
         }
       </View>
-      <OnlineIndicator
-        personUuid={personUuid}
-        size={24}
-        borderWidth={4}
-        ringColor={surfaceColor}
+      <View
         style={{
           position: 'absolute',
-          bottom: -4,
-          right: -4,
+          bottom: -ONLINE_INDICATOR_OVERHANG,
+          right: -ONLINE_INDICATOR_OVERHANG,
         }}
-      />
+        onLayout={(e) => setOnlineIndicatorWidth(e.nativeEvent.layout.width)}
+      >
+        <OnlineIndicator
+          personUuid={personUuid}
+          size={24}
+          borderWidth={4}
+          ringColor={surfaceColor}
+        />
+      </View>
       {isSkipped && wasPostSkipFiredInThisSession &&
         <View
           style={{
@@ -402,12 +426,21 @@ const ProfileCard = ({
 const sizeForCardWidth = (cardWidth: number, min: number, max: number) =>
   min + (max - min) * _.clamp((cardWidth - 140) / (180 - 140), 0, 1);
 
-const UserDetails = ({name, age, matchPercentage, verified, cardWidth, ...rest}: {
+const UserDetails = ({
+  name,
+  age,
+  matchPercentage,
+  verified,
+  cardWidth,
+  onlineIndicatorWidth,
+  ...rest
+}: {
   name: string,
   age: number,
-  matchPercentage: number,
+  matchPercentage: number | null,
   verified: boolean,
   cardWidth: number,
+  onlineIndicatorWidth: number,
   containerStyle?: ViewStyle,
 }) => {
   const {
@@ -431,6 +464,9 @@ const UserDetails = ({name, age, matchPercentage, verified, cardWidth, ...rest}:
           flexDirection: 'row',
           gap: sizeForCardWidth(cardWidth, 5, 7),
           alignItems: 'flex-end',
+          paddingRight: matchPercentage === null
+            ? Math.max(0, onlineIndicatorWidth - ONLINE_INDICATOR_OVERHANG)
+            : 0,
         }}
       >
         <DefaultText style={{
@@ -451,16 +487,18 @@ const UserDetails = ({name, age, matchPercentage, verified, cardWidth, ...rest}:
           />
         }
       </View>
-      <DefaultText
-        style={{
-          fontSize: sizeForCardWidth(cardWidth, 12, 14),
-          fontWeight: '500',
-          color: 'white',
-          alignSelf: 'flex-start',
-        }}
-      >
-        {matchPercentage}% Match
-      </DefaultText>
+      {matchPercentage !== null &&
+        <DefaultText
+          style={{
+            fontSize: sizeForCardWidth(cardWidth, 12, 14),
+            fontWeight: '500',
+            color: 'white',
+            alignSelf: 'flex-start',
+          }}
+        >
+          {matchPercentage}% Match
+        </DefaultText>
+      }
     </View>
   );
 };
