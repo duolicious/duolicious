@@ -73,7 +73,7 @@ const InboxDivider = ({ label }: { label: string }) => {
   return (
     <View style={styles.divider}>
       <View style={lineStyle} />
-      <DefaultText style={styles.dividerText}>
+      <DefaultText role="heading" aria-level={2} style={styles.dividerText}>
         {label}
       </DefaultText>
       <View style={lineStyle} />
@@ -356,6 +356,8 @@ const InboxTitle = ({ showConnecting }: { showConnecting: boolean }) => {
   return (
     <View>
       <DefaultText
+        role="heading"
+        aria-level={1}
         style={{
           fontWeight: '700',
           fontSize: 20,

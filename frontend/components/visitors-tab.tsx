@@ -295,6 +295,8 @@ const VisitorsTab = () => {
     <View style={styles.safeAreaView}>
       <TopNavBar>
         <DefaultText
+          role="heading"
+          aria-level={1}
           style={{
             fontWeight: '700',
             fontSize: 20,

@@ -65,6 +65,8 @@ const sideMargins = {
 const Subtitle = ({children}: {children: React.ReactNode}) => {
   return (
     <DefaultText
+      role="heading"
+      aria-level={2}
       style={{
         fontSize: 16,
         fontWeight: '600',
@@ -139,6 +141,8 @@ const Header = ({
         }}
       >
         <DefaultText
+          role="heading"
+          aria-level={1}
           style={{
             width: '100%',
             paddingLeft: 50,

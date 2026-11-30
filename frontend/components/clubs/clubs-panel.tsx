@@ -246,7 +246,7 @@ const ClubsPanel = () => {
                 marginHorizontal: 2,
               }}
             >
-              <DefaultText style={{ fontSize: 13, fontWeight: '700' }}>
+              <DefaultText role="heading" aria-level={2} style={{ fontSize: 13, fontWeight: '700' }}>
                 {isManaging ? 'Your clubs' : 'Filter search by your clubs'}
               </DefaultText>
               <Pressable role="button" onPress={() => setIsManaging(!isManaging)} hitSlop={10}>
@@ -339,6 +339,8 @@ const ClubsPanel = () => {
           </>
         }
         <DefaultText
+          role="heading"
+          aria-level={2}
           style={{
             fontSize: 13,
             fontWeight: '700',
