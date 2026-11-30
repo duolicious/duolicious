@@ -59,6 +59,11 @@ const UNTREATED_SORT_OPTIONS: SortOption[] = [
 
 const INTRO_TEST_EXPERIMENT = 'inbox-sort';
 
+// Exposures weren't reported when the test began. Members who joined before
+// they were are left out, because they'd only be reported if they came back,
+// which those the test drove away wouldn't.
+const LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES = 405279;
+
 type IntroTestVariant = 'control' | 'intros-matches-newest' | 'intros-newest';
 
 const INTRO_TEST_VARIANTS: IntroTestVariant[] = [
@@ -104,13 +109,14 @@ const reportIntroTestExposure = (
   section: Section,
   conversations: string[] | null,
 ): void => {
-  const personUuid = getSignedInUser()?.personUuid;
+  const signedInUser = getSignedInUser();
   const variant = getIntroTestVariant();
 
-  if (personUuid === undefined || variant === null) return;
+  if (signedInUser === undefined || variant === null) return;
+  if (signedInUser.personId <= LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES) return;
   if (section !== 'intros' || !conversations?.length) return;
 
-  reportMemberExposure(personUuid, INTRO_TEST_EXPERIMENT, variant);
+  reportMemberExposure(signedInUser.personUuid, INTRO_TEST_EXPERIMENT, variant);
 };
 
 /**

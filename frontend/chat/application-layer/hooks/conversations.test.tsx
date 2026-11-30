@@ -204,30 +204,30 @@ describe('reportIntroTestExposure', () => {
   it('reports each group once it is shown an intro', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
 
-    signIn(402448);
+    signIn(405280);
     reportIntroTestExposure('intros', ['a']);
 
-    signIn(402449);
+    signIn(405281);
     reportIntroTestExposure('intros', ['a']);
 
-    signIn(402450);
+    signIn(405282);
     reportIntroTestExposure('intros', ['a']);
 
-    signIn(402451);
+    signIn(405283);
     reportIntroTestExposure('intros', ['a']);
 
     expect(jest.mocked(reportMemberExposure).mock.calls).toEqual([
-      ['uuid-402448', 'inbox-sort', 'intros-matches-newest'],
-      ['uuid-402449', 'inbox-sort', 'control'],
-      ['uuid-402450', 'inbox-sort', 'intros-newest'],
-      ['uuid-402451', 'inbox-sort', 'control'],
+      ['uuid-405280', 'inbox-sort', 'intros-matches-newest'],
+      ['uuid-405281', 'inbox-sort', 'control'],
+      ['uuid-405282', 'inbox-sort', 'intros-newest'],
+      ['uuid-405283', 'inbox-sort', 'control'],
     ]);
   });
 
   it('waits until an intro is shown', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
 
-    signIn(402456);
+    signIn(405284);
     reportIntroTestExposure('intros', null);
     reportIntroTestExposure('intros', []);
     reportIntroTestExposure('chats', ['a']);
@@ -242,12 +242,16 @@ describe('reportIntroTestExposure', () => {
   });
 
   it('reports nothing for people outside the test', () => {
-    signIn(402460);
+    signIn(405288);
     reportIntroTestExposure('intros', ['a']);
 
     jest.replaceProperty(Platform, 'OS', 'web');
 
     signIn(402440);
+    reportIntroTestExposure('intros', ['a']);
+
+    // In the test, but joined before exposures were reported
+    signIn(405279);
     reportIntroTestExposure('intros', ['a']);
 
     setSignedInUser(undefined);
