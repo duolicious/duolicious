@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
-import { japi } from '../../../api/api';
+import { reportMemberExposure } from '../../../api/experiments';
 import { Inbox, Conversation, getInbox } from '../index';
 import {
   lastEvent,
@@ -96,8 +96,6 @@ const getSortOptions = (): SortOption[] => {
   return variant ? INTRO_TEST_SORT_OPTIONS[variant] : UNTREATED_SORT_OPTIONS;
 };
 
-const introTestExposedPersonIds = new Set<number>();
-
 // The test only changes how intros are ordered, so someone is exposed to it
 // once they're shown at least one intro, whichever group they're in. Counting
 // everyone who signs up instead would dilute the test with people who never
@@ -106,19 +104,13 @@ const reportIntroTestExposure = (
   section: Section,
   conversations: string[] | null,
 ): void => {
-  const personId = getSignedInUser()?.personId;
+  const personUuid = getSignedInUser()?.personUuid;
   const variant = getIntroTestVariant();
 
-  if (personId === undefined || variant === null) return;
+  if (personUuid === undefined || variant === null) return;
   if (section !== 'intros' || !conversations?.length) return;
-  if (introTestExposedPersonIds.has(personId)) return;
 
-  introTestExposedPersonIds.add(personId);
-
-  japi('post', '/person-experiment-exposure', {
-    experiment: INTRO_TEST_EXPERIMENT,
-    variant,
-  });
+  reportMemberExposure(personUuid, INTRO_TEST_EXPERIMENT, variant);
 };
 
 /**

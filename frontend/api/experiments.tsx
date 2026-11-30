@@ -55,8 +55,58 @@ const experimentVariant = <const V extends readonly [string, ...string[]]>(
   return variant;
 };
 
+// Members' exposures are stored alongside visitors', under a one-way hash of
+// the member's UUID in place of a visitor ID. An exposure can be matched to an
+// account while the account exists, by hashing each account's UUID, but it
+// doesn't say whose it was once the account is deleted.
+const memberExposureId = async (personUuid: string): Promise<string> => {
+  const digest = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(personUuid));
+
+  const hex = Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join('-');
+};
+
+const reportedMemberExposures = new Set<string>();
+
+// For experiments which assign members to variants themselves, rather than
+// assigning visitors with `experimentVariant`
+const reportMemberExposure = async (
+  personUuid: string,
+  experiment: string,
+  variant: string,
+): Promise<void> => {
+  if (Platform.OS !== 'web') return;
+
+  const key = `${personUuid}:${experiment}`;
+
+  if (reportedMemberExposures.has(key)) return;
+  reportedMemberExposures.add(key);
+
+  try {
+    await japi('post', '/experiment-exposure', {
+      web_visitor_id: await memberExposureId(personUuid),
+      experiment,
+      variant,
+    });
+  } catch {
+    // Hashing is unavailable outside secure contexts
+    return;
+  }
+};
+
 export {
   webVisitorId,
   markWebVisitorAsMember,
   experimentVariant,
+  reportMemberExposure,
 };

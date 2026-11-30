@@ -17,8 +17,10 @@ jest.mock('../../../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 
-jest.mock('../../../api/api', () => ({
-  japi: jest.fn(async () => ({})),
+jest.mock('../../../api/experiments', () => ({
+  ...jest.requireActual<typeof import('../../../api/experiments')>(
+    '../../../api/experiments'),
+  reportMemberExposure: jest.fn(async () => undefined),
 }));
 
 import { Platform } from 'react-native';
@@ -28,7 +30,7 @@ import {
   reportIntroTestExposure,
   sortConversations,
 } from './conversations';
-import { japi } from '../../../api/api';
+import { reportMemberExposure } from '../../../api/experiments';
 import { Conversation, Inbox } from '../index';
 import { setSignedInUser } from '../../../events/signed-in-user';
 
@@ -185,7 +187,7 @@ describe('getSortOptions', () => {
 describe('reportIntroTestExposure', () => {
   const signIn = (personId: number) => setSignedInUser({
     personId,
-    personUuid: '',
+    personUuid: `uuid-${personId}`,
     units: 'Metric',
     sessionToken: '',
     pendingClub: null,
@@ -193,14 +195,9 @@ describe('reportIntroTestExposure', () => {
     hasGold: false,
   });
 
-  const exposure = (variant: string) => ['post', '/person-experiment-exposure', {
-    experiment: 'inbox-sort',
-    variant,
-  }];
-
   afterEach(() => {
     jest.restoreAllMocks();
-    jest.mocked(japi).mockClear();
+    jest.mocked(reportMemberExposure).mockClear();
     setSignedInUser(undefined);
   });
 
@@ -219,22 +216,12 @@ describe('reportIntroTestExposure', () => {
     signIn(402451);
     reportIntroTestExposure('intros', ['a']);
 
-    expect(jest.mocked(japi).mock.calls).toEqual([
-      exposure('intros-matches-newest'),
-      exposure('control'),
-      exposure('intros-newest'),
-      exposure('control'),
+    expect(jest.mocked(reportMemberExposure).mock.calls).toEqual([
+      ['uuid-402448', 'inbox-sort', 'intros-matches-newest'],
+      ['uuid-402449', 'inbox-sort', 'control'],
+      ['uuid-402450', 'inbox-sort', 'intros-newest'],
+      ['uuid-402451', 'inbox-sort', 'control'],
     ]);
-  });
-
-  it('reports a person once', () => {
-    jest.replaceProperty(Platform, 'OS', 'web');
-
-    signIn(402452);
-    reportIntroTestExposure('intros', ['a']);
-    reportIntroTestExposure('intros', ['a', 'b']);
-
-    expect(japi).toHaveBeenCalledTimes(1);
   });
 
   it('waits until an intro is shown', () => {
@@ -247,11 +234,11 @@ describe('reportIntroTestExposure', () => {
     reportIntroTestExposure('archive', ['a']);
     reportIntroTestExposure('hidden', ['a']);
 
-    expect(japi).not.toHaveBeenCalled();
+    expect(reportMemberExposure).not.toHaveBeenCalled();
 
     reportIntroTestExposure('intros', ['a']);
 
-    expect(japi).toHaveBeenCalledTimes(1);
+    expect(reportMemberExposure).toHaveBeenCalledTimes(1);
   });
 
   it('reports nothing for people outside the test', () => {
@@ -266,7 +253,7 @@ describe('reportIntroTestExposure', () => {
     setSignedInUser(undefined);
     reportIntroTestExposure('intros', ['a']);
 
-    expect(japi).not.toHaveBeenCalled();
+    expect(reportMemberExposure).not.toHaveBeenCalled();
   });
 });
 
