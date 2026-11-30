@@ -100,3 +100,38 @@ test('a browser that has signed in gets the control and reports nothing', () => 
     expect(japi).not.toHaveBeenCalled();
   }
 });
+
+test('a member exposure is reported once, under a hash of their UUID', async () => {
+  const { reportMemberExposure, japi } = load();
+  const personUuid = '3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b';
+
+  await reportMemberExposure(personUuid, 'inbox-sort', 'control');
+  await reportMemberExposure(personUuid, 'inbox-sort', 'control');
+
+  expect(japi.mock.calls).toEqual([['post', '/experiment-exposure', {
+    // What Postgres gives for the same person:
+    // substring(encode(sha256(uuid::text::bytea), 'hex') for 32)::uuid
+    web_visitor_id: '6227e0da-4c94-1b9e-5a9f-a07e0bfdb4c9',
+    experiment: 'inbox-sort',
+    variant: 'control',
+  }]]);
+});
+
+test('a member is reported once for each experiment', async () => {
+  const { reportMemberExposure, japi } = load();
+  const personUuid = '3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b';
+
+  await reportMemberExposure(personUuid, 'inbox-sort', 'control');
+  await reportMemberExposure(personUuid, 'paywall', 'control');
+
+  expect(japi).toHaveBeenCalledTimes(2);
+});
+
+test('native apps report no member exposures', async () => {
+  const { reportMemberExposure, japi } = load('ios');
+
+  await reportMemberExposure(
+    '3f2b8c1e-5d4a-4e6f-9a7b-0c1d2e3f4a5b', 'inbox-sort', 'control');
+
+  expect(japi).not.toHaveBeenCalled();
+});

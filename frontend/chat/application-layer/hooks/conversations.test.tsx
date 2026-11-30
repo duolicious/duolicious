@@ -17,12 +17,20 @@ jest.mock('../../../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 
+jest.mock('../../../api/experiments', () => ({
+  ...jest.requireActual<typeof import('../../../api/experiments')>(
+    '../../../api/experiments'),
+  reportMemberExposure: jest.fn(async () => undefined),
+}));
+
 import { Platform } from 'react-native';
 import {
   computeConversationIds,
   getSortOptions,
+  reportIntroTestExposure,
   sortConversations,
 } from './conversations';
+import { reportMemberExposure } from '../../../api/experiments';
 import { Conversation, Inbox } from '../index';
 import { setSignedInUser } from '../../../events/signed-in-user';
 
@@ -173,6 +181,83 @@ describe('getSortOptions', () => {
   it('keeps the intro order from native apps', () => {
     signIn(402444);
     expect(getSortOptions()).toEqual(untreated);
+  });
+});
+
+describe('reportIntroTestExposure', () => {
+  const signIn = (personId: number) => setSignedInUser({
+    personId,
+    personUuid: `uuid-${personId}`,
+    units: 'Metric',
+    sessionToken: '',
+    pendingClub: null,
+    name: null,
+    hasGold: false,
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.mocked(reportMemberExposure).mockClear();
+    setSignedInUser(undefined);
+  });
+
+  it('reports each group once it is shown an intro', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405280);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405281);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405282);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405283);
+    reportIntroTestExposure('intros', ['a']);
+
+    expect(jest.mocked(reportMemberExposure).mock.calls).toEqual([
+      ['uuid-405280', 'inbox-sort', 'intros-matches-newest'],
+      ['uuid-405281', 'inbox-sort', 'control'],
+      ['uuid-405282', 'inbox-sort', 'intros-newest'],
+      ['uuid-405283', 'inbox-sort', 'control'],
+    ]);
+  });
+
+  it('waits until an intro is shown', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405284);
+    reportIntroTestExposure('intros', null);
+    reportIntroTestExposure('intros', []);
+    reportIntroTestExposure('chats', ['a']);
+    reportIntroTestExposure('archive', ['a']);
+    reportIntroTestExposure('hidden', ['a']);
+
+    expect(reportMemberExposure).not.toHaveBeenCalled();
+
+    reportIntroTestExposure('intros', ['a']);
+
+    expect(reportMemberExposure).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing for people outside the test', () => {
+    signIn(405288);
+    reportIntroTestExposure('intros', ['a']);
+
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(402440);
+    reportIntroTestExposure('intros', ['a']);
+
+    // In the test, but joined before exposures were reported
+    signIn(405279);
+    reportIntroTestExposure('intros', ['a']);
+
+    setSignedInUser(undefined);
+    reportIntroTestExposure('intros', ['a']);
+
+    expect(reportMemberExposure).not.toHaveBeenCalled();
   });
 });
 
