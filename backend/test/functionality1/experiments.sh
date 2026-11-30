@@ -72,7 +72,9 @@ person_exposure paywall control
 ! person_exposure inbox-sort '' || exit 1
 ! jc POST /person-experiment-exposure -d '{}' || exit 1
 
-# Exposures outlive the account so that deletion can be measured
+# Exposures outlive the account so that deletion can be measured, but they
+# no longer say whose they were
 q "delete from person"
 [[ "$(q "select web_visitor_id from web_visitor_sign_up")" = "$visitor" ]]
-[[ "$(q "select count(*) from person_experiment_exposure where person_id = $person_id")" -eq 2 ]]
+[[ "$(q "select string_agg(experiment || ' ' || variant, ',' order by experiment) from person_experiment_exposure where person_id is null")" = "inbox-sort control,paywall control" ]]
+[[ "$(q "select count(*) from person_experiment_exposure where person_id is not null")" -eq 0 ]]

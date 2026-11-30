@@ -486,15 +486,19 @@ CREATE TABLE IF NOT EXISTS web_visitor_sign_up (
 );
 
 CREATE TABLE IF NOT EXISTS person_experiment_exposure (
-    -- Deliberately not a foreign key: whether the account still exists is an
-    -- outcome these experiments measure, so the row must outlive the person.
-    person_id INT NOT NULL,
+    -- Set to NULL when the account is deleted. Whether the account still
+    -- exists is an outcome these experiments measure, so the row outlives the
+    -- person, but nothing in it identifies them once they're gone.
+    person_id INT REFERENCES person(id) ON DELETE SET NULL ON UPDATE CASCADE,
     experiment TEXT NOT NULL,
     variant TEXT NOT NULL,
-    exposed_at TIMESTAMP NOT NULL DEFAULT NOW(),
-
-    PRIMARY KEY (person_id, experiment)
+    exposed_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+-- One exposure per person per experiment. Rows whose person was deleted have
+-- a NULL person_id, which a unique index treats as distinct.
+CREATE UNIQUE INDEX IF NOT EXISTS person_experiment_exposure__person_id__experiment__idx
+    ON person_experiment_exposure (person_id, experiment);
 
 CREATE TABLE IF NOT EXISTS person_ref (
     person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
