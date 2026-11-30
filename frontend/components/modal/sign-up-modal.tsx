@@ -7,7 +7,6 @@ import { WelcomeScreen } from '../welcome-screen';
 import { listen, notify, lastEvent } from '../../events/events';
 import { useSignedInUser } from '../../events/signed-in-user';
 import { isMobile } from '../../util/util';
-import { experimentVariant } from '../../api/experiments';
 
 const showSignUp = (isVisible: boolean, message?: string) => {
   if (isVisible) {
@@ -18,19 +17,10 @@ const showSignUp = (isVisible: boolean, message?: string) => {
 
 const JOIN_FREE_LABEL = 'Join\xa0free';
 
-const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') => {
-  const isSpecific = experimentVariant(
-    isMobile() ? 'modal-heading-mobile' : 'modal-heading-desktop',
-    ['control', 'specific'],
-    intent === 'join') === 'specific';
-
-  const heading =
-    !isSpecific ? `Join or sign in${purpose}` :
-    intent === 'join' ? `Create your free account${purpose}` :
-    `Sign in${purpose || ' to Duolicious'}`;
-
-  showSignUp(true, heading);
-};
+const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') =>
+  showSignUp(true, intent === 'join'
+    ? `Create your free account${purpose}`
+    : `Sign in${purpose || ' to Duolicious'}`);
 
 const useShowSignUp = () => {
   const [isVisible, setIsVisible] = useState<boolean>(
