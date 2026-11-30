@@ -101,10 +101,11 @@ const getSortOptions = (): SortOption[] => {
   return variant ? INTRO_TEST_SORT_OPTIONS[variant] : UNTREATED_SORT_OPTIONS;
 };
 
-// The test only changes how intros are ordered, so someone is exposed to it
-// once they're shown at least one intro, whichever group they're in. Counting
-// everyone who signs up instead would dilute the test with people who never
-// saw their intros.
+// Someone is exposed to the test once they're shown the inbox's sort options,
+// whichever group they're in and whether or not they have any intros to sort:
+// the options alone might put them off. The options are shown above intros
+// and chats once the inbox has loaded. Counting everyone who signs up instead
+// would dilute the test with people who never opened their inbox.
 const reportIntroTestExposure = (
   section: Section,
   conversations: string[] | null,
@@ -114,7 +115,8 @@ const reportIntroTestExposure = (
 
   if (signedInUser === undefined || variant === null) return;
   if (signedInUser.personId <= LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES) return;
-  if (section !== 'intros' || !conversations?.length) return;
+  if (section !== 'intros' && section !== 'chats') return;
+  if (conversations === null) return;
 
   reportMemberExposure(signedInUser.personUuid, INTRO_TEST_EXPERIMENT, variant);
 };
