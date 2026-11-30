@@ -201,7 +201,7 @@ describe('reportIntroTestExposure', () => {
     setSignedInUser(undefined);
   });
 
-  it('reports each group once it is shown an intro', () => {
+  it('reports each group once it is shown the sort options', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
 
     signIn(405280);
@@ -224,21 +224,29 @@ describe('reportIntroTestExposure', () => {
     ]);
   });
 
-  it('waits until an intro is shown', () => {
+  it('waits until the sort options are shown', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
 
     signIn(405284);
     reportIntroTestExposure('intros', null);
-    reportIntroTestExposure('intros', []);
-    reportIntroTestExposure('chats', ['a']);
+    reportIntroTestExposure('chats', null);
     reportIntroTestExposure('archive', ['a']);
     reportIntroTestExposure('hidden', ['a']);
 
     expect(reportMemberExposure).not.toHaveBeenCalled();
+  });
 
-    reportIntroTestExposure('intros', ['a']);
+  it('reports members who have no intros', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405284);
+    reportIntroTestExposure('intros', []);
 
     expect(reportMemberExposure).toHaveBeenCalledTimes(1);
+
+    reportIntroTestExposure('chats', []);
+
+    expect(reportMemberExposure).toHaveBeenCalledTimes(2);
   });
 
   it('reports nothing for people outside the test', () => {
