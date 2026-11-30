@@ -1639,6 +1639,7 @@ VALUES
     ('i cant stop jerking off to ai chatbots'),
     ('ichimatsu fucker'),
     ('i cut myself'),
+    ('icutmyself'),
     ('i don''t fuck with the police'),
     ('i don''t "goon" i just masturbate'),
     ('i don''t like rape'),
