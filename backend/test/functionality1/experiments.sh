@@ -12,6 +12,7 @@ q "delete from person"
 q "delete from onboardee"
 q "delete from experiment_exposure"
 q "delete from web_visitor_sign_up"
+q "delete from person_experiment_exposure"
 
 visitor=$(q "select gen_random_uuid()")
 
@@ -20,6 +21,13 @@ exposure () {
     \"web_visitor_id\": \"$1\",
     \"experiment\": \"$2\",
     \"variant\": \"$3\"
+  }"
+}
+
+person_exposure () {
+  jc POST /person-experiment-exposure -d "{
+    \"experiment\": \"$1\",
+    \"variant\": \"$2\"
   }"
 }
 
@@ -33,6 +41,9 @@ exposure "$visitor" cta control
 ! exposure "$visitor" 'Hero Copy' control || exit 1
 ! exposure "$visitor" hero-copy '' || exit 1
 ! jc POST /experiment-exposure -d '{}' || exit 1
+
+# Only members can be exposed to a member experiment
+! person_exposure inbox-sort control || exit 1
 
 response=$(jc POST /request-otp -d '{ "email": "visitor@example.com" }')
 SESSION_TOKEN=$(echo "$response" | jq -r '.session_token')
@@ -49,5 +60,19 @@ jc PATCH /onboardee-info -d '{ "other_peoples_genders": ["Man", "Woman", "Other"
 jc POST /finish-onboarding -d "{ \"web_visitor_id\": \"$visitor\" }"
 [[ "$(q "select web_visitor_id from web_visitor_sign_up")" = "$visitor" ]]
 
+person_id=$(q "select id from person")
+
+# A member's first exposure to an experiment is the one that's kept
+person_exposure inbox-sort control
+person_exposure inbox-sort intros-newest
+person_exposure paywall control
+[[ "$(q "select string_agg(person_id || ' ' || experiment || ' ' || variant, ',' order by experiment) from person_experiment_exposure")" = "$person_id inbox-sort control,$person_id paywall control" ]]
+
+! person_exposure 'Inbox Sort' control || exit 1
+! person_exposure inbox-sort '' || exit 1
+! jc POST /person-experiment-exposure -d '{}' || exit 1
+
+# Exposures outlive the account so that deletion can be measured
 q "delete from person"
 [[ "$(q "select web_visitor_id from web_visitor_sign_up")" = "$visitor" ]]
+[[ "$(q "select count(*) from person_experiment_exposure where person_id = $person_id")" -eq 2 ]]

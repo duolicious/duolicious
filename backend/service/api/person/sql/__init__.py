@@ -3034,6 +3034,12 @@ VALUES (%(web_visitor_id)s, %(experiment)s, %(variant)s, %(ip_address)s)
 ON CONFLICT DO NOTHING
 """
 
+Q_INSERT_PERSON_EXPERIMENT_EXPOSURE = """
+INSERT INTO person_experiment_exposure (person_id, experiment, variant)
+VALUES (%(person_id)s, %(experiment)s, %(variant)s)
+ON CONFLICT DO NOTHING
+"""
+
 Q_INSERT_PERSON_REF = """
 WITH session_ref AS (
     SELECT ref

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
+import { japi } from '../../../api/api';
 import { Inbox, Conversation, getInbox } from '../index';
 import {
   lastEvent,
@@ -56,26 +57,68 @@ const UNTREATED_SORT_OPTIONS: SortOption[] = [
   { order: 'latest', label: 'Latest First' },
 ];
 
-const INTRO_TEST_SORT_OPTIONS: SortOption[][] = [
-  [
+const INTRO_TEST_EXPERIMENT = 'inbox-sort';
+
+type IntroTestVariant = 'control' | 'intros-matches-newest' | 'intros-newest';
+
+const INTRO_TEST_VARIANTS: IntroTestVariant[] = [
+  'intros-matches-newest',
+  'control',
+  'intros-newest',
+  'control',
+];
+
+const INTRO_TEST_SORT_OPTIONS: Record<IntroTestVariant, SortOption[]> = {
+  'control': UNTREATED_SORT_OPTIONS,
+  'intros-matches-newest': [
     { order: 'intro', label: 'Top Intros' },
     { order: 'match', label: 'Top Matches' },
     { order: 'latest', label: 'Newest' },
   ],
-  UNTREATED_SORT_OPTIONS,
-  [
+  'intros-newest': [
     { order: 'intro', label: 'Top Intros' },
     { order: 'latest', label: 'Newest' },
   ],
-  UNTREATED_SORT_OPTIONS,
-];
+};
 
-const getSortOptions = (): SortOption[] => {
+// The variant of whoever is signed in, or null if they aren't in the test
+const getIntroTestVariant = (): IntroTestVariant | null => {
   const personId = getSignedInUser()?.personId ?? 1;
 
   return Platform.OS === 'web' && personId > LAST_PERSON_ID_BEFORE_INTRO_TEST
-    ? INTRO_TEST_SORT_OPTIONS[personId % INTRO_TEST_SORT_OPTIONS.length]
-    : UNTREATED_SORT_OPTIONS;
+    ? INTRO_TEST_VARIANTS[personId % INTRO_TEST_VARIANTS.length]
+    : null;
+};
+
+const getSortOptions = (): SortOption[] => {
+  const variant = getIntroTestVariant();
+
+  return variant ? INTRO_TEST_SORT_OPTIONS[variant] : UNTREATED_SORT_OPTIONS;
+};
+
+const introTestExposedPersonIds = new Set<number>();
+
+// The test only changes how intros are ordered, so someone is exposed to it
+// once they're shown at least one intro, whichever group they're in. Counting
+// everyone who signs up instead would dilute the test with people who never
+// saw their intros.
+const reportIntroTestExposure = (
+  section: Section,
+  conversations: string[] | null,
+): void => {
+  const personId = getSignedInUser()?.personId;
+  const variant = getIntroTestVariant();
+
+  if (personId === undefined || variant === null) return;
+  if (section !== 'intros' || !conversations?.length) return;
+  if (introTestExposedPersonIds.has(personId)) return;
+
+  introTestExposedPersonIds.add(personId);
+
+  japi('post', '/person-experiment-exposure', {
+    experiment: INTRO_TEST_EXPERIMENT,
+    variant,
+  });
 };
 
 /**
@@ -296,6 +339,12 @@ const useConversations = (): ConversationsState => {
     return listen<Inbox | null>('inbox', update);
   }, [settings]);
 
+  useEffect(() => {
+    reportIntroTestExposure(
+      getSection(state.sectionIndex, state.showArchive, state.showHidden),
+      state.conversations);
+  }, [state]);
+
   return state;
 };
 
@@ -303,6 +352,7 @@ export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
   computeConversationIds,
   getSortOptions,
+  reportIntroTestExposure,
   resetInboxSettings,
   setInboxSettings,
   sortConversations,

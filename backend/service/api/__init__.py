@@ -68,6 +68,13 @@ async def post_experiment_exposure(
 ) -> None:
     await person.post_experiment_exposure(req, client_ip(request))
 
+@app.post('/person-experiment-exposure')
+async def post_person_experiment_exposure(
+    req: t.PostPersonExperimentExposure,
+    s: t.SessionInfo = Depends(session()),
+) -> None:
+    await person.post_person_experiment_exposure(req, s)
+
 @app.post('/resend-otp')
 async def post_resend_otp(
     request: Request,

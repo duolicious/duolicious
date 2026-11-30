@@ -485,6 +485,17 @@ CREATE TABLE IF NOT EXISTS web_visitor_sign_up (
     signed_up_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS person_experiment_exposure (
+    -- Deliberately not a foreign key: whether the account still exists is an
+    -- outcome these experiments measure, so the row must outlive the person.
+    person_id INT NOT NULL,
+    experiment TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    exposed_at TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (person_id, experiment)
+);
+
 CREATE TABLE IF NOT EXISTS person_ref (
     person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
     ref TEXT NOT NULL,

@@ -417,6 +417,11 @@ class PostExperimentExposure(BaseModel):
     variant: ExperimentLabel
 
 
+class PostPersonExperimentExposure(BaseModel):
+    experiment: ExperimentLabel
+    variant: ExperimentLabel
+
+
 class PostRequestOtp(SignInRequest):
     email: EmailStr
     answers: List[PublicAnswer] = Field(

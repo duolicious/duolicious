@@ -377,6 +377,16 @@ async def post_experiment_exposure(
             ip_address=remote_addr,
         ))
 
+async def post_person_experiment_exposure(
+    req: t.PostPersonExperimentExposure,
+    s: t.SessionInfo,
+) -> None:
+    async with api_tx() as tx:
+        await tx.execute(Q_INSERT_PERSON_EXPERIMENT_EXPOSURE, dict(
+            **req.model_dump(),
+            person_id=s.person_id,
+        ))
+
 async def post_sign_out(s: t.SessionInfo) -> None:
     await sign_out([s.session_token_hash])
 
