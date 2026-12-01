@@ -16,7 +16,7 @@ Detection runs in two stages, each time a message is stored:
    target, and the target itself. If its score passes the threshold, the
    sender is reported from the bot account. The report includes those
    messages, so a moderator can see what triggered it, and its subject is
-   tagged `[underage - chat model]`. Unlike an underage report from a member,
+   tagged `[chat model] [underage]`. Unlike an underage report from a member,
    it doesn't make the sender verify. A sender is reported again for each new
    flagged message, even if they were reported before, by this check or by
    the bio check in `service/cron/profilereporter`. Flagged messages that the

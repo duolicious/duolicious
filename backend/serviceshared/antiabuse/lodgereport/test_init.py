@@ -72,22 +72,26 @@ class TestIsOffensive(unittest.TestCase):
         ]
 
         self.assertEqual(
-            report_subject(report_obj, False, False, None),
-            "Report: (5) 12 - 34",
+            report_subject(report_obj, 'member report', False, False, False),
+            "Report: (5) 12 - 34 [member report]",
         )
         self.assertEqual(
-            report_subject(report_obj, True, False, None),
-            "Report: (5) 12 - 34 [automoded]",
+            report_subject(report_obj, 'member report', True, False, False),
+            "Report: (5) 12 - 34 [member report] [automoded]",
         )
         self.assertEqual(
-            report_subject(report_obj, True, True, 'member report'),
-            "Report: (5) 12 - 34 [automoded - shadow banned] [underage - member report]",
+            report_subject(report_obj, 'member report', True, True, True),
+            "Report: (5) 12 - 34 [member report] [automoded - shadow banned] [underage]",
         )
         self.assertEqual(
-            report_subject(report_obj, False, False, 'member report'),
-            "Report: (5) 12 - 34 [underage - member report]",
+            report_subject(report_obj, 'chat model', False, False, True),
+            "Report: (5) 12 - 34 [chat model] [underage]",
         )
         self.assertEqual(
-            report_subject(report_obj, False, False, 'chat model'),
-            "Report: (5) 12 - 34 [underage - chat model]",
+            report_subject(report_obj, 'profile reporter', False, True, True),
+            "Report: (5) 12 - 34 [profile reporter] [automoded - shadow banned] [underage]",
+        )
+        self.assertEqual(
+            report_subject(report_obj, 'profile reporter', False, True, False),
+            "Report: (5) 12 - 34 [profile reporter] [automoded - shadow banned]",
         )

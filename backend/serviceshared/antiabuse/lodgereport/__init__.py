@@ -40,7 +40,8 @@ from serviceshared.antiabuse.lodgereport.constants import EmailEntry
 
 logger = logging.getLogger(__name__)
 
-ReportSource = Literal['member report', 'profile reporter', 'chat model']
+ReportSource = Literal[
+    'member report', 'profile reporter', 'chat model', 'high-risk model']
 
 
 def _repack_last_messages_in_place(
@@ -189,23 +190,26 @@ def _sample_email_addresses(email_entries: Sequence[EmailEntry]) -> str:
 
 def report_subject(
     report_obj: Sequence[Mapping[str, object]],
+    source: ReportSource,
     is_automoded: bool,
     is_shadow_banned: bool,
-    underage_source: ReportSource | None,
+    is_underage: bool,
 ) -> str:
     subject_person_id = row_int(report_obj[0], 'id')
     object_person_id = row_int(report_obj[1], 'id')
     times_reported = row_int(report_obj[1], 'times_reported')
 
-    subject = f"Report: ({times_reported}) {subject_person_id} - {object_person_id}"
+    subject = (
+        f"Report: ({times_reported}) {subject_person_id} - {object_person_id}"
+        f" [{source}]")
 
     if is_shadow_banned:
         subject += ' [automoded - shadow banned]'
     elif is_automoded:
         subject += ' [automoded]'
 
-    if underage_source:
-        subject += f' [underage - {underage_source}]'
+    if is_underage:
+        subject += ' [underage]'
 
     return subject
 
@@ -214,9 +218,10 @@ def _send_report_email(
     reason: str,
     report_obj: Sequence[Mapping[str, object]],
     last_messages: list[dict[str, object]],
+    source: ReportSource,
     is_automoded: bool,
     is_shadow_banned: bool,
-    underage_source: ReportSource | None,
+    is_underage: bool,
 ) -> None:
     report_email = _sample_email_addresses(REPORT_EMAILS)
 
@@ -224,9 +229,10 @@ def _send_report_email(
         aws_smtp.send(
             subject=report_subject(
                 report_obj=report_obj,
+                source=source,
                 is_automoded=is_automoded,
                 is_shadow_banned=is_shadow_banned,
-                underage_source=underage_source,
+                is_underage=is_underage,
             ),
             body=report_template(
                 report_obj=report_obj,
@@ -244,9 +250,10 @@ async def lodge_report(
     subject_uuid: str,
     object_uuid: str,
     reason: str,
+    source: ReportSource,
     is_automoded: bool,
     is_shadow_banned: bool,
-    underage_source: ReportSource | None,
+    is_underage: bool,
     messages: list[dict[str, object]] | None,
 ) -> None:
     params = dict(
@@ -268,9 +275,10 @@ async def lodge_report(
             report_obj=report_obj,
             reason=reason,
             last_messages=last_messages,
+            source=source,
             is_automoded=is_automoded,
             is_shadow_banned=is_shadow_banned,
-            underage_source=underage_source,
+            is_underage=is_underage,
         )
     ).start()
 
@@ -389,11 +397,10 @@ async def skip_by_uuid(
             subject_uuid=subject_uuid,
             object_uuid=object_uuid,
             reason=reason,
+            source=source,
             is_automoded=is_automoded,
             is_shadow_banned=is_shadow_banned,
-            underage_source=(
-                source
-                if source == 'chat model' or is_underage_report(reason)
-                else None),
+            is_underage=(
+                source == 'chat model' or is_underage_report(reason)),
             messages=messages,
         )
