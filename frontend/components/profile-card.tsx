@@ -36,10 +36,6 @@ import { OnlineIndicator } from './online-indicator';
 import * as _ from 'lodash';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useProfileLink } from '../navigation/use-profile-link';
-import { useIsWebLoggedOut } from '../events/signed-in-user';
-import { anonymousAnswers } from '../events/anonymous-answers';
-import { experimentVariant } from '../api/experiments';
-import { isMobile } from '../util/util';
 
 // This component wouldn't need to exist if expo-image (and expo itself (and the
 // JS eco system generally)) wasn't buggy trash. This fixes an issue on
@@ -194,19 +190,6 @@ const PhotoOrSkeleton_ = ({
 
 const PhotoOrSkeleton = memo(PhotoOrSkeleton_);
 
-const DETAILS_PADDING = 5;
-const ONLINE_INDICATOR_SIZE = 24;
-const ONLINE_INDICATOR_OFFSET = DETAILS_PADDING + 4;
-
-const hasMatchPercentage = (isPublic: boolean): boolean =>
-  !isPublic ||
-  anonymousAnswers.length > 0 ||
-  experimentVariant(
-    isMobile()
-      ? 'default-match-percentage-mobile'
-      : 'default-match-percentage-desktop',
-    ['control', 'hidden']) === 'control';
-
 const ProfileCard = ({
   item,
   numColumns,
@@ -233,8 +216,6 @@ const ProfileCard = ({
   } = item;
 
   const { appTheme } = useAppTheme();
-
-  const isPublic = useIsWebLoggedOut();
 
   const { isSkipped, wasPostSkipFiredInThisSession } = useSkipped(personUuid);
 
@@ -298,13 +279,11 @@ const ProfileCard = ({
           photoBlurhash={photoBlurhash}
         />
         <UserDetails
-          personUuid={personUuid}
           name={name}
           age={age}
-          matchPercentage={hasMatchPercentage(isPublic) ? matchPercentage : null}
+          matchPercentage={matchPercentage}
           verified={verified}
           cardWidth={cardWidth}
-          surfaceColor={surfaceColor}
         />
         {onlineStatus === 'offline' && prospectMessagedPersonState &&
           <View
@@ -340,6 +319,17 @@ const ProfileCard = ({
           </View>
         }
       </View>
+      <OnlineIndicator
+        personUuid={personUuid}
+        size={24}
+        borderWidth={4}
+        ringColor={surfaceColor}
+        style={{
+          position: 'absolute',
+          bottom: -4,
+          right: -4,
+        }}
+      />
       {isSkipped && wasPostSkipFiredInThisSession &&
         <View
           style={{
@@ -412,56 +402,17 @@ const ProfileCard = ({
 const sizeForCardWidth = (cardWidth: number, min: number, max: number) =>
   min + (max - min) * _.clamp((cardWidth - 140) / (180 - 140), 0, 1);
 
-const UserDetails = ({
-  personUuid,
-  name,
-  age,
-  matchPercentage,
-  verified,
-  cardWidth,
-  surfaceColor,
-  ...rest
-}: {
-  personUuid: string,
+const UserDetails = ({name, age, matchPercentage, verified, cardWidth, ...rest}: {
   name: string,
   age: number,
-  matchPercentage: number | null,
+  matchPercentage: number,
   verified: boolean,
   cardWidth: number,
-  surfaceColor?: string,
   containerStyle?: ViewStyle,
 }) => {
   const {
     containerStyle,
   } = rest;
-
-  const nameRow = (
-    <View
-      style={{
-        flexDirection: 'row',
-        gap: sizeForCardWidth(cardWidth, 5, 7),
-        alignItems: 'flex-end',
-      }}
-    >
-      <DefaultText style={{
-        fontSize: sizeForCardWidth(cardWidth, 14, 18),
-        fontWeight: '700',
-        color: 'white',
-        overflow: 'hidden',
-        flexShrink: 1,
-      }}>
-        {name}{age && `, ${age}`}
-      </DefaultText>
-      {verified &&
-        <VerificationBadge
-          size={sizeForCardWidth(cardWidth, 14, 18)}
-          style={{
-            marginBottom: 2,
-          }}
-        />
-      }
-    </View>
-  );
 
   return (
     <View
@@ -470,44 +421,46 @@ const UserDetails = ({
         bottom: 0,
         left: 0,
         width: '100%',
-        padding: DETAILS_PADDING,
+        padding: 5,
         gap: 2,
         ...containerStyle,
       }}
     >
-      {matchPercentage !== null && nameRow}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-        <View style={{ flex: 1 }}>
-          {matchPercentage === null ? nameRow :
-            <DefaultText
-              style={{
-                fontSize: sizeForCardWidth(cardWidth, 12, 14),
-                fontWeight: '500',
-                color: 'white',
-                alignSelf: 'flex-start',
-              }}
-            >
-              {matchPercentage}% Match
-            </DefaultText>
-          }
-        </View>
-        <OnlineIndicator
-          personUuid={personUuid}
-          size={ONLINE_INDICATOR_SIZE}
-          borderWidth={4}
-          ringColor={surfaceColor}
-          style={matchPercentage === null ? {
-            marginLeft: 5,
-            marginTop: ONLINE_INDICATOR_OFFSET - ONLINE_INDICATOR_SIZE,
-            marginRight: -ONLINE_INDICATOR_OFFSET,
-            marginBottom: -ONLINE_INDICATOR_OFFSET,
-          } : {
-            position: 'absolute',
-            right: -ONLINE_INDICATOR_OFFSET,
-            bottom: -ONLINE_INDICATOR_OFFSET,
-          }}
-        />
+      <View
+        style={{
+          flexDirection: 'row',
+          gap: sizeForCardWidth(cardWidth, 5, 7),
+          alignItems: 'flex-end',
+        }}
+      >
+        <DefaultText style={{
+          fontSize: sizeForCardWidth(cardWidth, 14, 18),
+          fontWeight: '700',
+          color: 'white',
+          overflow: 'hidden',
+          flexShrink: 1,
+        }}>
+          {name}{age && `, ${age}`}
+        </DefaultText>
+        {verified &&
+          <VerificationBadge
+            size={sizeForCardWidth(cardWidth, 14, 18)}
+            style={{
+              marginBottom: 2,
+            }}
+          />
+        }
       </View>
+      <DefaultText
+        style={{
+          fontSize: sizeForCardWidth(cardWidth, 12, 14),
+          fontWeight: '500',
+          color: 'white',
+          alignSelf: 'flex-start',
+        }}
+      >
+        {matchPercentage}% Match
+      </DefaultText>
     </View>
   );
 };
