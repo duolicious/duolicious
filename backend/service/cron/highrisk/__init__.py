@@ -165,9 +165,10 @@ async def check(person: NewPerson) -> None:
         subject_uuid=str(person.bot_uuid),
         object_uuid=str(person.person_uuid),
         reason=reason(hours, risk, act),
+        source='high-risk model',
         is_automoded=not DRY_RUN,
         is_shadow_banned=is_acted and act == 'shadow ban',
-        underage_source=None,
+        is_underage=False,
         messages=None,
     )
 

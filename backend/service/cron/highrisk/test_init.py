@@ -168,9 +168,10 @@ class TestCheck(unittest.TestCase):
             subject_uuid=str(PERSON.bot_uuid),
             object_uuid=str(PERSON.person_uuid),
             reason=ANY,
+            source='high-risk model',
             is_automoded=is_automoded,
             is_shadow_banned=is_shadow_banned,
-            underage_source=None,
+            is_underage=False,
             messages=None)
 
     def test_nobody_due(self) -> None:

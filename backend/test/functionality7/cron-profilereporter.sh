@@ -56,8 +56,7 @@ diff -u --color \
   <(_get_emails) \
   ../../test/fixtures/cron-emails-profilereporter
 
-[[ "$(report_subjects '[automoded - shadow banned]')" == 1 ]]
-[[ "$(report_subjects '[underage')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [automoded - shadow banned] [underage]')" == 1 ]]
 
 [[ "$(shadow_banned_by user1)" == nobody ]]
 [[ "$(shadow_banned_by user2)" == model ]]
@@ -75,8 +74,9 @@ assume_role user4
 jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
 
 assert_eventually 2 report_subjects 'Report:'
-[[ "$(report_subjects '[automoded - shadow banned]')" == 1 ]]
-[[ "$(report_subjects '[underage')" == 0 ]]
+[[ "$(report_subjects '[profile reporter]')" == 2 ]]
+[[ "$(report_subjects '[profile reporter] [automoded - shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qF 'Automatically lodged report: Asking for money'
 
 [[ "$(shadow_banned_by user3)" == model ]]
@@ -87,8 +87,8 @@ delete_emails
 assume_role user5
 jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[automoded - shadow banned]'
-[[ "$(report_subjects '[underage')" == 0 ]]
+assert_eventually 1 report_subjects '[profile reporter] [automoded - shadow banned]'
+[[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qF 'Automatically lodged report: Offering money'
 
 [[ "$(shadow_banned_by user5)" == model ]]

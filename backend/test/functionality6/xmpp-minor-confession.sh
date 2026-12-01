@@ -35,7 +35,7 @@ send_message "$user1uuid" "$user1token" "$user2uuid" 'im 15 lol, i lied about my
 
 assert_eventually 1 count_reports
 
-get_emails | grep -F 'Report:' | grep -F '[underage - chat model]'
+get_emails | grep -F 'Report:' | grep -F '[chat model] [underage]'
 get_emails | grep -qxF 'Automatically lodged report: Child safety (chat)'
 get_emails | grep -qxF -- '- other person: how old are you?'
 get_emails | grep -qxF -- '- accused (flagged message): im 15 lol, i lied about my age'
