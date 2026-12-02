@@ -27,7 +27,6 @@ import { DefaultFlatList, FetchPageError } from './default-flat-list';
 import { japi } from '../api/api';
 import { TopNavBarButton } from './top-nav-bar-button';
 import { isMobile } from '../util/util';
-import * as _ from 'lodash';
 import { useSearchClub } from '../club/club';
 import { ClubRow } from './clubs/club-row';
 import { searchQueue } from '../api/queue';
@@ -35,7 +34,6 @@ import { useScrollbar } from './navigation/scroll-bar-hooks';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { encodedAnonymousAnswers } from '../events/anonymous-answers';
 import { getPublicSearchFilters } from '../events/public-search-filters';
-import { experimentVariant } from '../api/experiments';
 import { genders } from '../data/option-groups';
 import {
   areSearchResultsRecent,
@@ -75,7 +73,6 @@ const styles = StyleSheet.create({
   },
 });
 
-const minCardWidth = 125;
 
 const scrollIndicatorInsets = {
   top: 50,
@@ -215,15 +212,7 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
     }
   }, []);
 
-  const maxColumns = isPublic && !isMobile()
-    ? { control: 4, three: 3, five: 5 }[experimentVariant(
-        'search-columns-desktop', ['control', 'three', 'five'])]
-    : 4;
-
-  const numColumns = isMobile() || width === null
-    ? 2
-    : _.clamp(
-        Math.floor(width * maxColumns / (4 * minCardWidth)), 2, maxColumns);
+  const numColumns = !isMobile() && width !== null && width >= 500 ? 3 : 2;
 
   useEffect(() => {
     (async () => {
