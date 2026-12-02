@@ -27,6 +27,7 @@ Body: <!DOCTYPE html>
   ip_addresses:
     172.18.0.1: null
   location: New York, New York, United States
+  moderation: null
   name: reporterbot
   occupation: null
   photo_deletion_links: []
@@ -49,6 +50,7 @@ Body: <!DOCTYPE html>
   ip_addresses:
     172.18.0.1: null
   location: New York, New York, United States
+  moderation: shadow banned
   name: user2
   occupation: null
   photo_deletion_links: []

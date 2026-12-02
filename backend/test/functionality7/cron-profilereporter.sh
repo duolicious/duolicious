@@ -56,7 +56,7 @@ diff -u --color \
   <(_get_emails) \
   ../../test/fixtures/cron-emails-profilereporter
 
-[[ "$(report_subjects '[profile reporter] [automoded - shadow banned] [underage]')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [shadow banned] [underage]')" == 1 ]]
 
 [[ "$(shadow_banned_by user1)" == nobody ]]
 [[ "$(shadow_banned_by user2)" == model ]]
@@ -75,7 +75,7 @@ jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
 
 assert_eventually 2 report_subjects 'Report:'
 [[ "$(report_subjects '[profile reporter]')" == 2 ]]
-[[ "$(report_subjects '[profile reporter] [automoded - shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [shadow banned]')" == 1 ]]
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qF 'Automatically lodged report: Asking for money'
 
@@ -87,8 +87,14 @@ delete_emails
 assume_role user5
 jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[profile reporter] [automoded - shadow banned]'
+assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qF 'Automatically lodged report: Offering money'
 
 [[ "$(shadow_banned_by user5)" == model ]]
+
+delete_emails
+
+jc PATCH /profile-info -d '{ "about": "still looking for a sugar baby" }'
+
+assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'

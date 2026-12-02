@@ -203,7 +203,13 @@ SELECT
             verification_level
         WHERE
             verification_level.id = p.verification_level_id
-    ) AS verification_level
+    ) AS verification_level,
+    CASE
+        WHEN shadow_banned_at IS NOT NULL
+        THEN 'shadow banned'
+        WHEN pre_automod_verification_level_id IS NOT NULL
+        THEN 'verification required'
+    END AS moderation
 FROM
     person AS p
 JOIN
@@ -256,30 +262,24 @@ WITH subject_person_id AS (
         %(reported)s,
         %(report_reason)s
     ) ON CONFLICT DO NOTHING
-), q2 AS (
-    UPDATE
-        person
-    SET
-        pre_automod_verification_level_id = COALESCE(
-            person.pre_automod_verification_level_id,
-            person.required_verification_level_id
-        ),
-        required_verification_level_id =
-            GREATEST(person.required_verification_level_id, 2)
-    FROM
-        verification_report
-    WHERE
-        verification_report.is_trustworthy
-    AND
-        person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
-    AND
-        person.marked_safe_at IS NULL
-    RETURNING
-        1
 )
-SELECT EXISTS (
-    SELECT * FROM q2
-) AS is_automoded
+UPDATE
+    person
+SET
+    pre_automod_verification_level_id = COALESCE(
+        person.pre_automod_verification_level_id,
+        person.required_verification_level_id
+    ),
+    required_verification_level_id =
+        GREATEST(person.required_verification_level_id, 2)
+FROM
+    verification_report
+WHERE
+    verification_report.is_trustworthy
+AND
+    person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+AND
+    person.marked_safe_at IS NULL
 """
 
 Q_TRUSTWORTHY_REPORTS = f"""
