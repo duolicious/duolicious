@@ -4,9 +4,20 @@ import { Logo16 } from '../logo';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { JOIN_FREE_LABEL, showSignUpFor } from '../modal/sign-up-modal';
 import { useNumActiveUsers } from '../welcome-screen';
+import { experimentVariant } from '../../api/experiments';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
-const JoinCard = () => {
+const TRUST_POINTS = [
+  'Free messaging',
+  'Free advanced filters',
+  'Open source',
+] as const;
+
+const JoinCard = ({ showTrustPoints }: { showTrustPoints: boolean }) => {
   const numActiveUsers = useNumActiveUsers(undefined);
+
+  const hasTrustPoints = experimentVariant(
+    'join-trust-points-desktop', ['control', 'points']) === 'points';
 
   return (
     <View style={styles.card}>
@@ -21,6 +32,18 @@ const JoinCard = () => {
             `${numActiveUsers.toLocaleString()} active members`}
         </DefaultText>
       </View>
+      {hasTrustPoints && showTrustPoints &&
+        <View style={styles.trustPoints}>
+          {TRUST_POINTS.map((point) =>
+            <View key={point} style={styles.trustPoint}>
+              <Ionicons name="checkmark-circle" size={18} color="#7700ff" />
+              <DefaultText disableTheme style={styles.trustPointText}>
+                {point}
+              </DefaultText>
+            </View>
+          )}
+        </View>
+      }
       <ButtonWithCenteredText
         onPress={() => showSignUpFor('join')}
         containerStyle={styles.joinButton}
@@ -67,6 +90,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#444444',
   },
+  trustPoints: {
+    gap: 6,
+    marginTop: 10,
+    marginBottom: 4,
+  },
+  trustPoint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  trustPointText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#222222',
+  },
   joinButton: {
     marginTop: 10,
     marginBottom: 0,
@@ -84,4 +122,5 @@ const styles = StyleSheet.create({
 
 export {
   JoinCard,
+  TRUST_POINTS,
 };

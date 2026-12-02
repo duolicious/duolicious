@@ -54,6 +54,7 @@ import {
   withPublicSubmit,
 } from './search-filter-screen';
 import { requestSearch, useIsSearching } from '../events/search-requests';
+import { experimentVariant } from '../api/experiments';
 
 const ADVANCED_FILTERS = 'Advanced filters';
 const Q_AND_A_ANSWERS = 'Q&A Answers';
@@ -537,6 +538,9 @@ const SearchFilterPanel = () => {
           >
             {ADVANCED_FILTERS}
             {isSignedOut &&
+              experimentVariant(
+                'advanced-filters-padlock-desktop',
+                ['control', 'hidden']) === 'control' &&
               <>
                 {'  '}
                 <Ionicons

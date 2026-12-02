@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 import { AppStoreBadges } from '../../badges/app-store/app-store';
 import { LEGAL_LINKS } from '../../../constants/constants';
 import type { WebBarFooterProps } from './web-bar-footer';
@@ -87,6 +88,7 @@ const LegalLinks = ({ withSocialLinks }: { withSocialLinks: boolean }) => {
 const WebBarFooter = ({
   socialAsLinks = false,
   showStoreBadges = true,
+  onStoreBadgesHeight,
 }: WebBarFooterProps) => {
   return (
     <div
@@ -100,7 +102,13 @@ const WebBarFooter = ({
         flexDirection: 'column',
       }}
     >
-      {showStoreBadges && <AppStoreBadges/>}
+      {showStoreBadges &&
+        <View
+          onLayout={(e) => onStoreBadgesHeight?.(e.nativeEvent.layout.height)}
+        >
+          <AppStoreBadges/>
+        </View>
+      }
       {!socialAsLinks && <SocialBadges/>}
       <LegalLinks withSocialLinks={socialAsLinks}/>
     </div>
