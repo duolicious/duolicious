@@ -189,28 +189,26 @@ def _sample_email_addresses(email_entries: Sequence[EmailEntry]) -> str:
     return sampled_email
 
 
+def _tag(value: str | None) -> str:
+    return f' [{value}]' if value else ''
+
+
 def report_subject(
     report_obj: Sequence[Mapping[str, object]],
     source: ReportSource,
     reason: str,
 ) -> str:
-    subject_person_id = row_int(report_obj[0], 'id')
-    object_person_id = row_int(report_obj[1], 'id')
+    reporter = row_int(report_obj[0], 'id')
+    accused = row_int(report_obj[1], 'id')
     times_reported = row_int(report_obj[1], 'times_reported')
-    moderation = row_str_or_none(report_obj[1], 'moderation')
+    state = row_str_or_none(report_obj[1], 'moderation')
+    underage = 'underage' if is_underage_report(reason) else None
+    is_ordinary = source == 'member report' and not state and not underage
 
-    tags = [
-        *([moderation] if moderation else []),
-        *(['underage'] if is_underage_report(reason) else []),
-    ]
-
-    if tags or source != 'member report':
-        tags.insert(0, source)
-
-    return ' '.join([
-        f"Report: ({times_reported}) {subject_person_id} - {object_person_id}",
-        *(f'[{tag}]' for tag in tags),
-    ])
+    return (
+        f"Report: ({times_reported}) {reporter} - {accused}"
+        f"{_tag(None if is_ordinary else source)}{_tag(state)}{_tag(underage)}"
+    )
 
 
 def _send_report_email(
