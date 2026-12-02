@@ -192,8 +192,13 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
   const { height: windowHeight } = useWindowDimensions();
   const [topHeight, setTopHeight] = useState(0);
   const [bottomHeight, setBottomHeight] = useState(0);
+  const [storeBadgesHeight, setStoreBadgesHeight] = useState(0);
 
   const color = railColor(appThemeName);
+
+  const showStoreBadges = windowHeight >= topHeight + bottomHeight;
+  const showTrustPoints =
+    windowHeight >= topHeight + bottomHeight - storeBadgesHeight;
 
   return (
     <View style={{ flexGrow: 1, width: 260 }}>
@@ -235,10 +240,13 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
           setBottomHeight((h) => Math.max(h, height));
         }}
       >
-        <JoinCard/>
+        <JoinCard showTrustPoints={showTrustPoints} />
         <WebBarFooter
           socialAsLinks={true}
-          showStoreBadges={windowHeight >= topHeight + bottomHeight}
+          showStoreBadges={showStoreBadges}
+          onStoreBadgesHeight={(height) =>
+            setStoreBadgesHeight((h) => Math.max(h, height))
+          }
         />
       </View>
     </View>
