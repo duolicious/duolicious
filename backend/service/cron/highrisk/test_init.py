@@ -158,20 +158,12 @@ class TestCheck(unittest.TestCase):
 
         return executed, lodged
 
-    def assert_reported(
-        self,
-        lodged: AsyncMock,
-        is_automoded: bool,
-        is_shadow_banned: bool,
-    ) -> None:
+    def assert_reported(self, lodged: AsyncMock) -> None:
         lodged.assert_awaited_once_with(
             subject_uuid=str(PERSON.bot_uuid),
             object_uuid=str(PERSON.person_uuid),
             reason=ANY,
             source='high-risk model',
-            is_automoded=is_automoded,
-            is_shadow_banned=is_shadow_banned,
-            is_underage=False,
             messages=None)
 
     def test_nobody_due(self) -> None:
@@ -197,8 +189,7 @@ class TestCheck(unittest.TestCase):
         executed, lodged = self.check(0.9995, dry_run=True)
 
         self.assertEqual(executed, [stored(0.9995)])
-        self.assert_reported(
-            lodged, is_automoded=False, is_shadow_banned=False)
+        self.assert_reported(lodged)
         self.counted.assert_not_awaited()
 
     def test_requires_photo_verification(self) -> None:
@@ -208,7 +199,7 @@ class TestCheck(unittest.TestCase):
             (Q_REQUIRE_PHOTO_VERIFICATION, dict(person_id=PERSON.person_id)),
             stored(0.96),
         ])
-        self.assert_reported(lodged, is_automoded=True, is_shadow_banned=False)
+        self.assert_reported(lodged)
 
     def test_shadow_bans(self) -> None:
         executed, lodged = self.check(0.9995)
@@ -219,7 +210,7 @@ class TestCheck(unittest.TestCase):
                 shadow_banned_by='model')),
             stored(0.9995),
         ])
-        self.assert_reported(lodged, is_automoded=True, is_shadow_banned=True)
+        self.assert_reported(lodged)
         self.counted.assert_awaited_once_with(
             'shadow_bans', [PERSON.person_id])
 

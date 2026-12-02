@@ -1,5 +1,6 @@
 import unittest
 from serviceshared.antiabuse.lodgereport import (
+    ReportSource,
     is_bot_report,
     is_underage_report,
     report_subject,
@@ -66,32 +67,77 @@ class TestIsOffensive(unittest.TestCase):
         self.assertFalse(is_underage_report("this is 10 times worse"))
 
     def test_report_subject(self) -> None:
-        report_obj = [
-            dict(id=12, times_reported=0),
-            dict(id=34, times_reported=5),
-        ]
+        def subject(
+            source: ReportSource,
+            reason: str,
+            moderation: str | None,
+        ) -> str:
+            return report_subject(
+                report_obj=[
+                    dict(id=12, times_reported=0, moderation=None),
+                    dict(id=34, times_reported=5, moderation=moderation),
+                ],
+                source=source,
+                reason=reason,
+            )
 
         self.assertEqual(
-            report_subject(report_obj, 'member report', False, False, False),
-            "Report: (5) 12 - 34 [member report]",
+            subject('member report', 'rude', None),
+            "Report: (5) 12 - 34",
         )
         self.assertEqual(
-            report_subject(report_obj, 'member report', True, False, False),
-            "Report: (5) 12 - 34 [member report] [automoded]",
+            subject('member report', 'rude', 'shadow banned'),
+            "Report: (5) 12 - 34 [member report] [shadow banned]",
         )
         self.assertEqual(
-            report_subject(report_obj, 'member report', True, True, True),
-            "Report: (5) 12 - 34 [member report] [automoded - shadow banned] [underage]",
+            subject('member report', 'bot', 'verification required'),
+            "Report: (5) 12 - 34 [member report] [verification required]",
         )
         self.assertEqual(
-            report_subject(report_obj, 'chat model', False, False, True),
+            subject('member report', 'not 18', None),
+            "Report: (5) 12 - 34 [member report] [underage]",
+        )
+        self.assertEqual(
+            subject(
+                'chat model',
+                'Automatically lodged report: Child safety (chat)',
+                None),
             "Report: (5) 12 - 34 [chat model] [underage]",
         )
         self.assertEqual(
-            report_subject(report_obj, 'profile reporter', False, True, True),
-            "Report: (5) 12 - 34 [profile reporter] [automoded - shadow banned] [underage]",
+            subject(
+                'profile reporter',
+                'Automatically lodged report: Child safety, Asking for money',
+                'shadow banned'),
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned] [underage]",
         )
         self.assertEqual(
-            report_subject(report_obj, 'profile reporter', False, True, False),
-            "Report: (5) 12 - 34 [profile reporter] [automoded - shadow banned]",
+            subject(
+                'profile reporter',
+                'Automatically lodged report: Offering money',
+                'shadow banned'),
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned]",
+        )
+        self.assertEqual(
+            subject(
+                'profile reporter',
+                'Automatically lodged report: Asking for money',
+                None),
+            "Report: (5) 12 - 34 [profile reporter]",
+        )
+        self.assertEqual(
+            subject(
+                'high-risk model',
+                'Automatically required photo verification. '
+                'High-risk score 12 h after sign-up: 0.170.',
+                'verification required'),
+            "Report: (5) 12 - 34 [high-risk model] [verification required]",
+        )
+        self.assertEqual(
+            subject(
+                'high-risk model',
+                'Dry run: would have shadow banned them. '
+                'High-risk score at sign-up: 0.999.',
+                None),
+            "Report: (5) 12 - 34 [high-risk model]",
         )

@@ -5,6 +5,7 @@ from serviceshared.database import (
     row_int,
     row_str,
     row_str_list,
+    row_str_or_none,
     row_value,
 )
 from serviceshared.antiabuse.sql import (
@@ -191,27 +192,25 @@ def _sample_email_addresses(email_entries: Sequence[EmailEntry]) -> str:
 def report_subject(
     report_obj: Sequence[Mapping[str, object]],
     source: ReportSource,
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
+    reason: str,
 ) -> str:
     subject_person_id = row_int(report_obj[0], 'id')
     object_person_id = row_int(report_obj[1], 'id')
     times_reported = row_int(report_obj[1], 'times_reported')
+    moderation = row_str_or_none(report_obj[1], 'moderation')
 
-    subject = (
-        f"Report: ({times_reported}) {subject_person_id} - {object_person_id}"
-        f" [{source}]")
+    tags = [
+        *([moderation] if moderation else []),
+        *(['underage'] if is_underage_report(reason) else []),
+    ]
 
-    if is_shadow_banned:
-        subject += ' [automoded - shadow banned]'
-    elif is_automoded:
-        subject += ' [automoded]'
+    if tags or source != 'member report':
+        tags.insert(0, source)
 
-    if is_underage:
-        subject += ' [underage]'
-
-    return subject
+    return ' '.join([
+        f"Report: ({times_reported}) {subject_person_id} - {object_person_id}",
+        *(f'[{tag}]' for tag in tags),
+    ])
 
 
 def _send_report_email(
@@ -219,9 +218,6 @@ def _send_report_email(
     report_obj: Sequence[Mapping[str, object]],
     last_messages: list[dict[str, object]],
     source: ReportSource,
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
 ) -> None:
     report_email = _sample_email_addresses(REPORT_EMAILS)
 
@@ -230,9 +226,7 @@ def _send_report_email(
             subject=report_subject(
                 report_obj=report_obj,
                 source=source,
-                is_automoded=is_automoded,
-                is_shadow_banned=is_shadow_banned,
-                is_underage=is_underage,
+                reason=reason,
             ),
             body=report_template(
                 report_obj=report_obj,
@@ -251,9 +245,6 @@ async def lodge_report(
     object_uuid: str,
     reason: str,
     source: ReportSource,
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
     messages: list[dict[str, object]] | None,
 ) -> None:
     params = dict(
@@ -276,9 +267,6 @@ async def lodge_report(
             reason=reason,
             last_messages=last_messages,
             source=source,
-            is_automoded=is_automoded,
-            is_shadow_banned=is_shadow_banned,
-            is_underage=is_underage,
         )
     ).start()
 
@@ -355,14 +343,11 @@ async def skip_by_uuid(
             is_bot_report(reason) or is_underage_member_report),
     )
 
-    is_shadow_banned = False
+    has_enough_bot_reports = False
     banned_ids: list[int] = []
 
     async with api_tx('READ COMMITTED') as tx:
-        is_automoded = row_bool(
-            await tx.require_one(Q_INSERT_SKIPPED, params=params),
-            'is_automoded',
-        )
+        await tx.execute(Q_INSERT_SKIPPED, params=params)
 
         if reason:
             row = await tx.require_one(
@@ -376,7 +361,7 @@ async def skip_by_uuid(
                 ),
             )
 
-            is_shadow_banned = _should_shadow_ban(
+            has_enough_bot_reports = _should_shadow_ban(
                 has_gold=row_bool(row, 'has_gold'),
                 trustworthy_report_reasons=row_str_list(
                     row,
@@ -386,8 +371,7 @@ async def skip_by_uuid(
 
         if source == 'profile reporter':
             banned_ids = await shadow_ban(tx, object_uuid, 'model')
-            is_shadow_banned = bool(banned_ids)
-        elif is_shadow_banned:
+        elif has_enough_bot_reports:
             banned_ids = await shadow_ban(tx, object_uuid, 'human')
 
     await count_network_activity('shadow_bans', banned_ids)
@@ -398,9 +382,5 @@ async def skip_by_uuid(
             object_uuid=object_uuid,
             reason=reason,
             source=source,
-            is_automoded=is_automoded,
-            is_shadow_banned=is_shadow_banned,
-            is_underage=(
-                source == 'chat model' or is_underage_report(reason)),
             messages=messages,
         )
