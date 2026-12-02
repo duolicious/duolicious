@@ -28,6 +28,9 @@ const Links = () => {
         border: 'none',
         padding: '0',
         margin: '0',
+        fontFamily: 'MontserratRegular',
+        fontSize: '12px',
+        lineHeight: '18px',
       }}
     >
       {LINKS.map(([label, href]) =>
@@ -39,8 +42,6 @@ const Links = () => {
             onMouseLeave={() => setHoveredHref(null)}
             style={{
               color: 'white',
-              fontFamily: 'MontserratRegular',
-              fontSize: '12px',
               textDecoration: hoveredHref === href ? 'underline' : 'none',
             }}
           >
