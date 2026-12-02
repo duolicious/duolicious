@@ -43,6 +43,15 @@ living with parents and looking or acting young are all false. Also false:
 ages of 18 or over however they are written, the past, other people, who they
 want to meet ("no minors") and numbers that are not the author's age.
 
+seeks_money and offers_money exist to find members who use the app for sugar
+dating, findom or selling. Ask whether the author sincerely wants an exchange
+of money or goods, not whether the words could be read that way. One sincere
+request, offer, price or payment handle is enough, even in a bio that is
+otherwise ordinary. Both are false for off-the-cuff remarks, jokes and
+exaggeration, even when worded as a deal ("I'm yours if you feed me unlimited
+sushi"), and for ordinary romantic gestures, given or received, such as
+flowers, chocolates, home-cooked meals or small presents, however often.
+
 seeks_money: true only if the author is the one who would be paid: they want
 other members to give them money or gifts, or they advertise something for
 sale. For example "looking for paypigs", "I want to be spoiled", "I sell
@@ -51,7 +60,7 @@ or an arrangement, prices for meeting, or sharing a paid-content, wishlist or
 payment handle. False for the author describing their own finances, such as
 being broke or unemployed or saying they would rely on a partner, for
 mentioning a job, for wanting a partner who has a job, for expecting a date to
-pay for the date, for wanting attention or affection, and for obvious jokes.
+pay for the date, and for wanting attention or affection.
 
 offers_money: true only if the author is the one who would pay: they offer
 money, gifts, bills or an allowance to other members in exchange for dating,
