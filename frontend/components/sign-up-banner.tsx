@@ -247,6 +247,8 @@ const JoinBar = ({ target, prospectHandle }: {
               textAlign: 'center',
               textWrap: 'balance',
               opacity: 0.7,
+              marginTop: -8,
+              marginBottom: 6,
             }}
           >
             {TRUST_POINTS.map((p) => p.replaceAll(' ', '\xa0')).join(' · ')}
