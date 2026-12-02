@@ -242,7 +242,6 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
       >
         <JoinCard showTrustPoints={showTrustPoints} />
         <WebBarFooter
-          socialAsLinks={true}
           showStoreBadges={showStoreBadges}
           onStoreBadgesHeight={(height) =>
             setStoreBadgesHeight((h) => Math.max(h, height))

@@ -1,5 +1,4 @@
 type WebBarFooterProps = {
-  socialAsLinks?: boolean
   showStoreBadges?: boolean
   onStoreBadgesHeight?: (height: number) => void
 };
