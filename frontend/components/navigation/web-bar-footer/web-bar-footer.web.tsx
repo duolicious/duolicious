@@ -3,50 +3,17 @@ import { View } from 'react-native';
 import { AppStoreBadges } from '../../badges/app-store/app-store';
 import { LEGAL_LINKS } from '../../../constants/constants';
 import type { WebBarFooterProps } from './web-bar-footer';
-const twitterIcon = require('../../../assets/social/twitter-white.svg');
-const redditIcon = require('../../../assets/social/reddit-white.svg');
-const githubIcon = require('../../../assets/social/github-white.svg');
 
 const SOCIAL_LINKS = [
-  ['X', 'https://twitter.com/duoliciousapp', twitterIcon],
-  ['Reddit', 'https://www.reddit.com/r/duolicious', redditIcon],
-  ['GitHub', 'https://github.com/duolicious/duolicious', githubIcon],
+  ['X', 'https://twitter.com/duoliciousapp'],
+  ['Reddit', 'https://www.reddit.com/r/duolicious'],
+  ['GitHub', 'https://github.com/duolicious/duolicious'],
 ] as const;
 
-const SocialBadges = () => {
-  return (
-    <ul
-      style={{
-        boxSizing: 'border-box',
-        flexWrap: 'wrap',
-        listStyleType: 'none',
-        width: '100%',
-        justifyContent: 'center',
-        display: 'flex',
-        gap: '24px',
-        border: 'none',
-        padding: '0',
-        marginTop: 8,
-        marginBottom: 8,
-      }}
-    >
-      {SOCIAL_LINKS.map(([label, href, icon]) =>
-        <li key={href}>
-          <a target="_blank" href={href}>
-            <img alt={label} src={icon.uri} style={{ height: '20px' }} />
-          </a>
-        </li>
-      )}
-    </ul>
-  );
-};
+const LINKS = [...LEGAL_LINKS, ...SOCIAL_LINKS];
 
-const LegalLinks = ({ withSocialLinks }: { withSocialLinks: boolean }) => {
+const Links = () => {
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
-
-  const links = withSocialLinks
-    ? [...LEGAL_LINKS, ...SOCIAL_LINKS]
-    : LEGAL_LINKS;
 
   return (
     <ul
@@ -63,7 +30,7 @@ const LegalLinks = ({ withSocialLinks }: { withSocialLinks: boolean }) => {
         margin: '0',
       }}
     >
-      {links.map(([label, href]) =>
+      {LINKS.map(([label, href]) =>
         <li key={href}>
           <a
             target="_blank"
@@ -86,7 +53,6 @@ const LegalLinks = ({ withSocialLinks }: { withSocialLinks: boolean }) => {
 };
 
 const WebBarFooter = ({
-  socialAsLinks = false,
   showStoreBadges = true,
   onStoreBadgesHeight,
 }: WebBarFooterProps) => {
@@ -109,8 +75,7 @@ const WebBarFooter = ({
           <AppStoreBadges/>
         </View>
       }
-      {!socialAsLinks && <SocialBadges/>}
-      <LegalLinks withSocialLinks={socialAsLinks}/>
+      <Links/>
     </div>
   );
 };
