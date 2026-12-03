@@ -181,16 +181,16 @@ describe('getSortOptions', () => {
   it('keeps the intro order from later accounts', () => {
     jest.replaceProperty(Platform, 'OS', 'web');
 
-    signIn(408398);
+    signIn(408446);
     expect(getSortOptions()).toEqual([
       { order: 'intro', label: 'Top Intros' },
       { order: 'latest', label: 'Newest' },
     ]);
 
-    signIn(408400);
+    signIn(408450);
     expect(getSortOptions()).toEqual(untreated);
 
-    signIn(408402);
+    signIn(408452);
     expect(getSortOptions()).toEqual(untreated);
   });
 
@@ -278,7 +278,7 @@ describe('reportIntroTestExposure', () => {
     signIn(405279);
     reportIntroTestExposure('intros', ['a']);
 
-    signIn(408401);
+    signIn(408451);
     reportIntroTestExposure('intros', ['a']);
 
     setSignedInUser(undefined);

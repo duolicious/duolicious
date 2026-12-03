@@ -50,7 +50,7 @@ const getSection = (
 
 const LAST_PERSON_ID_BEFORE_INTRO_TEST = 402440;
 
-const LAST_PERSON_ID_IN_INTRO_TEST = 408399;
+const LAST_PERSON_ID_IN_INTRO_TEST = 408449;
 
 type SortOption = { order: InboxOrder, label: string };
 
