@@ -204,6 +204,7 @@ const QuizCard = ({
   onSwipe?: (direction: Direction) => void,
   onSwipePrevented?: (direction: Direction) => void,
   onCardLeftScreen?: (direction: Direction) => void,
+  'aria-hidden'?: boolean,
 }) => {
   const {
     style,
