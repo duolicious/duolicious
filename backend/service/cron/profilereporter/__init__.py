@@ -32,11 +32,12 @@ A true answer shadow bans the member. Most bios break no rule.
 
 confesses_minor: the author's own current age, as written, is under 18. Decode
 disguised ages, and never guess an age from circumstances.
-seeks_money: the author is here to be paid, given things or sell something.
+seeks_money: the author wants members to give them money or gifts, or sells
+dates, company, sex or sexual content.
 offers_money: the author is here to pay for dating, company or sex.
 
-The money answers are for sincere sugar dating, findom and selling, not for
-jokes or ordinary romance.
+The money answers are for sincere sugar dating, findom and sex work, not for
+jokes, ordinary romance, hobbies or selling other work such as art commissions.
 
 confesses_minor examples:
 "16, into drums and skating"
@@ -56,6 +57,7 @@ seeks_money examples:
 "broke art student, dm me if you can help with tuition"
 "I sell content, link on request"
 "my throne is: mooncat"
+"commissions open, dates and nudes included"
 
 offers_money examples:
 "looking for a sugar baby"
@@ -77,6 +79,9 @@ All false examples:
 "I earn well and want to provide for my future family"
 "want someone to surprise with concert tickets and bad poetry"
 "I'll get dinner, you pick the film"
+"taking art commissions, dm me"
+"looking for an artist to commission my fursona"
+"top priority right now is a new Fortnite skin"
 """.strip()
 
 
