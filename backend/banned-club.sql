@@ -3225,6 +3225,7 @@ VALUES
     ('sugar mommy'),
     ('sugarmommy'),
     ('suicidal'),
+    ('suicidall'),
     ('suicidal tendencies'),
     ('suicide'),
     ('suicide bomber'),
