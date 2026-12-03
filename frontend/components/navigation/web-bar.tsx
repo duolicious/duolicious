@@ -182,7 +182,7 @@ const NavigationItems = ({state, navigation, descriptors, routes = state.routes}
   );
 };
 
-const FADE_HEIGHT = 64;
+const FADE_HEIGHT = 40;
 
 const railColor = (appThemeName: string): string =>
   appThemeName === 'dark' ? '#000000' : '#7700ff';
@@ -191,17 +191,18 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
   const { appThemeName } = useAppTheme();
   const { height: windowHeight } = useWindowDimensions();
   const [topHeight, setTopHeight] = useState(0);
-  const [bottomHeight, setBottomHeight] = useState(0);
+  const [cardHeight, setCardHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
   const [storeBadgesHeight, setStoreBadgesHeight] = useState(0);
 
   const color = railColor(appThemeName);
 
-  const showStoreBadges = windowHeight >= topHeight + bottomHeight;
-  const showTrustPoints =
-    windowHeight >= topHeight + bottomHeight - storeBadgesHeight;
+  const fullHeight = topHeight + cardHeight + footerHeight;
+  const showStoreBadges = windowHeight >= fullHeight;
+  const showTrustPoints = windowHeight >= fullHeight - storeBadgesHeight;
 
   return (
-    <View style={{ flexGrow: 1, width: 260 }}>
+    <View style={{ flex: 1, width: 260 }}>
       <View
         style={{ gap: 20 }}
         onLayout={(e) => setTopHeight(e.nativeEvent.layout.height)}
@@ -214,13 +215,15 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
           routes={state.routes.filter((r) => PUBLIC_TAB_NAMES.includes(r.name))}
         />
       </View>
-      <View style={{ flexGrow: 1, flexBasis: 0, overflow: 'hidden' }}>
-        <NavigationItems
-          state={state}
-          navigation={navigation}
-          descriptors={descriptors}
-          routes={state.routes.filter((r) => !PUBLIC_TAB_NAMES.includes(r.name))}
-        />
+      <View style={{ flexShrink: 1, overflow: 'hidden' }}>
+        <View style={{ paddingBottom: FADE_HEIGHT }}>
+          <NavigationItems
+            state={state}
+            navigation={navigation}
+            descriptors={descriptors}
+            routes={state.routes.filter((r) => !PUBLIC_TAB_NAMES.includes(r.name))}
+          />
+        </View>
         <LinearGradient
           colors={[`${color}00`, color]}
           pointerEvents="none"
@@ -234,13 +237,25 @@ const RailWithJoinCard = ({state, navigation, descriptors}: NavigationProps) => 
         />
       </View>
       <View
-        style={{ gap: 20, paddingBottom: 10, alignItems: 'center' }}
         onLayout={(e) => {
           const { height } = e.nativeEvent.layout;
-          setBottomHeight((h) => Math.max(h, height));
+          setCardHeight((h) => Math.max(h, height));
         }}
       >
         <JoinCard showTrustPoints={showTrustPoints} />
+      </View>
+      <View
+        style={{
+          marginTop: 'auto',
+          paddingTop: 20,
+          paddingBottom: 10,
+          alignItems: 'center',
+        }}
+        onLayout={(e) => {
+          const { height } = e.nativeEvent.layout;
+          setFooterHeight((h) => Math.max(h, height));
+        }}
+      >
         <WebBarFooter
           showStoreBadges={showStoreBadges}
           onStoreBadgesHeight={(height) =>
@@ -266,11 +281,11 @@ const WebBar = ({state, navigation, tabBarStyle, descriptors}: WebBarProps) => {
       }}
       contentContainerStyle={[
         {
+          flex: 1,
           width: '100%',
           alignItems: 'flex-end',
           paddingHorizontal: 12,
         },
-        isWebLoggedOut ? { flexGrow: 1 } : { flex: 1 },
         tabBarStyle,
       ]}
       showsVerticalScrollIndicator={false}
