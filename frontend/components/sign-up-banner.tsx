@@ -21,7 +21,6 @@ import { useSignUpBanner } from '../events/sign-up-banner';
 import { useIsSignedOutCardShown } from './navigation/signed-out-card';
 import { COLUMN_MAX_WIDTH } from '../constants/constants';
 import { TRUST_POINTS } from './navigation/join-card';
-import { experimentVariant } from '../api/experiments';
 
 const useProspectPrompt = (prospectHandle: string | undefined) => {
   const prospectName = useBannerProspectName(prospectHandle);
@@ -195,9 +194,6 @@ const JoinBar = ({ target, prospectHandle }: {
   const { messageLabel, signUpPurpose, caption } =
     useProspectPrompt(prospectHandle);
 
-  const hasTrustPoints = experimentVariant(
-    'join-trust-points-mobile', ['control', 'points']) === 'points';
-
   const isAboveTabBar = target === 'search';
 
   const numActiveUsersCaption = numActiveUsers === undefined
@@ -239,21 +235,19 @@ const JoinBar = ({ target, prospectHandle }: {
             {caption ?? numActiveUsersCaption}
           </DefaultText>
         </View>
-        {hasTrustPoints &&
-          <DefaultText
-            style={{
-              fontWeight: '500',
-              fontSize: 12,
-              textAlign: 'center',
-              textWrap: 'balance',
-              opacity: 0.7,
-              marginTop: -8,
-              marginBottom: 6,
-            }}
-          >
-            {TRUST_POINTS.map((p) => p.replaceAll(' ', '\xa0')).join(' · ')}
-          </DefaultText>
-        }
+        <DefaultText
+          style={{
+            fontWeight: '500',
+            fontSize: 12,
+            textAlign: 'center',
+            textWrap: 'balance',
+            opacity: 0.7,
+            marginTop: -8,
+            marginBottom: 6,
+          }}
+        >
+          {TRUST_POINTS.map((p) => p.replaceAll(' ', '\xa0')).join(' · ')}
+        </DefaultText>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <ButtonWithCenteredText
             secondary={true}
