@@ -34,3 +34,5 @@ CREATE TABLE IF NOT EXISTS gold_sign_up (
     -- person.id % 6, the arm armOf picks in point-of-sale-arms.tsx
     paywall_arm SMALLINT NOT NULL
 );
+
+ALTER TABLE inbox DROP COLUMN IF EXISTS intro_score;
