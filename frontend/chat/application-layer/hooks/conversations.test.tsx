@@ -178,6 +178,22 @@ describe('getSortOptions', () => {
     expect(getSortOptions()).toEqual(untreated);
   });
 
+  it('keeps the intro order from later accounts', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(408398);
+    expect(getSortOptions()).toEqual([
+      { order: 'intro', label: 'Top Intros' },
+      { order: 'latest', label: 'Newest' },
+    ]);
+
+    signIn(408400);
+    expect(getSortOptions()).toEqual(untreated);
+
+    signIn(408402);
+    expect(getSortOptions()).toEqual(untreated);
+  });
+
   it('keeps the intro order from native apps', () => {
     signIn(402444);
     expect(getSortOptions()).toEqual(untreated);
@@ -260,6 +276,9 @@ describe('reportIntroTestExposure', () => {
 
     // In the test, but joined before exposures were reported
     signIn(405279);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(408401);
     reportIntroTestExposure('intros', ['a']);
 
     setSignedInUser(undefined);
