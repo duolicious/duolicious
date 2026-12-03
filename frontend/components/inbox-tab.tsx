@@ -28,6 +28,7 @@ import { ButtonGroup } from './button-group';
 import { useInboxStats } from '../chat/application-layer/hooks/inbox-stats';
 import {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
+  SORT_OPTIONS,
   setInboxSettings,
   useConversations,
   useInboxSettings,
@@ -132,7 +133,6 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
     conversations,
     numIntrosWithinFilters,
     sectionIndex,
-    sortOptions,
     sortByIndex,
     showArchive,
     showHidden,
@@ -300,9 +300,9 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
               }}
             />
             <ButtonGroup
-              buttons={sortOptions.map((option) => option.label)}
+              buttons={SORT_OPTIONS.map((option) => option.label)}
               selectedIndex={sortByIndex}
-              onPress={(i) => setInboxSettings({ sortBy: sortOptions[i].order })}
+              onPress={(i) => setInboxSettings({ sortBy: SORT_OPTIONS[i].order })}
               secondary={true}
               disabled={sectionIndex === 1}
               containerStyle={{
