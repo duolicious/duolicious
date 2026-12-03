@@ -4,7 +4,6 @@ import { Logo16 } from '../logo';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { JOIN_FREE_LABEL, showSignUpFor } from '../modal/sign-up-modal';
 import { useNumActiveUsers } from '../welcome-screen';
-import { experimentVariant } from '../../api/experiments';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 const TRUST_POINTS = [
@@ -15,9 +14,6 @@ const TRUST_POINTS = [
 
 const JoinCard = ({ showTrustPoints }: { showTrustPoints: boolean }) => {
   const numActiveUsers = useNumActiveUsers(undefined);
-
-  const hasTrustPoints = experimentVariant(
-    'join-trust-points-desktop', ['control', 'points']) === 'points';
 
   return (
     <View style={styles.card}>
@@ -32,7 +28,7 @@ const JoinCard = ({ showTrustPoints }: { showTrustPoints: boolean }) => {
             `${numActiveUsers.toLocaleString()} active members`}
         </DefaultText>
       </View>
-      {hasTrustPoints && showTrustPoints &&
+      {showTrustPoints &&
         <View style={styles.trustPoints}>
           {TRUST_POINTS.map((point) =>
             <View key={point} style={styles.trustPoint}>
