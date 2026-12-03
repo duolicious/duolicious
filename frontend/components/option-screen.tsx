@@ -479,6 +479,8 @@ const Otp = forwardRef((props: InputProps<OptionGroupOtp>, ref) => {
       <OtpInput key={numRejections} codeLength={6} submit={submit}
         onChangeOtp={onChangeInputValue}/>
       <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
           color: 'white',
@@ -541,6 +543,8 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
         color={props.color}
       />
       <DefaultText
+        role="alert"
+        aria-hidden={invalidMsg === null}
         style={{
           zIndex: -1,
           elevation: -1,
@@ -625,6 +629,8 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
       />
       {props.input?.textShort?.invalidMsg &&
         <DefaultText
+          role="alert"
+          aria-hidden={!isInvalid}
           style={{
             marginTop: 5,
             textAlign: 'center',
@@ -698,6 +704,8 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
         }
       </CheckChips_>
       <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
           color: props.theme === 'light' ? 'red' : 'white',
