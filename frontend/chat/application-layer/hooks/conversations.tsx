@@ -50,6 +50,8 @@ const getSection = (
 
 const LAST_PERSON_ID_BEFORE_INTRO_TEST = 402440;
 
+const LAST_PERSON_ID_IN_INTRO_TEST = 408449;
+
 type SortOption = { order: InboxOrder, label: string };
 
 const UNTREATED_SORT_OPTIONS: SortOption[] = [
@@ -90,7 +92,12 @@ const INTRO_TEST_SORT_OPTIONS: Record<IntroTestVariant, SortOption[]> = {
 const getIntroTestVariant = (): IntroTestVariant | null => {
   const personId = getSignedInUser()?.personId ?? 1;
 
-  return Platform.OS === 'web' && personId > LAST_PERSON_ID_BEFORE_INTRO_TEST
+  const isInIntroTest =
+    Platform.OS === 'web' &&
+    personId > LAST_PERSON_ID_BEFORE_INTRO_TEST &&
+    personId <= LAST_PERSON_ID_IN_INTRO_TEST;
+
+  return isInIntroTest
     ? INTRO_TEST_VARIANTS[personId % INTRO_TEST_VARIANTS.length]
     : null;
 };
