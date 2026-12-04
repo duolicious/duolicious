@@ -1,6 +1,6 @@
 import { test as base, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { SEED_FILE, Seed, api, signIn, viewer } from './backend';
+import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
 import { prepare, snap } from './stable-page';
 
 const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
@@ -27,8 +27,13 @@ const visit = async (page: Page, path: string, readyText: string, name: string) 
   await snap(page, name);
 };
 
-const signInPage = async (page: Page, seed: Seed, theme: string) => {
-  const session = await signIn(viewer.email);
+const signInPage = async (
+  page: Page,
+  seed: Seed,
+  theme: string,
+  email = viewer.email,
+) => {
+  const session = await signIn(email);
   const seen = JSON.stringify([session.uuid]);
 
   await prepare(page, seed.time + SIGNED_IN_CLOCK_OFFSET_MS, {
@@ -227,3 +232,152 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+const SEEDED_INTRO = 'Hey Avery! What’s your favourite thing to bake?';
+
+const composer = (page: Page) =>
+  page.getByPlaceholder('Type a message...').filter({ visible: true });
+
+const send = async (page: Page, text: string) => {
+  await composer(page).fill(text);
+  await page.getByRole('button', { name: 'Send' }).click();
+};
+
+const bubble = (page: Page, text: string) =>
+  page
+    .getByText(text, { exact: true })
+    .and(page.locator(':not(textarea, :has(+ textarea))'));
+
+const messageCopiedToComposer = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue(text);
+  await expect(bubble(page, text)).toBeVisible();
+};
+
+const messageDelivered = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue('');
+  await expect(bubble(page, text)).toBeVisible();
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
+};
+
+const UNSENT_TEXT_PERSON_IDS = { 'control': 2, 'copy-back': 3 };
+
+const openChat = async (
+  page: Page,
+  seed: Seed,
+  name: 'dakota' | 'emery',
+  variant: keyof typeof UNSENT_TEXT_PERSON_IDS = 'copy-back',
+) => {
+  await page.route((url) => url.pathname === '/check-session-token', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: { ...await response.json(), person_id: UNSENT_TEXT_PERSON_IDS[variant] },
+    });
+  });
+  await signInPage(page, seed, 'light', blake.email);
+  await page.addInitScript(() => {
+    Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  });
+  await page.goto(`/chat/${seed.uuids[name]}`);
+  await expect(composer(page)).toBeVisible();
+};
+
+const interceptChatFrames = (
+  page: Page,
+  isDropped: { sent?: (frame: string) => boolean, received?: (frame: string) => boolean },
+) =>
+  page.routeWebSocket(/\/chat$/, (socket) => {
+    const server = socket.connectToServer();
+
+    socket.onMessage((frame) => {
+      if (!isDropped.sent?.(String(frame))) server.send(frame);
+    });
+    server.onMessage((frame) => {
+      if (!isDropped.received?.(String(frame))) socket.send(frame);
+    });
+  });
+
+const unsentTextExposure = (page: Page) =>
+  page.waitForRequest((request) =>
+    new URL(request.url()).pathname === '/experiment-exposure' &&
+    request.postDataJSON().experiment === 'unsent-message-text');
+
+test('a rejected intro stays out of the text input in the control group', async ({ page }) => {
+  await openChat(page, readSeed(), 'dakota', 'control');
+
+  const exposure = unsentTextExposure(page);
+  await send(page, SEEDED_INTRO);
+  await shown(page, 'That intro’s been used');
+  expect((await exposure).postDataJSON().variant).toBe('control');
+
+  await expect(composer(page)).toHaveValue('');
+  await expect(bubble(page, SEEDED_INTRO)).toBeVisible();
+});
+
+test('a rejected intro is copied back to the text input and stays as a draft', async ({ page }) => {
+  await openChat(page, readSeed(), 'dakota');
+
+  const exposure = unsentTextExposure(page);
+  await send(page, SEEDED_INTRO);
+  await shown(page, 'That intro’s been used');
+  expect((await exposure).postDataJSON().variant).toBe('copy-back');
+  await messageCopiedToComposer(page, SEEDED_INTRO);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await expect(composer(page)).toHaveValue(SEEDED_INTRO);
+  await expect(bubble(page, SEEDED_INTRO)).toHaveCount(0);
+});
+
+test('a message that is too long is copied back to the text input to be shortened', async ({ page }) => {
+  const tooLong = 'Tell me everything about your houseplants. '.repeat(120).trim();
+  const shortened = `Tell me about your houseplants, starting with number ${Date.now()}.`;
+
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, tooLong);
+  await shown(page, 'That message is too big!');
+  await messageCopiedToComposer(page, tooLong);
+
+  await send(page, shortened);
+  await messageDelivered(page, shortened);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await messageDelivered(page, shortened);
+});
+
+test('an undelivered message is copied back in front of what was typed since', async ({ page }) => {
+  const undelivered = 'Which record should I listen to first?';
+  const typedSince = 'I’m new to vinyl.';
+
+  await interceptChatFrames(page, {
+    sent: (frame) => frame.includes(undelivered),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, undelivered);
+  await composer(page).fill(typedSince);
+
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    await expect(page.getByText('Message not delivered. Are you online?')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(composer(page)).toHaveValue(`${undelivered}\n${typedSince}`);
+  await expect(bubble(page, undelivered)).toBeVisible();
+});
+
+test('a delivered message whose receipt got lost stays in the conversation', async ({ page }) => {
+  const delivered = `My favourite plant is number ${Date.now()}.`;
+
+  await interceptChatFrames(page, {
+    received: (frame) => frame.includes('duo_message_delivered'),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, delivered);
+
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible({ timeout: 30_000 });
+  await messageDelivered(page, delivered);
+  await expect(page.getByText('Message not delivered. Are you online?')).toBeHidden();
+});

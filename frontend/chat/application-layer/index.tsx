@@ -764,23 +764,21 @@ const sendMessage = async (
   // multiple times, we fetch the conversation history and see if the message
   // we're trying to send is already there. If not, we try to send it again.
   const conversation = await fetchConversation(recipientPersonUuid);
+  const lastMessage = conversation === 'timeout' ? undefined : _.last(conversation);
 
-  if (
-    conversation === 'timeout' ||
-    conversation[conversation.length - 1]?.id !== id
-  ) {
-    return sendMessage(
-      recipientPersonUuid,
-      content,
-      id,
-      {
-        numTries: numTries - 1,
-        timeoutMs,
-      }
-    );
-  } else {
-    return { message: null, status: 'timeout' };
+  if (lastMessage?.id === id) {
+    return { message: lastMessage, status: 'sent' };
   }
+
+  return sendMessage(
+    recipientPersonUuid,
+    content,
+    id,
+    {
+      numTries: numTries - 1,
+      timeoutMs,
+    }
+  );
 };
 
 const conversationsToInbox = (conversations: Conversation[]): Inbox => {

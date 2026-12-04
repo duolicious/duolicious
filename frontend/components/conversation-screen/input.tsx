@@ -67,6 +67,7 @@ import {
 import { Tooltip } from '../tooltip';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { HoverCircle, hoverTransition, useHover } from '../hover';
+import { exposeToUnsentTextTrial } from './unsent-text-trial';
 
 type KeyPressEvent = {
   key?: string;
@@ -495,14 +496,16 @@ const IconBar = ({
 const Input = ({
   initialValue = '',
   onPressSend,
-  onChange,
+  onType,
+  saveDraft,
   onPressGif,
   onAudioComplete,
   onFocus,
 }: {
   initialValue?: string
-  onPressSend: (text: string, card?: QuoteCard) => void
-  onChange: (s: string) => void
+  onPressSend: (text: string, card?: QuoteCard) => Promise<boolean>
+  onType: () => void
+  saveDraft: (text: string) => void
   onPressGif: () => void
   onAudioComplete: (audioBase64: string) => void
   onFocus: () => void,
@@ -513,6 +516,7 @@ const Input = ({
   const quote = useQuote();
 
   const [text, setText] = useState(initialValue ?? '');
+  const isMounted = useRef(true);
 
   const [recordingState, dispatchRecording] = useReducer(recordingReducer, 'idle');
   const isRecording = recordingState === 'recording';
@@ -594,8 +598,17 @@ const Input = ({
   }, [isRecording, arrowTranslateX]);
 
   useEffect(() => {
-    return () => setQuote(null);
+    isMounted.current = true;
+
+    return () => {
+      isMounted.current = false;
+      setQuote(null);
+    };
   }, []);
+
+  useEffect(() => {
+    saveDraft(text);
+  }, [text, saveDraft]);
 
   // Helper to format seconds as mm:ss.
   const formatTime = (seconds: number) => {
@@ -725,10 +738,9 @@ const Input = ({
     setTimeout(() => setShowHint(false), 2000);
   };
 
-  const handleSendPress = () => {
+  const handleSendPress = async () => {
     const trimmedText = text.trim();
     const quoteAsMarkdown = quoteToMessageMarkdown(quote);
-    const card = quote?.card;
 
     if (trimmedText.length === 0) {
       return;
@@ -737,16 +749,28 @@ const Input = ({
     setText('');
     setQuote(null);
 
-    if (trimmedText.length > 0 && quoteAsMarkdown.length > 0) {
-      onPressSend(quoteAsMarkdown + '\n' + trimmedText, card);
-    } else if (trimmedText.length > 0) {
-      onPressSend(trimmedText);
+    const isSent = await (quoteAsMarkdown.length > 0
+      ? onPressSend(quoteAsMarkdown + '\n' + trimmedText, quote?.card)
+      : onPressSend(trimmedText));
+
+    if (isSent || !isMounted.current) {
+      return;
+    }
+
+    if (exposeToUnsentTextTrial() === 'control') {
+      return;
+    }
+
+    setText((typedSince) => [trimmedText, typedSince].filter(Boolean).join('\n'));
+
+    if (quote) {
+      setQuote(quote);
     }
   };
 
   const handleTextChange = (newText: string) => {
     setText(newText);
-    onChange(newText);
+    onType();
   };
 
   const handleKeyPress = (event: KeyPressEvent) => {

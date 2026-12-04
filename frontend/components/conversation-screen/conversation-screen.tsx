@@ -622,20 +622,23 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
-  const onPressSend = useCallback((messageBody: string, card?: QuoteCard): void => {
-    if (!personUuid) return;
+  const onPressSend = useCallback(async (
+    text: string,
+    questionCard?: QuoteCard,
+  ): Promise<boolean> => {
+    if (!personUuid) return false;
 
-    const messageId = sendMessageAndNotify(
+    const { id, status } = sendMessageAndNotify(
       personUuid,
-      { type: 'chat-text', text: messageBody, questionCard: card }
+      { type: 'chat-text', text, questionCard }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
-
-    saveDraft('');
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
 
     offerNotificationsAfterSending(name);
-  }, [personUuid, saveDraft, name]);
+
+    return await status === 'sent';
+  }, [personUuid, name]);
 
   useEffect(() => navigation.addListener('beforeRemove', () => {
     const messages = (messageIds ?? []).flatMap((id) => {
@@ -663,11 +666,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     [personUuid]
   );
 
-  const onChange = useCallback((s: string) => {
-    sendTypingMessage();
-    saveDraft(s);
-  }, [sendTypingMessage, saveDraft]);
-
   const onPressGif = useCallback(() => {
     notify('show-gif-picker');
   }, []);
@@ -685,13 +683,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const onAudioComplete = useCallback((audioBase64: string) => {
     if (!personUuid) return;
 
-    const messageId = sendMessageAndNotify(
+    const { id } = sendMessageAndNotify(
       personUuid,
       { type: 'chat-audio', audioBase64 },
       { timeoutMs: 2 * 60 * 1000 }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
@@ -1098,7 +1096,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <Input
             initialValue={draft}
             onPressSend={onPressSend}
-            onChange={onChange}
+            onType={sendTypingMessage}
+            saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
             onFocus={onFocus}
