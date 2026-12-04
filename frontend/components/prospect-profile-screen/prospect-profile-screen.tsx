@@ -1229,6 +1229,8 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
           {/* Anon 404s are ambiguous (private OR nonexistent) so we show a
               sign-in CTA instead of "Profile not found". */}
           <DefaultText
+            role="heading"
+            aria-level={1}
             style={{
               fontWeight: '900',
               fontSize: 26,
@@ -1367,6 +1369,8 @@ const ProspectUserDetails = ({
             borderWidth={1}
           />
           <DefaultText
+            role="heading"
+            aria-level={1}
             style={{
               fontWeight: 900,
               fontSize: 26,

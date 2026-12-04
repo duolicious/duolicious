@@ -264,6 +264,7 @@ const NonInteractiveQuizCard = ({children, ...props}: {
   showAnswerPubliclyCheckBox?: boolean,
   showTutorial?: boolean,
   onPressReply?: () => void,
+  headingLevel?: number,
 }) => {
   const {
     extraChildren,
@@ -279,6 +280,7 @@ const NonInteractiveQuizCard = ({children, ...props}: {
     showAnswerPubliclyCheckBox = true,
     showTutorial = false,
     onPressReply,
+    headingLevel = 2,
   } = props;
 
   const { appTheme } = useAppTheme();
@@ -354,6 +356,8 @@ const NonInteractiveQuizCard = ({children, ...props}: {
           >
             {questionNumber && topic &&
               <DefaultText
+                role="heading"
+                aria-level={headingLevel}
                 style={{
                   flex: 1,
                   color: appTheme.quizCardColor,
@@ -740,6 +744,7 @@ const AnsweredQuizCard = ({
       onChangeAnswerPublicly={onChangeAnswerPublicly}
       questionNumber={questionNumber}
       topic={topic}
+      headingLevel={3}
       containerStyle={{
         height: undefined,
         width: undefined,
