@@ -756,7 +756,7 @@ const Input = ({
       return;
     }
 
-    setText((typedSince) => [typedSince, trimmedText].filter(Boolean).join('\n'));
+    setText((typedSince) => [trimmedText, typedSince].filter(Boolean).join('\n'));
 
     if (quote) {
       setQuote(quote);

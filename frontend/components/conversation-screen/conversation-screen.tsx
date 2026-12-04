@@ -37,7 +37,6 @@ import {
   getMessage,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
-  takeBackMessageText,
 } from '../../chat/application-layer/hooks/message'
 import { useConversation } from '../../chat/application-layer/hooks/conversation';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
@@ -623,35 +622,23 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
-  const sendText = useCallback((text: string, questionCard?: QuoteCard) => {
-    if (!personUuid) return null;
-
-    const sent = sendMessageAndNotify(
-      personUuid,
-      { type: 'chat-text', text, questionCard }
-    );
-
-    setMessageIds(messageIds => [...(messageIds ?? []), sent.id]);
-
-    offerNotificationsAfterSending(name);
-
-    return sent;
-  }, [personUuid, name]);
-
   const onPressSend = useCallback(async (
     text: string,
     questionCard?: QuoteCard,
   ): Promise<boolean> => {
-    const sent = sendText(text, questionCard);
+    if (!personUuid) return false;
 
-    if (!sent) return false;
+    const { id, status } = sendMessageAndNotify(
+      personUuid,
+      { type: 'chat-text', text, questionCard }
+    );
 
-    if (await sent.status === 'sent') return true;
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
 
-    takeBackMessageText(sent.id);
+    offerNotificationsAfterSending(name);
 
-    return false;
-  }, [sendText]);
+    return await status === 'sent';
+  }, [personUuid, name]);
 
   useEffect(() => navigation.addListener('beforeRemove', () => {
     const messages = (messageIds ?? []).flatMap((id) => {
@@ -690,8 +677,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   useEffect(() => {
     if (!isScreenFocused) return;
 
-    return listen<GifPickedEvent>('gif-picked', sendText);
-  }, [sendText, isScreenFocused]);
+    return listen<GifPickedEvent>('gif-picked', onPressSend);
+  }, [onPressSend, isScreenFocused]);
 
   const onAudioComplete = useCallback((audioBase64: string) => {
     if (!personUuid) return;

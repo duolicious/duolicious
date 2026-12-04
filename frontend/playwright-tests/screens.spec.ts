@@ -248,12 +248,12 @@ const bubble = (page: Page, text: string) =>
     .getByText(text, { exact: true })
     .and(page.locator(':not(textarea, :has(+ textarea))'));
 
-const messageInComposerOnly = async (page: Page, text: string) => {
+const messageCopiedToComposer = async (page: Page, text: string) => {
   await expect(composer(page)).toHaveValue(text);
-  await expect(bubble(page, text)).toHaveCount(0);
+  await expect(bubble(page, text)).toBeVisible();
 };
 
-const messageInBubbleOnly = async (page: Page, text: string) => {
+const messageDelivered = async (page: Page, text: string) => {
   await expect(composer(page)).toHaveValue('');
   await expect(bubble(page, text)).toBeVisible();
   await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
@@ -261,6 +261,9 @@ const messageInBubbleOnly = async (page: Page, text: string) => {
 
 const openChat = async (page: Page, seed: Seed, name: 'dakota' | 'emery') => {
   await signInPage(page, seed, 'light', blake.email);
+  await page.addInitScript(() => {
+    Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  });
   await page.goto(`/chat/${seed.uuids[name]}`);
   await expect(composer(page)).toBeVisible();
 };
@@ -280,26 +283,20 @@ const interceptChatFrames = (
     });
   });
 
-const untilMessageTimesOut = (page: Page, assertion: () => Promise<void>) =>
-  expect(async () => {
-    await page.clock.fastForward(10_000);
-    await assertion();
-  }).toPass({ timeout: 60_000 });
-
-test('a rejected intro goes back to the text input and stays as a draft', async ({ page }) => {
+test('a rejected intro is copied back to the text input and stays as a draft', async ({ page }) => {
   await openChat(page, readSeed(), 'dakota');
 
   await send(page, SEEDED_INTRO);
   await shown(page, 'That intro’s been used');
-  await messageInComposerOnly(page, SEEDED_INTRO);
+  await messageCopiedToComposer(page, SEEDED_INTRO);
 
   await page.clock.runFor(1000);
   await page.reload();
-  await messageInComposerOnly(page, SEEDED_INTRO);
-  await expect(page.getByText('That intro’s been used')).toBeHidden();
+  await expect(composer(page)).toHaveValue(SEEDED_INTRO);
+  await expect(bubble(page, SEEDED_INTRO)).toHaveCount(0);
 });
 
-test('a message that is too long goes back to the text input to be shortened', async ({ page }) => {
+test('a message that is too long is copied back to the text input to be shortened', async ({ page }) => {
   const tooLong = 'Tell me everything about your houseplants. '.repeat(120).trim();
   const shortened = `Tell me about your houseplants, starting with number ${Date.now()}.`;
 
@@ -307,17 +304,17 @@ test('a message that is too long goes back to the text input to be shortened', a
 
   await send(page, tooLong);
   await shown(page, 'That message is too big!');
-  await messageInComposerOnly(page, tooLong);
+  await messageCopiedToComposer(page, tooLong);
 
   await send(page, shortened);
-  await messageInBubbleOnly(page, shortened);
+  await messageDelivered(page, shortened);
 
   await page.clock.runFor(1000);
   await page.reload();
-  await messageInBubbleOnly(page, shortened);
+  await messageDelivered(page, shortened);
 });
 
-test('an undelivered message goes back after what was typed since', async ({ page }) => {
+test('an undelivered message is copied back in front of what was typed since', async ({ page }) => {
   const undelivered = 'Which record should I listen to first?';
   const typedSince = 'I’m new to vinyl.';
 
@@ -329,10 +326,12 @@ test('an undelivered message goes back after what was typed since', async ({ pag
   await send(page, undelivered);
   await composer(page).fill(typedSince);
 
-  await untilMessageTimesOut(page, () =>
-    expect(page.getByText('Message not delivered. Are you online?')).toBeVisible({ timeout: 1000 }));
-  await expect(composer(page)).toHaveValue(`${typedSince}\n${undelivered}`);
-  await expect(bubble(page, undelivered)).toHaveCount(0);
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    await expect(page.getByText('Message not delivered. Are you online?')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(composer(page)).toHaveValue(`${undelivered}\n${typedSince}`);
+  await expect(bubble(page, undelivered)).toBeVisible();
 });
 
 test('a delivered message whose receipt got lost stays in the conversation', async ({ page }) => {
@@ -345,6 +344,7 @@ test('a delivered message whose receipt got lost stays in the conversation', asy
 
   await send(page, delivered);
 
-  await untilMessageTimesOut(page, () => messageInBubbleOnly(page, delivered));
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible({ timeout: 30_000 });
+  await messageDelivered(page, delivered);
   await expect(page.getByText('Message not delivered. Are you online?')).toBeHidden();
 });

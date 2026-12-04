@@ -16,7 +16,6 @@ import {
   sendMessage,
 } from '../index';
 import { getRandomString } from '../../../random/string';
-import omit from 'lodash/omit';
 import { assertNever } from '../../../util/util';
 import { seedPartnerAnswer, questionCardToFields } from './partner-answer';
 import { QuoteCard } from '../../../components/conversation-screen/quote';
@@ -143,22 +142,6 @@ const sendMessageAndNotify = (
   return { id, status };
 };
 
-const takeBackMessageText = (messageId: string) => {
-  const message = getMessage(messageId);
-
-  if (message?.message.type !== 'chat-text') {
-    return;
-  }
-
-  notifyMessage({
-    ...message,
-    message: {
-      ...omit(message.message, 'questionId', 'question', 'questionTopic'),
-      text: '',
-    },
-  });
-};
-
 const fetchConversationAndNotify = async (
   withPersonUuid: string,
   beforeId: string = '',
@@ -196,6 +179,5 @@ export {
   getMessage,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
-  takeBackMessageText,
   useMessage,
 };
