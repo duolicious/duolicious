@@ -34,6 +34,7 @@ import { useScrollbar } from './navigation/scroll-bar-hooks';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { encodedAnonymousAnswers } from '../events/anonymous-answers';
 import { getPublicSearchFilters } from '../events/public-search-filters';
+import { experimentVariant } from '../api/experiments';
 import { genders } from '../data/option-groups';
 import {
   areSearchResultsRecent,
@@ -140,6 +141,11 @@ const fetchPageWithoutQueue = async (
   const answers = isPublic ? encodedAnonymousAnswers() : null;
   const answersParam = answers ? `&answers=${answers}` : '';
   const filterParams = isPublic ? publicSearchFilterParams() : '';
+  const sortsByVisitorIntros = isPublic && !answers && experimentVariant(
+    isMobile() ? 'public-search-order-mobile' : 'public-search-order-desktop',
+    ['control', 'visitor-intros'],
+  ) === 'visitor-intros';
+  const sortParam = sortsByVisitorIntros ? '&sort_by_visitor_intros=true' : '';
 
   const response = await japi<PageItem[]>(
     'get',
@@ -148,7 +154,8 @@ const fetchPageWithoutQueue = async (
     `&o=${offset}` +
     `&club=${encodeURIComponent(club === null ? '\0' : club)}` +
     answersParam +
-    filterParams
+    filterParams +
+    sortParam
   );
 
   if (pageNumber === 1) {

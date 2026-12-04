@@ -108,6 +108,84 @@ rejects_n_above_fifty () {
   ! public_search '?n=51&o=0' || exit 1
 }
 
+person_id () {
+  q "select id from person where email = '$1@example.com'"
+}
+
+uuid_order () {
+  jq -r 'map(.prospect_uuid) | join(" ")'
+}
+
+uuids () {
+  q "
+    select string_agg(uuid::text, ' ' order by ordinality)
+    from unnest(string_to_array('$*', ' ')) with ordinality as email(name)
+    join person on person.email = email.name || '@example.com'"
+}
+
+sorts_by_visitor_intros () {
+  setup
+
+  q "
+    insert into person (
+      email, normalized_email, name, date_of_birth, coordinates, gender_id,
+      about, unit_id, location_short_friendly, location_long_friendly,
+      url_slug, location_country
+    )
+    select
+      'visitor' || i || '@example.com', 'visitor' || i || '@example.com',
+      'visitor', date_of_birth, coordinates, gender_id, about, unit_id,
+      location_short_friendly, location_long_friendly, 'visitor' || i,
+      location_country
+    from person, generate_series(1, 100) as i
+    where email = 'user1@example.com'"
+
+  local user1=$(person_id user1)
+  local user2=$(person_id user2)
+  local user3=$(person_id user3)
+
+  q "
+    update person set verification_level_id = 3 where id in ($user2, $user3)"
+  q "
+    insert into visited (subject_person_id, object_person_id)
+    select visitor.id, prospect.id
+    from person as visitor, person as prospect
+    where visitor.email like 'visitor%' and prospect.id in ($user2, $user3)"
+
+  q "
+    insert into messaged (subject_person_id, object_person_id)
+    select visitor.id, prospect.id
+    from person as visitor
+    join (values ($user1, 4), ($user3, 2), ($user2, 1)) as prospect(id, n)
+      on visitor.url_slug in (select 'visitor' || generate_series(1, n))"
+
+  q "
+    insert into messaged (subject_person_id, object_person_id, created_at)
+    select $user2, id, now() - interval '1 hour'
+    from person where url_slug in ('visitor5', 'visitor6')"
+  q "
+    insert into messaged (subject_person_id, object_person_id)
+    select id, $user2 from person where url_slug in ('visitor5', 'visitor6')"
+
+  [[ "$(public_search | uuid_order)" == "$(uuids user1 user2 user3)" ]]
+
+  [[ "$(public_search '?sort_by_visitor_intros=true' | uuid_order)" == \
+     "$(uuids user3 user2 user1)" ]]
+
+  q "
+    delete from visited
+    where object_person_id = $user3
+    and subject_person_id = $(person_id visitor100)"
+
+  [[ "$(public_search '?sort_by_visitor_intros=true' | uuid_order)" == \
+     "$(uuids user2 user1 user3)" ]]
+
+  q "update person set verification_level_id = 2 where id = $user2"
+
+  [[ "$(public_search '?sort_by_visitor_intros=true' | uuid_order)" == \
+     "$(uuids user1 user2 user3)" ]]
+}
+
 returns_public_profiles
 excludes_non_public_profiles
 excludes_deactivated_and_shadow_banned
@@ -116,3 +194,4 @@ excludes_nsfw_photos
 pagination_limits_and_offsets
 defaults_to_first_page
 rejects_n_above_fifty
+sorts_by_visitor_intros

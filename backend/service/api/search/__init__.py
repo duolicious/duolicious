@@ -183,6 +183,7 @@ async def get_public_search(q: t.PublicSearchQuery) -> object:
         gender,
         q.min_age,
         q.max_age,
+        q.sort_by_visitor_intros,
     )
     if not isinstance(public_search, list):
         raise RuntimeError('public search cache returned a non-list value')
@@ -275,9 +276,10 @@ async def _get_public_search(
     gender: list[str] | None,
     min_age: int | None,
     max_age: int | None,
+    sort_by_visitor_intros: bool,
 ) -> Sequence[object]:
     async with api_tx('READ COMMITTED') as tx:
-        await tx.execute(Q_PUBLIC_SEARCH, dict(
+        await tx.execute(Q_PUBLIC_SEARCH[sort_by_visitor_intros], dict(
             gender=gender,
             min_age=min_age,
             max_age=max_age,
