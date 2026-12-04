@@ -259,19 +259,19 @@ const messageDelivered = async (page: Page, text: string) => {
   await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
 };
 
-const UNSENT_TEXT_VARIANTS = ['control', 'copy-back'];
+const UNSENT_TEXT_PERSON_IDS = { 'control': 2, 'copy-back': 3 };
 
 const openChat = async (
   page: Page,
   seed: Seed,
   name: 'dakota' | 'emery',
-  variant = 'copy-back',
+  variant: keyof typeof UNSENT_TEXT_PERSON_IDS = 'copy-back',
 ) => {
   await page.route((url) => url.pathname === '/check-session-token', async (route) => {
     const response = await route.fetch();
     await route.fulfill({
       response,
-      json: { ...await response.json(), person_id: 2 + UNSENT_TEXT_VARIANTS.indexOf(variant) },
+      json: { ...await response.json(), person_id: UNSENT_TEXT_PERSON_IDS[variant] },
     });
   });
   await signInPage(page, seed, 'light', blake.email);

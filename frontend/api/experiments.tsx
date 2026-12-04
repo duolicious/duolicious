@@ -75,6 +75,12 @@ const memberExposureId = async (personUuid: string): Promise<string> => {
   ].join('-');
 };
 
+const memberVariant = <const V extends readonly [string, ...string[]]>(
+  personId: number,
+  experiment: string,
+  variants: V,
+): V[number] => variants[hash(`${personId}:${experiment}`) % variants.length];
+
 const reportedMemberExposures = new Set<string>();
 
 // For experiments which assign members to variants themselves, rather than
@@ -107,5 +113,6 @@ export {
   webVisitorId,
   markWebVisitorAsMember,
   experimentVariant,
+  memberVariant,
   reportMemberExposure,
 };

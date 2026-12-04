@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { reportMemberExposure } from '../../api/experiments';
+import { memberVariant, reportMemberExposure } from '../../api/experiments';
 import { getSignedInUser } from '../../events/signed-in-user';
 
 const EXPERIMENT = 'unsent-message-text';
@@ -13,7 +13,7 @@ const exposeToUnsentTextTrial = (): typeof VARIANTS[number] => {
     return 'control';
   }
 
-  const variant = VARIANTS[signedInUser.personId % VARIANTS.length];
+  const variant = memberVariant(signedInUser.personId, EXPERIMENT, VARIANTS);
 
   reportMemberExposure(signedInUser.personUuid, EXPERIMENT, variant);
 
