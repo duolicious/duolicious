@@ -67,6 +67,7 @@ import {
 import { Tooltip } from '../tooltip';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { HoverCircle, hoverTransition, useHover } from '../hover';
+import { exposeToUnsentTextTrial } from './unsent-text-trial';
 
 type KeyPressEvent = {
   key?: string;
@@ -753,6 +754,10 @@ const Input = ({
       : onPressSend(trimmedText));
 
     if (isSent || !isMounted.current) {
+      return;
+    }
+
+    if (exposeToUnsentTextTrial() === 'control') {
       return;
     }
 
