@@ -37,6 +37,7 @@ import {
   getMessage,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
+  takeBackMessageText,
 } from '../../chat/application-layer/hooks/message'
 import { useConversation } from '../../chat/application-layer/hooks/conversation';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
@@ -622,20 +623,35 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
-  const onPressSend = useCallback((messageBody: string, card?: QuoteCard): void => {
-    if (!personUuid) return;
+  const sendText = useCallback((text: string, questionCard?: QuoteCard) => {
+    if (!personUuid) return null;
 
-    const messageId = sendMessageAndNotify(
+    const sent = sendMessageAndNotify(
       personUuid,
-      { type: 'chat-text', text: messageBody, questionCard: card }
+      { type: 'chat-text', text, questionCard }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
-
-    saveDraft('');
+    setMessageIds(messageIds => [...(messageIds ?? []), sent.id]);
 
     offerNotificationsAfterSending(name);
-  }, [personUuid, saveDraft, name]);
+
+    return sent;
+  }, [personUuid, name]);
+
+  const onPressSend = useCallback(async (
+    text: string,
+    questionCard?: QuoteCard,
+  ): Promise<boolean> => {
+    const sent = sendText(text, questionCard);
+
+    if (!sent) return false;
+
+    if (await sent.status === 'sent') return true;
+
+    takeBackMessageText(sent.id);
+
+    return false;
+  }, [sendText]);
 
   useEffect(() => navigation.addListener('beforeRemove', () => {
     const messages = (messageIds ?? []).flatMap((id) => {
@@ -663,11 +679,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     [personUuid]
   );
 
-  const onChange = useCallback((s: string) => {
-    sendTypingMessage();
-    saveDraft(s);
-  }, [sendTypingMessage, saveDraft]);
-
   const onPressGif = useCallback(() => {
     notify('show-gif-picker');
   }, []);
@@ -679,19 +690,19 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   useEffect(() => {
     if (!isScreenFocused) return;
 
-    return listen<GifPickedEvent>('gif-picked', onPressSend);
-  }, [onPressSend, isScreenFocused]);
+    return listen<GifPickedEvent>('gif-picked', sendText);
+  }, [sendText, isScreenFocused]);
 
   const onAudioComplete = useCallback((audioBase64: string) => {
     if (!personUuid) return;
 
-    const messageId = sendMessageAndNotify(
+    const { id } = sendMessageAndNotify(
       personUuid,
       { type: 'chat-audio', audioBase64 },
       { timeoutMs: 2 * 60 * 1000 }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
@@ -1098,7 +1109,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <Input
             initialValue={draft}
             onPressSend={onPressSend}
-            onChange={onChange}
+            onType={sendTypingMessage}
+            saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
             onFocus={onFocus}

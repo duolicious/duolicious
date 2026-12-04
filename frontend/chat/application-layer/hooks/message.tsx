@@ -16,6 +16,7 @@ import {
   sendMessage,
 } from '../index';
 import { getRandomString } from '../../../random/string';
+import omit from 'lodash/omit';
 import { assertNever } from '../../../util/util';
 import { seedPartnerAnswer, questionCardToFields } from './partner-answer';
 import { QuoteCard } from '../../../components/conversation-screen/quote';
@@ -68,7 +69,7 @@ const sendMessageAndNotify = (
     numTries?: number,
     timeoutMs?: number,
   }
-): string => {
+): { id: string, status: Promise<MessageStatus> } => {
   const id = getRandomString(40);
 
   if (content.type === 'chat-text' && content.questionCard !== undefined) {
@@ -120,7 +121,7 @@ const sendMessageAndNotify = (
 
   notifyMessage({ status: 'sending', message: initialMessage });
 
-  (async () => {
+  const status = (async () => {
     const response = await sendMessage(
       recipientPersonUuid,
       content,
@@ -135,9 +136,27 @@ const sendMessageAndNotify = (
     } else {
       notifyMessage({ status: response.status, message });
     }
+
+    return response.status;
   })();
 
-  return id;
+  return { id, status };
+};
+
+const takeBackMessageText = (messageId: string) => {
+  const message = getMessage(messageId);
+
+  if (message?.message.type !== 'chat-text') {
+    return;
+  }
+
+  notifyMessage({
+    ...message,
+    message: {
+      ...omit(message.message, 'questionId', 'question', 'questionTopic'),
+      text: '',
+    },
+  });
 };
 
 const fetchConversationAndNotify = async (
@@ -177,5 +196,6 @@ export {
   getMessage,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
+  takeBackMessageText,
   useMessage,
 };

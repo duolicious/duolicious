@@ -12,7 +12,8 @@ const useDraftMessage = (
 ): [string | null, (draft: string) => void] => {
   // Current logged-in user UUID (sender)
   const [senderPersonUuid, setSenderPersonUuid] = useState<string | null>(null);
-  const [draft, setDraft] = useState<string | null>(null);
+  const [loaded, setLoaded] =
+    useState<{ recipientPersonUuid: string, draft: string } | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -27,9 +28,9 @@ const useDraftMessage = (
 
     let isCancelled = false;
     (async () => {
-      const loaded = await getDraftMessage(senderPersonUuid, recipientPersonUuid);
+      const draft = await getDraftMessage(senderPersonUuid, recipientPersonUuid);
       if (!isCancelled) {
-        setDraft(loaded ?? '');
+        setLoaded({ recipientPersonUuid, draft: draft ?? '' });
       }
     })();
 
@@ -62,9 +63,9 @@ const useDraftMessage = (
     return () => saveDraft?.flush();
   }, [saveDraft]);
 
-  if (!(senderPersonUuid && recipientPersonUuid) && draft !== null) {
-    setDraft(null);
-  }
+  const draft = loaded && loaded.recipientPersonUuid === recipientPersonUuid
+    ? loaded.draft
+    : null;
 
   return [draft, saveDraft];
 };

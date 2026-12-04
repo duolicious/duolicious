@@ -1,6 +1,6 @@
 import { test as base, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { SEED_FILE, Seed, api, signIn, viewer } from './backend';
+import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
 import { prepare, snap } from './stable-page';
 
 const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
@@ -27,8 +27,13 @@ const visit = async (page: Page, path: string, readyText: string, name: string) 
   await snap(page, name);
 };
 
-const signInPage = async (page: Page, seed: Seed, theme: string) => {
-  const session = await signIn(viewer.email);
+const signInPage = async (
+  page: Page,
+  seed: Seed,
+  theme: string,
+  email = viewer.email,
+) => {
+  const session = await signIn(email);
   const seen = JSON.stringify([session.uuid]);
 
   await prepare(page, seed.time + SIGNED_IN_CLOCK_OFFSET_MS, {
@@ -227,3 +232,119 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+const SEEDED_INTRO = 'Hey Avery! What’s your favourite thing to bake?';
+
+const composer = (page: Page) =>
+  page.getByPlaceholder('Type a message...').filter({ visible: true });
+
+const send = async (page: Page, text: string) => {
+  await composer(page).fill(text);
+  await page.getByRole('button', { name: 'Send' }).click();
+};
+
+const bubble = (page: Page, text: string) =>
+  page
+    .getByText(text, { exact: true })
+    .and(page.locator(':not(textarea, :has(+ textarea))'));
+
+const messageInComposerOnly = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue(text);
+  await expect(bubble(page, text)).toHaveCount(0);
+};
+
+const messageInBubbleOnly = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue('');
+  await expect(bubble(page, text)).toBeVisible();
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
+};
+
+const openChat = async (page: Page, seed: Seed, name: 'dakota' | 'emery') => {
+  await signInPage(page, seed, 'light', blake.email);
+  await page.goto(`/chat/${seed.uuids[name]}`);
+  await expect(composer(page)).toBeVisible();
+};
+
+const interceptChatFrames = (
+  page: Page,
+  isDropped: { sent?: (frame: string) => boolean, received?: (frame: string) => boolean },
+) =>
+  page.routeWebSocket(/\/chat$/, (socket) => {
+    const server = socket.connectToServer();
+
+    socket.onMessage((frame) => {
+      if (!isDropped.sent?.(String(frame))) server.send(frame);
+    });
+    server.onMessage((frame) => {
+      if (!isDropped.received?.(String(frame))) socket.send(frame);
+    });
+  });
+
+const untilMessageTimesOut = (page: Page, assertion: () => Promise<void>) =>
+  expect(async () => {
+    await page.clock.fastForward(10_000);
+    await assertion();
+  }).toPass({ timeout: 60_000 });
+
+test('a rejected intro goes back to the text input and stays as a draft', async ({ page }) => {
+  await openChat(page, readSeed(), 'dakota');
+
+  await send(page, SEEDED_INTRO);
+  await shown(page, 'That intro’s been used');
+  await messageInComposerOnly(page, SEEDED_INTRO);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await messageInComposerOnly(page, SEEDED_INTRO);
+  await expect(page.getByText('That intro’s been used')).toBeHidden();
+});
+
+test('a message that is too long goes back to the text input to be shortened', async ({ page }) => {
+  const tooLong = 'Tell me everything about your houseplants. '.repeat(120).trim();
+  const shortened = `Tell me about your houseplants, starting with number ${Date.now()}.`;
+
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, tooLong);
+  await shown(page, 'That message is too big!');
+  await messageInComposerOnly(page, tooLong);
+
+  await send(page, shortened);
+  await messageInBubbleOnly(page, shortened);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await messageInBubbleOnly(page, shortened);
+});
+
+test('an undelivered message goes back after what was typed since', async ({ page }) => {
+  const undelivered = 'Which record should I listen to first?';
+  const typedSince = 'I’m new to vinyl.';
+
+  await interceptChatFrames(page, {
+    sent: (frame) => frame.includes(undelivered),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, undelivered);
+  await composer(page).fill(typedSince);
+
+  await untilMessageTimesOut(page, () =>
+    expect(page.getByText('Message not delivered. Are you online?')).toBeVisible({ timeout: 1000 }));
+  await expect(composer(page)).toHaveValue(`${typedSince}\n${undelivered}`);
+  await expect(bubble(page, undelivered)).toHaveCount(0);
+});
+
+test('a delivered message whose receipt got lost stays in the conversation', async ({ page }) => {
+  const delivered = `My favourite plant is number ${Date.now()}.`;
+
+  await interceptChatFrames(page, {
+    received: (frame) => frame.includes('duo_message_delivered'),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, delivered);
+
+  await untilMessageTimesOut(page, () => messageInBubbleOnly(page, delivered));
+  await expect(page.getByText('Message not delivered. Are you online?')).toBeHidden();
+});
