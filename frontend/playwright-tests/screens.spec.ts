@@ -1,7 +1,7 @@
 import { test as base, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
-import { prepare, snap } from './stable-page';
+import { patchResponse, prepare, snap } from './stable-page';
 
 const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
 
@@ -155,13 +155,10 @@ test('paywall trial arms', async ({ page }, testInfo) => {
   const viewports = PAYWALL_VIEWPORTS[testInfo.project.name === 'desktop' ? 'desktop' : 'phone'];
   let personId = 0;
 
-  await page.route((url) => url.pathname === '/check-session-token', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: { ...await response.json(), person_id: personId, has_gold: false },
-    });
-  });
+  await patchResponse(page, '/check-session-token', () => ({
+    person_id: personId,
+    has_gold: false,
+  }));
   await page.route(
     (url) => url.pathname === '/paypal/plans',
     (route) => route.fulfill({ json: PAYWALL_PLANS }),
@@ -267,13 +264,9 @@ const openChat = async (
   name: 'dakota' | 'emery',
   variant: keyof typeof UNSENT_TEXT_PERSON_IDS = 'copy-back',
 ) => {
-  await page.route((url) => url.pathname === '/check-session-token', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: { ...await response.json(), person_id: UNSENT_TEXT_PERSON_IDS[variant] },
-    });
-  });
+  await patchResponse(page, '/check-session-token', () => ({
+    person_id: UNSENT_TEXT_PERSON_IDS[variant],
+  }));
   await signInPage(page, seed, 'light', blake.email);
   await page.addInitScript(() => {
     Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
