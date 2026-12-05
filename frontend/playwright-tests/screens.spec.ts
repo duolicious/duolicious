@@ -227,6 +227,23 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+for (const theme of ['light', 'dark']) {
+  test(`sending feedback in the ${theme} theme`, async ({ page }) => {
+    await signInPage(page, readSeed(), theme);
+
+    await page.goto('/profile');
+    await page.getByText('Send Feedback', { exact: true }).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+    await snap(page, `${theme}-feedback`);
+
+    await tap(page, 'Send Feedback');
+    await page.getByPlaceholder('Write here...').filter({ visible: true }).last().fill('I’d love a way to filter by favourite games.');
+    await snap(page, `${theme}-feedback-form`);
+
+    await tap(page, 'Submit');
+    await shown(page, 'Thanks for your feedback!');
+  });
+}
+
 const SEEDED_INTRO = 'Hey Avery! What’s your favourite thing to bake?';
 
 const composer = (page: Page) =>

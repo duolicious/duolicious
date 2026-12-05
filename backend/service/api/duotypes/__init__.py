@@ -794,6 +794,13 @@ class PostLeaveClub(BaseModel):
     name: ClubName
 
 
+class PostFeedback(BaseModel):
+    message: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=10000),
+    ]
+
+
 class PostSkip(BaseModel):
     report_reason: str | None = Field(
         default=None,
