@@ -122,7 +122,7 @@ RETURNING
 ), logged AS (
     INSERT INTO gold_sign_up (paywall_arm)
     SELECT
-        person_id %% 6
+        6 + person_id %% 3
     FROM
         granted
     WHERE

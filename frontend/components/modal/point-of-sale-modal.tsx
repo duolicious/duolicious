@@ -116,13 +116,11 @@ const PlanCard = ({
   purchasable,
   isSelected,
   compact,
-  slim,
   onPress,
 }: {
   purchasable: Purchasable
   isSelected: boolean
   compact: boolean
-  slim: boolean
   onPress: () => void
 }) => {
   const { cycle, price, pricePerWeek, trial } = purchasable;
@@ -135,7 +133,7 @@ const PlanCard = ({
   const cardStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
       selected.value, [0, 1], ['rgba(255, 255, 255, 0.12)', '#ffffff']),
-    transform: [{ scale: 1 + (slim ? 0 : 0.06) * selected.value }],
+    transform: [{ scale: 1 + 0.06 * selected.value }],
   }));
   const ringStyle = useAnimatedStyle(() => ({ opacity: selected.value }));
   const accentStyle = useSelectedColor(selected, '#ffffff', brandColor);
@@ -152,7 +150,7 @@ const PlanCard = ({
       <Animated.View
         style={[
           {
-            height: slim ? (compact ? 64 : 68) : (compact ? 110 : 132),
+            height: compact ? 110 : 132,
             borderRadius: 10,
             borderWidth: 1,
             borderColor: 'rgba(255, 255, 255, 0.35)',
@@ -178,40 +176,38 @@ const PlanCard = ({
             ringStyle,
           ]}
         />
-        {!slim &&
-          <DefaultText
-            animated
-            animatedStyle={accentStyle}
-            disableTheme
-            style={{
-              fontSize: compact ? 22 : 26,
-              lineHeight: compact ? 26 : 30,
-              fontWeight: 900,
-            }}
-          >
-            {cycle.units}
-          </DefaultText>
-        }
         <DefaultText
           animated
           animatedStyle={accentStyle}
           disableTheme
           style={{
-            fontSize: compact || slim ? 12 : 13,
-            lineHeight: compact || slim ? 16 : 18,
+            fontSize: compact ? 22 : 26,
+            lineHeight: compact ? 26 : 30,
+            fontWeight: 900,
+          }}
+        >
+          {cycle.units}
+        </DefaultText>
+        <DefaultText
+          animated
+          animatedStyle={accentStyle}
+          disableTheme
+          style={{
+            fontSize: compact ? 12 : 13,
+            lineHeight: compact ? 16 : 18,
             fontWeight: 800,
           }}
         >
-          {slim && `${cycle.units} `}{pluralize(cycle.unit, cycle.units).toUpperCase()}
+          {pluralize(cycle.unit, cycle.units).toUpperCase()}
         </DefaultText>
         <DefaultText
           animated
           animatedStyle={inkStyle}
           disableTheme
           style={{
-            marginTop: slim ? 0 : (compact ? 6 : 10),
-            fontSize: slim ? (compact ? 14 : 15) : (compact ? 13 : 14),
-            lineHeight: slim ? (compact ? 18 : 20) : (compact ? 16 : 18),
+            marginTop: compact ? 6 : 10,
+            fontSize: compact ? 13 : 14,
+            lineHeight: compact ? 16 : 18,
             fontWeight: 700,
           }}
         >
@@ -262,10 +258,12 @@ const PlanCard = ({
 const OfferingCard = ({
   feature,
   arm,
+  width,
   compact,
 }: {
   feature: PointOfSaleFeature
   arm: Arm
+  width: number
   compact: boolean
 }) => {
   const [offering, setOffering] = useState<Offering | null>();
@@ -299,7 +297,6 @@ const OfferingCard = ({
   const middle = purchasables[Math.floor(purchasables.length / 2)];
   const chosen = picked ?? withTrial ?? middle;
   const trial = chosen.trial;
-  const missionMarginTop = arm.missionMarginTop(compact);
 
   const onPress = async () => {
     setHasError(false);
@@ -332,12 +329,17 @@ const OfferingCard = ({
   return (
     <>
       <ScrollView>
-        <arm.Above active={active} setActive={setActive} compact={compact} />
+        <arm.Above
+          active={active}
+          setActive={setActive}
+          width={width}
+          compact={compact}
+        />
         <View
           role="radiogroup"
           style={{
             marginTop: arm.plansMarginTop(compact),
-            height: arm.hasSlimPlans ? undefined : (compact ? 120 : 144),
+            height: compact ? 120 : 144,
             paddingHorizontal: 24,
             flexDirection: 'row',
             alignItems: 'center',
@@ -350,44 +352,40 @@ const OfferingCard = ({
               purchasable={purchasable}
               isSelected={purchasable === chosen}
               compact={compact}
-              slim={arm.hasSlimPlans}
               onPress={() => setPicked(purchasable)}
             />
           )}
         </View>
-        {arm.Below && <arm.Below active={active} setActive={setActive} compact={compact} />}
-        {missionMarginTop !== null &&
-          <View
+        <View
+          style={{
+            marginTop: compact ? 12 : 18,
+            paddingHorizontal: 24,
+            flexDirection: 'row',
+            gap: 5,
+          }}
+        >
+          <FontAwesomeIcon
+            icon={faHeart}
+            size={12}
+            color={goldColor}
+            style={{ marginTop: 2 }}
+          />
+          <DefaultText
+            disableTheme
             style={{
-              marginTop: missionMarginTop,
-              paddingHorizontal: 24,
-              flexDirection: 'row',
-              gap: 5,
+              flex: 1,
+              fontSize: 12,
+              lineHeight: compact ? 16 : 17,
+              fontWeight: 500,
+              color: fadedWhite,
             }}
           >
-            <FontAwesomeIcon
-              icon={faHeart}
-              size={12}
-              color={goldColor}
-              style={{ marginTop: 2 }}
-            />
-            <DefaultText
-              disableTheme
-              style={{
-                flex: 1,
-                fontSize: 12,
-                lineHeight: compact ? 16 : 17,
-                fontWeight: 500,
-                color: fadedWhite,
-              }}
-            >
-              <DefaultText disableTheme style={{ fontWeight: 700, color: 'white' }}>
-                Gold keeps Duolicious going.
-              </DefaultText>
-              {} It covers the servers, so the core app stays free and open source.
+            <DefaultText disableTheme style={{ fontWeight: 700, color: 'white' }}>
+              Gold keeps Duolicious going.
             </DefaultText>
-          </View>
-        }
+            {} It covers the servers, so the core app stays free and open source.
+          </DefaultText>
+        </View>
       </ScrollView>
       <View
         style={{
@@ -490,22 +488,20 @@ const PointOfSaleModal = () => {
               justifyContent: 'flex-end',
             }}
           >
-            {arm.hasTitle &&
-              <DefaultText
-                disableTheme
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  textAlign: 'center',
-                  fontSize: 17,
-                  fontWeight: 700,
-                  color: 'white',
-                }}
-              >
-                Get Gold
-              </DefaultText>
-            }
+            <DefaultText
+              disableTheme
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                textAlign: 'center',
+                fontSize: 17,
+                fontWeight: 700,
+                color: 'white',
+              }}
+            >
+              Get Gold
+            </DefaultText>
             <IconButton label="Close" onPress={hidePointOfSale} padding={10}>
               <X stroke="white" strokeWidth={3} width={24} height={24} />
             </IconButton>
@@ -514,6 +510,7 @@ const PointOfSaleModal = () => {
             key={openings}
             feature={feature}
             arm={arm}
+            width={cardWidth - cardInsets.left - cardInsets.right}
             compact={compact}
           />
         </View>
