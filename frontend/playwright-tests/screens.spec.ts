@@ -123,12 +123,9 @@ for (const theme of ['light', 'dark']) {
 }
 
 const PAYWALL_ARMS = [
-  'checklist',
+  'carousel',
   'full-list',
   'feature-first',
-  'membership-card',
-  'perk-card',
-  'plain',
 ];
 
 const PAYWALL_PLANS = [

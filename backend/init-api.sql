@@ -707,7 +707,8 @@ CREATE TABLE IF NOT EXISTS gold_subscription (
 -- paywall (PayPal). Keeps only what paywall experiments need: nothing here
 -- identifies the person.
 CREATE TABLE IF NOT EXISTS gold_sign_up (
-    -- person.id % 6, the arm armOf picks in point-of-sale-arms.tsx
+    -- 6 + person.id % 3, where person.id % 3 is the arm armOf picks in
+    -- point-of-sale-arms.tsx. 0 to 5 are the arms of an earlier trial.
     paywall_arm SMALLINT NOT NULL
 );
 
