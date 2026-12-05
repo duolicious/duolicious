@@ -21,7 +21,7 @@ const inboxNumber = async (
   return loadedInt;
 };
 
-const INBOX_ORDERS = ['intro', 'match', 'latest'] as const;
+const INBOX_ORDERS = ['match', 'latest'] as const;
 
 type InboxOrder = typeof INBOX_ORDERS[number];
 
