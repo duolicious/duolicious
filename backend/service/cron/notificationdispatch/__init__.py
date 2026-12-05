@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import datetime
 from serviceshared.database import api_tx
@@ -60,12 +61,13 @@ async def send_email_notification(kind: NotificationKind, row: Notification) -> 
 
     aws_smtp = make_aws_smtp()
     def send() -> None:
-        aws_smtp.send(
-            subject=subject,
-            body=body,
-            to_addr=to_addr,
-            unsubscribe_url=unsubscribe_url(row.person_uuid),
-        )
+        with suppress(Exception):
+            aws_smtp.send(
+                subject=subject,
+                body=body,
+                to_addr=to_addr,
+                unsubscribe_url=unsubscribe_url(row.person_uuid),
+            )
 
     await asyncio.to_thread(send)
 

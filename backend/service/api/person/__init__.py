@@ -1,3 +1,4 @@
+from contextlib import suppress
 from serviceshared.database import (
     Row,
     Tx,
@@ -105,13 +106,14 @@ async def _send_otp(email: str, otp: str) -> None:
         return
 
     # smtp.send is blocking; keep it off the event loop.
-    await run_in_threadpool(
-        aws_smtp.send,
-        subject=f"{otp} is your Duolicious sign-in code",
-        body=otp_template(otp),
-        to_addr=email,
-        from_addr='noreply-otp@duolicious.app',
-    )
+    with suppress(Exception):
+        await run_in_threadpool(
+            aws_smtp.send,
+            subject=f"{otp} is your Duolicious sign-in code",
+            body=otp_template(otp),
+            to_addr=email,
+            from_addr='noreply-otp@duolicious.app',
+        )
 
 @dataclass(frozen=True)
 class _SignupGate:

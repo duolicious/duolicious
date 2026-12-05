@@ -26,6 +26,7 @@ import { ColorPickerModal } from './components/modal/color-picker-modal/color-pi
 import { GifPickerModal } from './components/modal/gif-picker-modal';
 import { EmojiPickerModal } from './components/modal/emoji-picker-modal';
 import { ReportModal } from './components/modal/report-modal';
+import { FeedbackModal } from './components/modal/feedback-modal';
 import { ImageCropper } from './components/image-cropper';
 import { useClearAppIconBadgeOnMobile } from './notifications/mobile';
 import { usePushTokenListenerOnMobile } from './notifications/notifications';
@@ -180,6 +181,7 @@ const App = () => {
             <SignUpBanner/>
             <TooltipListener/>
             <ReportModal/>
+            <FeedbackModal/>
             <ImageCropper/>
             <ColorPickerModal/>
             <GifPickerModal/>

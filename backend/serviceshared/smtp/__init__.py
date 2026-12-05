@@ -69,6 +69,7 @@ class Smtp:
         body: str,
         to_addr: str,
         from_addr: str | None = None,
+        reply_to: str | None = None,
         unsubscribe_url: str | None = None,
     ) -> None:
         if self._smtp is None:
@@ -84,6 +85,8 @@ class Smtp:
         msg["From"] = f"Duolicious <{_from_addr}>"
         msg["To"] = to_addr
         msg["Subject"] = subject
+        if reply_to:
+            msg["Reply-To"] = reply_to
         if unsubscribe_url:
             msg["List-Unsubscribe"] = f"<{unsubscribe_url}>"
             msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
@@ -102,6 +105,7 @@ class Smtp:
         body: str,
         to_addr: str,
         from_addr: str | None = None,
+        reply_to: str | None = None,
         unsubscribe_url: str | None = None,
         retries: int | None = None,
         backoff: int | None = None,
@@ -120,6 +124,7 @@ class Smtp:
                         body=body,
                         to_addr=to_addr,
                         from_addr=from_addr,
+                        reply_to=reply_to,
                         unsubscribe_url=unsubscribe_url,
                     )
                 return  # Success
@@ -127,6 +132,7 @@ class Smtp:
                 logger.exception('Sending email failed')
                 if attempt == max_attempts:
                     logger.error('All retry attempts exhausted. Giving up.')
+                    raise
 
                 delay_base: float = 1.0 if backoff is None else backoff
                 delay = delay_base * (2 ** (attempt - 1))

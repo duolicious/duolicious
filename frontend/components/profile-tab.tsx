@@ -90,10 +90,12 @@ import { useScrollbar } from './navigation/scroll-bar-hooks';
 import { WEB_VERSION } from '../env/env';
 import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
+import { showFeedbackModal } from './modal/feedback-modal';
 import { useAppTheme } from '../app-theme/app-theme';
 import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
+import { faComment } from '@fortawesome/free-solid-svg-icons/faComment'
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { INVITE_URL } from '../env/env';
 import { Pressable } from './pressable';
@@ -277,6 +279,7 @@ const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
         >
           <Images_ data={data}/>
           <Options navigation={navigation} data={data}/>
+          <Feedback/>
           <AboutDuolicious/>
         </ScrollView>
       }
@@ -890,6 +893,26 @@ const Options = ({ navigation, data }: {
   );
 };
 
+const Feedback = () => (
+  <View>
+    <Title style={{ marginTop: 70 }}>Feedback</Title>
+    <ButtonForOption
+      onPress={showFeedbackModal}
+      label="Send Feedback"
+      setting=""
+      icon={
+        ({ color = 'black' }) => (
+          <FontAwesomeIcon
+            icon={faComment}
+            size={14}
+            style={{ color }}
+          />
+        )
+      }
+    />
+  </View>
+);
+
 const AboutDuolicious = () => {
   return (
     <View
@@ -919,23 +942,6 @@ const AboutDuolicious = () => {
           here
         </LinkText>
         .
-      </DefaultText>
-      <DefaultText
-        style={{
-          marginTop: 25,
-          textAlign: 'center',
-          color: '#999',
-        }}
-      >
-        You can contact us at {}
-        <LinkText
-          href="mailto:support@duolicious.app"
-          style={{fontWeight: '600', color: '#37f'}}
-        >
-          support@duolicious.app
-        </LinkText>
-        {} to provide feedback, report abuse, or submit any other concerns or
-        queries you have.
       </DefaultText>
 
       {isMobile() &&

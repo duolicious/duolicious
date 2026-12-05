@@ -20,6 +20,7 @@ from starlette.responses import RedirectResponse
 
 import service.api.duotypes as t
 from service.api import location
+from service.api import feedback
 from service.api import person
 from service.api.person import profileinfo
 from service.api import qanda
@@ -313,6 +314,15 @@ async def post_skip_by_uuid(
         source='member report',
     )
     return None
+
+@app.post('/feedback')
+async def post_feedback(
+    request: Request,
+    req: t.PostFeedback,
+    s: t.SessionInfo = Depends(session()),
+) -> tuple[str, int] | None:
+    await check_ip_and_account(request, report_rate_limit, scope="feedback")
+    return await feedback.post_feedback(req, s)
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(
