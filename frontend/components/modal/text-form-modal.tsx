@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { DefaultText } from './../default-text';
 import { Title } from './../title';
 import { DefaultLongTextInput } from './../default-long-text-input';
@@ -26,13 +26,14 @@ const TextFormModal = ({
   description: string
   submitColor?: string
   onClose: () => void
-  onSubmit: (text: string) => Promise<boolean>
+  onSubmit: (text: string) => Promise<string | undefined>
 }) => {
   const { appThemeName, appTheme } = useAppTheme();
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [wasVisible, setWasVisible] = useState(visible);
+  const closeCount = useRef(0);
 
   if (visible && !wasVisible) {
     setText('');
@@ -49,26 +50,38 @@ const TextFormModal = ({
       setText(s);
   }, []);
 
+  const close = useCallback(() => {
+    closeCount.current++;
+    setLoading(false);
+    onClose();
+  }, [onClose]);
+
   const submit = useCallback(async () => {
     if (text.trim().length < MIN_CHARS) {
       setError(`Must be at least ${MIN_CHARS} characters`);
       return;
     }
 
+    const closeCountAtSubmit = closeCount.current;
     setError('');
     setLoading(true);
-    const ok = await onSubmit(text);
+    const submitError = await onSubmit(text);
+
+    if (closeCountAtSubmit !== closeCount.current) {
+      return;
+    }
+
     setLoading(false);
 
-    if (ok) {
-      onClose();
+    if (submitError) {
+      setError(submitError);
     } else {
-      setError('Something went wrong');
+      close();
     }
-  }, [text, onSubmit, onClose]);
+  }, [text, onSubmit, close]);
 
   return (
-    <DefaultModal visible={visible} transparent={false} onRequestClose={onClose}>
+    <DefaultModal visible={visible} transparent={false} onRequestClose={close}>
       <KeyboardDismissingView
         style={{
           width: '100%',
@@ -95,7 +108,7 @@ const TextFormModal = ({
             gap: 10,
           }}
         >
-          <HeaderWithClose onPress={onClose}>
+          <HeaderWithClose onPress={close}>
             <Title style={{
               marginTop: 10,
               textAlign: 'center',
@@ -143,7 +156,7 @@ const TextFormModal = ({
             }}
           >
             <ButtonWithCenteredText
-              onPress={onClose}
+              onPress={close}
               containerStyle={{flex: 1}}
               backgroundColor={appTheme.primaryColor}
               textStyle={{

@@ -3,21 +3,25 @@ import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { listen, notify } from '../../events/events';
 import { japi } from '../../api/api';
-import { notifyIconToast } from '../toast';
+import { SOMETHING_WENT_WRONG, notifyIconToast } from '../toast';
 import { TextFormModal } from './text-form-modal';
 
 const showFeedbackModal = () => notify('open-feedback-modal');
 
 const submitFeedback = async (message: string) => {
-  const ok = (await japi('post', '/feedback', { message })).ok;
+  const response = await japi('post', '/feedback', { message });
 
-  if (ok) {
-    notifyIconToast('Thanks for your feedback!', (color) =>
-      <FontAwesomeIcon icon={faCheck} color={color} size={24} />
-    );
+  if (response.status === 429) {
+    return 'You’re doing that too much';
   }
 
-  return ok;
+  if (!response.ok) {
+    return SOMETHING_WENT_WRONG;
+  }
+
+  notifyIconToast('Thanks for your feedback!', (color) =>
+    <FontAwesomeIcon icon={faCheck} color={color} size={24} />
+  );
 };
 
 const FeedbackModal = () => {

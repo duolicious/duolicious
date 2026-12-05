@@ -6,6 +6,7 @@ import {
 import { listen } from '../../events/events';
 import { postSkipped } from '../../hide-and-block/hide-and-block';
 import { TextFormModal } from './text-form-modal';
+import { SOMETHING_WENT_WRONG } from '../toast';
 
 type ReportModalInitialData = {
   name: string
@@ -24,11 +25,13 @@ const ReportModal = () => {
   const close = useCallback(() => setIsVisible(false), []);
 
   const submitReport = useCallback(async (reportText: string) => {
-    return await postSkipped(
+    const ok = await postSkipped(
       data.personUuid,
       true,
       `${data.context.slice(0, 7999)}\n${reportText}`,
     );
+
+    return ok ? undefined : SOMETHING_WENT_WRONG;
   }, [data]);
 
   const openReportModal = useCallback((data: ReportModalInitialData) => {

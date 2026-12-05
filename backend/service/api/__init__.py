@@ -320,9 +320,9 @@ async def post_feedback(
     request: Request,
     req: t.PostFeedback,
     s: t.SessionInfo = Depends(session()),
-) -> None:
+) -> tuple[str, int] | None:
     await check_ip_and_account(request, report_rate_limit, scope="feedback")
-    await feedback.post_feedback(req, s)
+    return await feedback.post_feedback(req, s)
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(

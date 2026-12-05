@@ -132,6 +132,7 @@ class Smtp:
                 logger.exception('Sending email failed')
                 if attempt == max_attempts:
                     logger.error('All retry attempts exhausted. Giving up.')
+                    raise
 
                 delay_base: float = 1.0 if backoff is None else backoff
                 delay = delay_base * (2 ** (attempt - 1))
