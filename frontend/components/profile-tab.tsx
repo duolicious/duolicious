@@ -943,23 +943,6 @@ const AboutDuolicious = () => {
         </LinkText>
         .
       </DefaultText>
-      <DefaultText
-        style={{
-          marginTop: 25,
-          textAlign: 'center',
-          color: '#999',
-        }}
-      >
-        You can contact us at {}
-        <LinkText
-          href="mailto:support@duolicious.app"
-          style={{fontWeight: '600', color: '#37f'}}
-        >
-          support@duolicious.app
-        </LinkText>
-        {} to provide feedback, report abuse, or submit any other concerns or
-        queries you have.
-      </DefaultText>
 
       {isMobile() &&
         <View
