@@ -147,6 +147,8 @@ CREATE TABLE IF NOT EXISTS location (
     long_friendly TEXT NOT NULL,
     city TEXT NOT NULL,
     country TEXT NOT NULL,
+    country_code TEXT,
+    subdivision_code TEXT,
     coordinates GEOGRAPHY(Point, 4326) NOT NULL,
     verification_required BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (short_friendly),
@@ -593,7 +595,8 @@ DO $$ BEGIN
         'queued',
         'running',
         'success',
-        'failure'
+        'failure',
+        'age-check'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;
@@ -606,6 +609,9 @@ CREATE TABLE IF NOT EXISTS verification_job (
     message TEXT NOT NULL DEFAULT 'Verifying',
     photo_uuid TEXT NOT NULL,
     raw_json TEXT NOT NULL DEFAULT '',
+    liveness_confidence REAL,
+    kid_verification_id TEXT,
+    age_checked BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '3 days')
 );
 

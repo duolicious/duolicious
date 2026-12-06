@@ -96,6 +96,7 @@ from serviceshared.verification.messages import (
 
 from serviceshared.duoenv.api import ENV as DUO_ENV
 from serviceshared.duoenv.shared import R2_ACCT_ID
+from serviceshared.verification.agerules import age_check_methods
 
 logger = logging.getLogger(__name__)
 
@@ -1299,6 +1300,7 @@ async def post_verification_selfie(
         person_id=s.person_id,
         photo_uuid=photo_uuid,
         photo_hash=hash,
+        liveness_confidence=None,
         expected_previous_status=None,
     )
 
@@ -1342,9 +1344,17 @@ async def get_check_verification(s: t.SessionInfo) -> object:
         await tx.execute(Q_CHECK_VERIFICATION, dict(person_id=s.person_id))
         row = await tx.fetchone()
 
-    if row:
+    if not row:
+        return '', 400
+
+    country_code = row.pop('country_code')
+    subdivision_code = row.pop('subdivision_code')
+
+    if row['status'] != 'age-check':
         return row
-    return '', 400
+
+    return row | dict(age_check_methods=list(
+        age_check_methods(country_code, subdivision_code)))
 
 @redis_cache(ttl=60 * 60)
 async def _related_clubs(club_name: str) -> Json:

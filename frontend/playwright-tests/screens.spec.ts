@@ -122,6 +122,61 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+const startFaceCheck = async (page: Page, theme: string) => {
+  await signInPage(page, readSeed(), theme);
+  await page.route(
+    (url) => url.hostname === 'cdn.liveness.rekognition.amazonaws.com',
+    (route) => route.continue(),
+  );
+  await page.routeWebSocket(/amazonaws\.com/, () => {});
+  await page.goto('/profile');
+  await shown(page, 'Verification');
+  await page.evaluate(() => Reflect.deleteProperty(crypto, 'randomUUID'));
+  await expect(async () => {
+    await tap(page, 'Get Verified');
+    await shown(page, 'By continuing, you agree');
+  }).toPass();
+  await tap(page, 'Continue');
+};
+
+const faceCheckTest = test.extend({
+  channel: ['chromium', { scope: 'worker' }],
+});
+
+const shownAfterLoading = (page: Page, text: string) =>
+  expect(page.getByText(text).filter({ visible: true }).first())
+    .toBeVisible({ timeout: 30_000 });
+
+for (const theme of ['light', 'dark']) {
+  faceCheckTest(`face check without a camera in the ${theme} theme`, async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === '/liveness-session',
+      (route) => route.fulfill({ status: 500 }),
+      { times: 1 },
+    );
+
+    await startFaceCheck(page, theme);
+    await shown(page, 'Something went wrong');
+    await shown(page, 'By continuing, you agree');
+
+    await tap(page, 'Continue');
+    await shownAfterLoading(page, 'Allow camera access to do the face check.');
+    await snap(page, `${theme}-face-check-no-camera`);
+  });
+}
+
+faceCheckTest.describe(() => {
+  faceCheckTest.use({ permissions: ['camera'] });
+
+  for (const theme of ['light', 'dark']) {
+    faceCheckTest(`face check in the ${theme} theme`, async ({ page }) => {
+      await startFaceCheck(page, theme);
+      await shownAfterLoading(page, 'Connecting…');
+      await snap(page, `${theme}-face-check`);
+    });
+  }
+});
+
 const PAYWALL_ARMS = [
   'carousel',
   'full-list',

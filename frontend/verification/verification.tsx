@@ -1,13 +1,15 @@
 import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { delay } from '../util/util';
+import { AgeCheckMethod } from './age-check';
 
 type VerificationStatus =
   | 'uploading-photo'
   | 'enqueued'
   | 'running'
   | 'success'
-  | 'failure';
+  | 'failure'
+  | 'age-check';
 
 type VerificationEvent = {
   photos?: {
@@ -18,11 +20,13 @@ type VerificationEvent = {
   ethnicity?: boolean
   status?: VerificationStatus
   message?: string
+  ageCheckMethods?: AgeCheckMethod[]
 };
 
 type GetVerificationResponse = {
   status?: VerificationStatus
   message?: string
+  age_check_methods?: AgeCheckMethod[]
   verified_photos?: {
     [position: string]: boolean
   }
@@ -61,7 +65,7 @@ const verificationWatcher = async () => {
     }
 
     const isTimeReached = new Date() > checkUntil;
-    const isDone = ['success', 'failure'].includes(lastStatus);
+    const isDone = ['success', 'failure', 'age-check'].includes(lastStatus);
 
     if (isTimeReached && !isDone) {
       notifyUpdatedVerification({
@@ -94,6 +98,7 @@ const verificationWatcher = async () => {
       gender: response.json.verified_gender,
       age: response.json.verified_age,
       ethnicity: response.json.verified_ethnicity,
+      ageCheckMethods: response.json.age_check_methods,
     });
 
     lastStatus = response.json.status ?? '';
