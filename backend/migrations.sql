@@ -89,17 +89,19 @@ END $$;
 
 DO $$
 DECLARE
+    reserved TEXT[] := ARRAY[
+        'duolicious', 'liveness', 'faq', 'consumer-health-data', 'spotify'];
     holder RECORD;
     candidate TEXT;
 BEGIN
     FOR holder IN
         SELECT id, NULL::TEXT AS email, url_slug
         FROM person
-        WHERE url_slug IN ('duolicious', 'liveness')
+        WHERE url_slug = ANY(reserved)
         UNION ALL
         SELECT NULL, email, url_slug
         FROM onboardee
-        WHERE url_slug IN ('duolicious', 'liveness')
+        WHERE url_slug = ANY(reserved)
     LOOP
         LOOP
             candidate := holder.url_slug || floor(random() * 1000000)::INT;
