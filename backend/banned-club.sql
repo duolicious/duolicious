@@ -1297,6 +1297,7 @@ VALUES
     ('goon wars'),
     ('gore'),
     ('gorecore'),
+    ('g0r3c0r3'),
     ('gothic lolita'),
     ('goth mommy'),
     ('goth mommy wya'),
