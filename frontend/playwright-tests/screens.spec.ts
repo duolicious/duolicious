@@ -270,17 +270,11 @@ const messageDelivered = async (page: Page, text: string) => {
   await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
 };
 
-const UNSENT_TEXT_PERSON_IDS = { 'control': 2, 'copy-back': 3 };
-
 const openChat = async (
   page: Page,
   seed: Seed,
   name: 'dakota' | 'emery',
-  variant: keyof typeof UNSENT_TEXT_PERSON_IDS = 'copy-back',
 ) => {
-  await patchResponse(page, '/check-session-token', () => ({
-    person_id: UNSENT_TEXT_PERSON_IDS[variant],
-  }));
   await signInPage(page, seed, 'light', blake.email);
   await page.addInitScript(() => {
     Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
@@ -304,30 +298,11 @@ const interceptChatFrames = (
     });
   });
 
-const unsentTextExposure = (page: Page) =>
-  page.waitForRequest((request) =>
-    new URL(request.url()).pathname === '/experiment-exposure' &&
-    request.postDataJSON().experiment === 'unsent-message-text');
-
-test('a rejected intro stays out of the text input in the control group', async ({ page }) => {
-  await openChat(page, readSeed(), 'dakota', 'control');
-
-  const exposure = unsentTextExposure(page);
-  await send(page, SEEDED_INTRO);
-  await shown(page, 'That intro’s been used');
-  expect((await exposure).postDataJSON().variant).toBe('control');
-
-  await expect(composer(page)).toHaveValue('');
-  await expect(bubble(page, SEEDED_INTRO)).toBeVisible();
-});
-
 test('a rejected intro is copied back to the text input and stays as a draft', async ({ page }) => {
   await openChat(page, readSeed(), 'dakota');
 
-  const exposure = unsentTextExposure(page);
   await send(page, SEEDED_INTRO);
   await shown(page, 'That intro’s been used');
-  expect((await exposure).postDataJSON().variant).toBe('copy-back');
   await messageCopiedToComposer(page, SEEDED_INTRO);
 
   await page.clock.runFor(1000);
