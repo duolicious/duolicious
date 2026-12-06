@@ -2483,28 +2483,6 @@ INSERT INTO verification_job (
 )
 """
 
-Q_QUEUE_LIVENESS_VERIFICATION_JOB = """
-WITH queued_job AS (
-    UPDATE
-        verification_job
-    SET
-        status = 'queued',
-        message = %(message)s
-    WHERE
-        photo_uuid = %(photo_uuid)s
-    RETURNING
-        1
-)
-INSERT INTO undeleted_photo (
-    uuid
-)
-SELECT
-    %(photo_uuid)s
-WHERE
-    NOT EXISTS (SELECT 1 FROM queued_job)
-ON CONFLICT DO NOTHING
-"""
-
 Q_INSERT_VERIFICATION_PHOTO_HASH = """
 INSERT INTO verification_photo_hash (
     hash
@@ -2557,52 +2535,6 @@ ON
     location.long_friendly = person.location_long_friendly
 WHERE
     person.id = %(person_id)s
-"""
-
-Q_AGE_CHECK_JOB = """
-SELECT
-    verification_job.id,
-    verification_job.kid_verification_id,
-    location.country_code,
-    location.subdivision_code
-FROM
-    verification_job
-JOIN
-    person
-ON
-    person.id = verification_job.person_id
-LEFT JOIN
-    location
-ON
-    location.long_friendly = person.location_long_friendly
-WHERE
-    verification_job.person_id = %(person_id)s
-AND
-    verification_job.status = 'age-check'
-"""
-
-Q_SET_AGE_CHECK_ID = """
-UPDATE
-    verification_job
-SET
-    kid_verification_id = %(kid_verification_id)s
-WHERE
-    id = %(verification_job_id)s
-AND
-    status = 'age-check'
-"""
-
-Q_FINISH_AGE_CHECK = """
-UPDATE
-    verification_job
-SET
-    status = %(status)s,
-    message = %(message)s,
-    age_checked = %(age_checked)s
-WHERE
-    id = %(verification_job_id)s
-AND
-    status = 'age-check'
 """
 
 Q_INSERT_EXPORT_DATA_TOKEN = """

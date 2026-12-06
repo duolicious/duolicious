@@ -104,7 +104,7 @@ async def _ethnicity_response(
     return await completion(messages)
 
 
-async def _verify_live(
+async def _verify_face_check(
     audit: dict[str, Json],
     proof_uuid: str,
     claimed_uuids: list[str],
@@ -172,7 +172,7 @@ async def _verify_live(
     )
 
 
-async def verify_live(
+async def verify_face_check(
     proof_uuid: str,
     claimed_uuids: list[str],
     claimed_age: int,
@@ -189,7 +189,7 @@ async def verify_live(
     )
 
     try:
-        return await _verify_live(
+        return await _verify_face_check(
             audit,
             proof_uuid=proof_uuid,
             claimed_uuids=claimed_uuids,

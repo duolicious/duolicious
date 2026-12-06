@@ -19,7 +19,8 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
 import service.api.duotypes as t
-from service.api import liveness
+from service.api import agecheck
+from service.api import facecheck
 from service.api import location
 from service.api import feedback
 from service.api import person
@@ -553,14 +554,14 @@ async def post_liveness_session(
         scope="liveness",
     )),
 ) -> object:
-    return await liveness.post_liveness_session(s)
+    return await facecheck.post_liveness_session(s)
 
 @app.post('/liveness-session/{session_id}/verify')
 async def post_liveness_verify(
     session_id: str = FastApiPath(pattern='^[0-9a-f-]{36}$'),
     s: t.SessionInfo = Depends(session()),
 ) -> object:
-    return await liveness.post_liveness_verify(s, session_id)
+    return await facecheck.post_liveness_verify(s, session_id)
 
 @app.post('/age-check')
 async def post_age_check(
@@ -571,13 +572,13 @@ async def post_age_check(
         scope="age-check",
     )),
 ) -> object:
-    return await liveness.post_age_check(s, req)
+    return await agecheck.post_age_check(s, req)
 
 @app.post('/age-check/finish')
 async def post_age_check_finish(
     s: t.SessionInfo = Depends(session()),
 ) -> object:
-    return await liveness.post_age_check_finish(s)
+    return await agecheck.post_age_check_finish(s)
 
 @app.get('/stats')
 async def get_stats(request: Request) -> object:

@@ -1,6 +1,6 @@
 import unittest
 
-from serviceshared.verification.live import (
+from serviceshared.verification.facecheck import (
     is_verified_age,
     is_verified_gender,
 )

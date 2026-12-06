@@ -2,7 +2,7 @@ from serviceshared.database import api_tx
 from service.cron.verificationjobrunner.sql import *
 from serviceshared.verification import verify
 from serviceshared.verification.agerules import age_rules
-from serviceshared.verification.live import AgeCheckNeeded, verify_live
+from serviceshared.verification.facecheck import AgeCheckNeeded, verify_face_check
 from serviceshared.verification.messages import (
     V_AGE_CHECK,
     V_CHECKING_SELFIE,
@@ -58,7 +58,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
             claimed_ethnicity=verification_job.claimed_ethnicity,
         )
         if verification_job.liveness_confidence is None
-        else verify_live(
+        else verify_face_check(
             proof_uuid=verification_job.proof_uuid,
             claimed_uuids=verification_job.claimed_uuids,
             claimed_age=verification_job.claimed_age,
