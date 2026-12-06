@@ -9,8 +9,10 @@ import re
 # mirror the frontend's top-level paths (see App.tsx's linking config) plus the
 # legacy URLs the web client normalizes away.
 RESERVED_SLUGS = {
+    'duolicious',
     # Top-level static routes.
     'email', 'sign-in', 'qa', 'search', 'feed', 'inbox', 'visitors', 'profile',
+    'liveness',
     # Static pages copied from duolicious.app, served from frontend/public/
     # (assets is the directory their stylesheets and images live under;
     # clubs, the other copied page, is already reserved below).

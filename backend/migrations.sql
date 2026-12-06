@@ -86,3 +86,29 @@ BEGIN
         ADD COLUMN country_code TEXT,
         ADD COLUMN subdivision_code TEXT;
 END $$;
+
+DO $$
+DECLARE
+    holder RECORD;
+    candidate TEXT;
+BEGIN
+    FOR holder IN
+        SELECT id, NULL::TEXT AS email, url_slug
+        FROM person
+        WHERE url_slug IN ('duolicious', 'liveness')
+        UNION ALL
+        SELECT NULL, email, url_slug
+        FROM onboardee
+        WHERE url_slug IN ('duolicious', 'liveness')
+    LOOP
+        LOOP
+            candidate := holder.url_slug || floor(random() * 1000000)::INT;
+            EXIT WHEN
+                NOT EXISTS (SELECT 1 FROM person WHERE url_slug = candidate)
+                AND NOT EXISTS (SELECT 1 FROM onboardee WHERE url_slug = candidate);
+        END LOOP;
+
+        UPDATE person SET url_slug = candidate WHERE id = holder.id;
+        UPDATE onboardee SET url_slug = candidate WHERE email = holder.email;
+    END LOOP;
+END $$;
