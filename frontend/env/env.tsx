@@ -20,6 +20,10 @@ export const AUDIO_URL = Constants.expoConfig?.extra?.audioUrl
 export const STATUS_URL = Constants.expoConfig?.extra?.statusUrl
   ?? 'http://localhost:8080';
 
+export const LIVENESS_PAGE_URL: string =
+  Constants.expoConfig?.extra?.livenessPageUrl
+  ?? 'http://localhost:8081/liveness';
+
 export const INVITE_URL = Constants.expoConfig?.extra?.inviteUrl
   ?? 'https://duolicious.gg';
 

@@ -1,0 +1,10 @@
+{
+  "name": "rekognitionmock",
+  "version": "1.0.0",
+  "description": "Mocks the AWS STS and Rekognition calls made by face-liveness verification during tests.",
+  "main": "index.js",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

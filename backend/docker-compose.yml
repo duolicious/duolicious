@@ -88,6 +88,14 @@ services:
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
 
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: ${DUO_LIVENESS_AWS_ACCESS_KEY_ID:-rekognition-mock-access-key-id}
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: ${DUO_LIVENESS_AWS_SECRET_ACCESS_KEY:-rekognition-mock-secret-access-key}
+      DUO_LIVENESS_REGION: ${DUO_LIVENESS_REGION:-us-east-1}
+      DUO_LIVENESS_ENDPOINT_URL: ${DUO_LIVENESS_ENDPOINT_URL-http://rekognitionmock:3006}
+      DUO_LIVENESS_ROLE_ARN: ${DUO_LIVENESS_ROLE_ARN:-arn:aws:iam::000000000000:role/rekognition-mock}
+      DUO_KID_API_URL: ${DUO_KID_API_URL:-http://kidmock:3007/api/v1}
+      DUO_KID_API_KEY: ${DUO_KID_API_KEY:-kid-mock-api-key}
+
       # Social-login OAuth audiences. Real values come from Google Cloud
       # Console / Apple Developer Portal in production; dummy values let
       # the API boot in dev without crashing on missing config. Any
@@ -171,6 +179,11 @@ services:
       DUO_R2_ACCESS_KEY_SECRET: s3-mock-secret-access-key-secret
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
+
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: ${DUO_LIVENESS_AWS_ACCESS_KEY_ID:-rekognition-mock-access-key-id}
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: ${DUO_LIVENESS_AWS_SECRET_ACCESS_KEY:-rekognition-mock-secret-access-key}
+      DUO_LIVENESS_REGION: ${DUO_LIVENESS_REGION:-us-east-1}
+      DUO_LIVENESS_ENDPOINT_URL: ${DUO_LIVENESS_ENDPOINT_URL-http://rekognitionmock:3006}
 
       DUO_CRON_EMAIL_POLL_SECONDS: '1'
 
@@ -277,6 +290,40 @@ services:
 
     ports:
       - "3004:3004"
+
+  rekognitionmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: rekognitionmock
+
+    volumes:
+      - ./test/rekognitionmock/index.js:/usr/src/app/index.js
+      - ./test:/test:ro
+
+    environment:
+      REKOGNITION_MOCK_RESPONSE_FILE: /test/input/rekognition-mock-response-file
+
+    ports:
+      - "3006:3006"
+
+  kidmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: kidmock
+
+    volumes:
+      - ./test/kidmock/index.js:/usr/src/app/index.js
+      - ./test:/test:ro
+
+    environment:
+      KID_MOCK_RESPONSE_FILE: /test/input/kid-mock-response-file
+
+    ports:
+      - "3007:3007"
 
   discordmock:
     build:

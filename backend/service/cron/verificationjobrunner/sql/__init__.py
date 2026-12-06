@@ -1,8 +1,8 @@
 Q_QUEUED_VERIFICATION_JOBS = """
 SELECT
-    id,
-    person_id,
-    photo_uuid AS proof_uuid,
+    vj.id,
+    vj.person_id,
+    vj.photo_uuid AS proof_uuid,
     ARRAY(
         SELECT
             uuid
@@ -46,11 +46,23 @@ SELECT
             person.id = vj.person_id
         AND
             ethnicity.name <> 'Unanswered'
-    ) AS claimed_ethnicity
+    ) AS claimed_ethnicity,
+    vj.liveness_confidence,
+    vj.age_checked,
+    location.country_code,
+    location.subdivision_code
 FROM
     verification_job AS vj
+JOIN
+    person
+ON
+    person.id = vj.person_id
+LEFT JOIN
+    location
+ON
+    location.long_friendly = person.location_long_friendly
 WHERE
-    status = 'queued'
+    vj.status = 'queued'
 """
 
 Q_SET_VERIFICATION_JOB_RUNNING = """
@@ -58,7 +70,7 @@ UPDATE
     verification_job
 SET
     status = 'running',
-    message = 'Our AI is checking your selfie'
+    message = %(message)s
 WHERE
     id = %(verification_job_id)s
 """

@@ -79,6 +79,13 @@ services:
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
 
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: rekognition-mock-access-key-id
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: rekognition-mock-secret-access-key
+      DUO_LIVENESS_ENDPOINT_URL: http://rekognitionmock:3006
+      DUO_LIVENESS_ROLE_ARN: arn:aws:iam::000000000000:role/rekognition-mock
+      DUO_KID_API_URL: http://kidmock:3007/api/v1
+      DUO_KID_API_KEY: kid-mock-api-key
+
       # Social-login OAuth audiences. Dummy values let the API boot;
       # any real /sign-in-with-* call will fail token verification,
       # which is fine because the functional tests use the OTP flow.
@@ -166,6 +173,10 @@ services:
       DUO_R2_ACCESS_KEY_SECRET: s3-mock-secret-access-key-secret
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
+
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: rekognition-mock-access-key-id
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: rekognition-mock-secret-access-key
+      DUO_LIVENESS_ENDPOINT_URL: http://rekognitionmock:3006
 
       DUO_CRON_EMAIL_POLL_SECONDS: '1'
 
@@ -287,6 +298,38 @@ services:
 
     ports:
       - "3004:3004"
+
+  rekognitionmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: rekognitionmock
+
+    volumes:
+      - ./test:/test:ro
+
+    environment:
+      REKOGNITION_MOCK_RESPONSE_FILE: /test/input/rekognition-mock-response-file
+
+    ports:
+      - "3006:3006"
+
+  kidmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: kidmock
+
+    volumes:
+      - ./test:/test:ro
+
+    environment:
+      KID_MOCK_RESPONSE_FILE: /test/input/kid-mock-response-file
+
+    ports:
+      - "3007:3007"
 
   discordmock:
     build:
