@@ -53,34 +53,67 @@ Q_REVERSE_GEOCODE = f"""
 SELECT long_friendly FROM location ORDER BY coordinates <-> {SQL_POINT} LIMIT 1
 """
 
+Q_INSERT_LOCATIONS = """
+INSERT INTO location (
+    short_friendly,
+    long_friendly,
+    city,
+    country,
+    country_code,
+    subdivision_code,
+    coordinates,
+    verification_required
+) VALUES (
+    %(short_friendly)s,
+    %(long_friendly)s,
+    %(city)s,
+    %(country)s,
+    %(country_code)s,
+    %(subdivision_code)s,
+    ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326),
+    %(verification_required)s
+) ON CONFLICT DO NOTHING
+"""
+
+Q_LOCATIONS_WITHOUT_CODES = """
+SELECT long_friendly FROM location WHERE country_code IS NULL
+"""
+
+Q_SET_LOCATION_CODES = """
+UPDATE
+    location
+SET
+    country_code = %(country_code)s,
+    subdivision_code = %(subdivision_code)s
+WHERE
+    long_friendly = %(long_friendly)s
+"""
+
+_CODES_BATCH_SIZE = 1000
+
 async def init_db() -> None:
     with open(_locations_json_file) as f:
         locations = json.load(f)
 
     async with api_tx() as tx:
-        if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] != 0:
+        if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] == 0:
+            await tx.executemany(Q_INSERT_LOCATIONS, locations)
             return
 
-        await tx.executemany(
-            """
-            INSERT INTO Location (
-                short_friendly,
-                long_friendly,
-                city,
-                country,
-                coordinates,
-                verification_required
-            ) VALUES (
-                %(short_friendly)s,
-                %(long_friendly)s,
-                %(city)s,
-                %(country)s,
-                ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326),
-                %(verification_required)s
-            ) ON CONFLICT DO NOTHING
-            """,
-            locations
-        )
+    async with api_tx('READ COMMITTED') as tx:
+        rows = await (await tx.execute(Q_LOCATIONS_WITHOUT_CODES)).fetchall()
+
+    by_long_friendly = {l['long_friendly']: l for l in locations}
+    missing = [
+        by_long_friendly[row['long_friendly']]
+        for row in rows
+        if row['long_friendly'] in by_long_friendly
+    ]
+
+    for i in range(0, len(missing), _CODES_BATCH_SIZE):
+        async with api_tx('READ COMMITTED') as tx:
+            await tx.executemany(
+                Q_SET_LOCATION_CODES, missing[i:i + _CODES_BATCH_SIZE])
 
 @AsyncLruCache(maxsize=26**3)
 async def get_search_locations(q: str | None) -> object:
