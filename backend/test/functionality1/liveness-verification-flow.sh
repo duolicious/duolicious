@@ -193,7 +193,9 @@ age_check_result () {
 }
 
 age_check_url () {
-  jc POST /age-check -d "{ \"method\": \"$1\" }" | jq -r .url
+  local response
+  response=$(jc POST /age-check -d "{ \"method\": \"$1\" }") || return 1
+  jq -r .url <<< "$response"
 }
 
 reach_age_check () {
