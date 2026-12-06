@@ -7,7 +7,7 @@ from service.api.agecheck.sql import (
 from serviceshared.database import api_tx
 from serviceshared.kid import get_age_check_status, start_age_check
 from serviceshared.util import Json
-from serviceshared.verification.agerules import age_rules
+from serviceshared.verification.agerules import age_check_methods
 from serviceshared.verification.messages import V_AGE, V_AGE_CHECK, V_FINISHING
 
 
@@ -29,8 +29,7 @@ async def post_age_check(
     if not jurisdiction:
         return '', 500
 
-    rules = age_rules(country_code, subdivision_code)
-    if req.method not in rules.age_check_methods:
+    if req.method not in age_check_methods(country_code, subdivision_code):
         return '', 400
 
     age_check = await start_age_check(jurisdiction, req.method)

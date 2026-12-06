@@ -85,6 +85,7 @@ services:
       DUO_LIVENESS_ROLE_ARN: arn:aws:iam::000000000000:role/rekognition-mock
       DUO_KID_API_URL: http://kidmock:3007/api/v1
       DUO_KID_API_KEY: kid-mock-api-key
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.csv
 
       # Social-login OAuth audiences. Dummy values let the API boot;
       # any real /sign-in-with-* call will fail token verification,
@@ -177,6 +178,7 @@ services:
       DUO_LIVENESS_AWS_ACCESS_KEY_ID: rekognition-mock-access-key-id
       DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: rekognition-mock-secret-access-key
       DUO_LIVENESS_ENDPOINT_URL: http://rekognitionmock:3006
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.csv
 
       DUO_CRON_EMAIL_POLL_SECONDS: '1'
 

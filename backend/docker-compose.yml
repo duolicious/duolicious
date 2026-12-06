@@ -95,6 +95,7 @@ services:
       DUO_LIVENESS_ROLE_ARN: ${DUO_LIVENESS_ROLE_ARN:-arn:aws:iam::000000000000:role/rekognition-mock}
       DUO_KID_API_URL: ${DUO_KID_API_URL:-http://kidmock:3007/api/v1}
       DUO_KID_API_KEY: ${DUO_KID_API_KEY:-kid-mock-api-key}
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.csv
 
       # Social-login OAuth audiences. Real values come from Google Cloud
       # Console / Apple Developer Portal in production; dummy values let
@@ -184,6 +185,7 @@ services:
       DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: ${DUO_LIVENESS_AWS_SECRET_ACCESS_KEY:-rekognition-mock-secret-access-key}
       DUO_LIVENESS_REGION: ${DUO_LIVENESS_REGION:-us-east-1}
       DUO_LIVENESS_ENDPOINT_URL: ${DUO_LIVENESS_ENDPOINT_URL-http://rekognitionmock:3006}
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.csv
 
       DUO_CRON_EMAIL_POLL_SECONDS: '1'
 

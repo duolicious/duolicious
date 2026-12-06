@@ -112,7 +112,7 @@ async def _verify_face_check(
     claimed_gender: str,
     claimed_ethnicity: str | None,
     age_checked: bool,
-    challenge_age: int,
+    challenge_age: int | None,
 ) -> VerificationResult | AgeCheckNeeded:
     proof = await get_image_bytes(proof_uuid)
 
@@ -141,7 +141,11 @@ async def _verify_face_check(
     if not is_verified_gender(claimed_gender, detected_gender):
         return failure(V_GENDER, json.dumps(audit))
 
-    if not age_checked and (low + high) / 2 < challenge_age:
+    if (
+        not age_checked
+        and challenge_age is not None
+        and (low + high) / 2 < challenge_age
+    ):
         return AgeCheckNeeded(raw_json=json.dumps(audit))
 
     similarities = [await _similarity(proof, uuid) for uuid in claimed_uuids]
@@ -180,7 +184,7 @@ async def verify_face_check(
     claimed_ethnicity: str | None,
     liveness_confidence: float,
     age_checked: bool,
-    challenge_age: int,
+    challenge_age: int | None,
 ) -> VerificationResult | AgeCheckNeeded:
     audit: dict[str, Json] = dict(
         liveness_confidence=liveness_confidence,

@@ -229,6 +229,31 @@ start_age_check () {
   assume_role user1
 }
 
+test_no_age_check_where_not_required () {
+  setup
+  assume_role user1
+
+  jc PATCH /profile-info -d '{ "location": "Berlin, Berlin, Germany" }'
+
+  reach_age_check
+
+  wait_for_verification_result "$(cat <<EOF
+{
+  "message": "",
+  "status": "success",
+  "verified_age": true,
+  "verified_ethnicity": false,
+  "verified_gender": true,
+  "verified_photos": {
+    "1": true,
+    "2": false,
+    "3": false
+  }
+}
+EOF
+)"
+}
+
 test_age_check_methods_by_place () {
   setup
   assume_role user1
@@ -395,3 +420,4 @@ test_age_check_pass
 test_age_check_fail
 test_age_check_pending
 test_age_check_methods_by_place
+test_no_age_check_where_not_required
