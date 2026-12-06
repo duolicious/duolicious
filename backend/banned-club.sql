@@ -1262,6 +1262,7 @@ VALUES
     ('gooncel'),
     ('gooncord'),
     ('gooner'),
+    ('go0ner'),
     ('gooner bf'),
     ('gooner but also ace'),
     ('goonercell'),
