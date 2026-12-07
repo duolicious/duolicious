@@ -265,6 +265,13 @@ const Simple = ({ active, compact }: PerksProps) => {
   );
 };
 
+const FEATURE_FIRST: Arm = {
+  name: 'feature-first',
+  Above: Simple,
+  plansMarginTop: (compact) => compact ? 34 : 36,
+  cta: (feature) => feature.cta,
+};
+
 const ARMS: Arm[] = [
   {
     name: 'carousel',
@@ -278,16 +285,11 @@ const ARMS: Arm[] = [
     plansMarginTop: (compact) => compact ? 34 : 26,
     cta: () => `Get all ${FEATURES.length} with Gold`,
   },
-  {
-    name: 'feature-first',
-    Above: Simple,
-    plansMarginTop: (compact) => compact ? 34 : 36,
-    cta: (feature) => feature.cta,
-  },
+  FEATURE_FIRST,
 ];
 
 const armOf = (personId: number | undefined) =>
-  ARMS[Platform.OS === 'web' ? (personId ?? 0) % ARMS.length : 0];
+  Platform.OS === 'web' ? ARMS[(personId ?? 0) % ARMS.length] : FEATURE_FIRST;
 
 export {
   Arm,
