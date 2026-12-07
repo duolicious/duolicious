@@ -336,7 +336,7 @@ WHERE
 AND
     shadow_banned_at IS NULL
 AND (
-        %(shadow_banned_by)s::shadow_ban_source <> 'model'
+        %(shadow_banned_by)s::shadow_ban_source::TEXT = 'moderator'
     OR
         marked_safe_at IS NULL AND NOT {has_gold_sql('person.id')}
 )

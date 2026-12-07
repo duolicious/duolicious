@@ -97,7 +97,12 @@ EXCEPTION
 END $$;
 
 DO $$ BEGIN
-    CREATE TYPE shadow_ban_source AS ENUM ('human', 'model');
+    CREATE TYPE shadow_ban_source AS ENUM (
+        'human',
+        'model',
+        'reports',
+        'moderator'
+    );
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;

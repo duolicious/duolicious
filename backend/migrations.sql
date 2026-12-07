@@ -35,3 +35,6 @@ CREATE TABLE IF NOT EXISTS gold_sign_up (
     -- point-of-sale-arms.tsx. 0 to 5 are the arms of an earlier trial.
     paywall_arm SMALLINT NOT NULL
 );
+
+ALTER TYPE shadow_ban_source ADD VALUE IF NOT EXISTS 'reports';
+ALTER TYPE shadow_ban_source ADD VALUE IF NOT EXISTS 'moderator';

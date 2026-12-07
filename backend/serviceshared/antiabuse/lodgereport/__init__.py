@@ -311,7 +311,7 @@ def _should_shadow_ban(
 async def shadow_ban(
     tx: Tx,
     object_uuid: str,
-    shadow_banned_by: Literal['human', 'model'],
+    shadow_banned_by: Literal['model', 'reports', 'moderator'],
 ) -> list[int]:
     cur = await tx.execute(
         Q_SHADOW_BAN,
@@ -354,7 +354,7 @@ async def _automod_shadow_ban(
     if not has_enough_bot_reports:
         return []
 
-    return await shadow_ban(tx, object_uuid, 'human')
+    return await shadow_ban(tx, object_uuid, 'reports')
 
 
 async def skip_by_uuid(
