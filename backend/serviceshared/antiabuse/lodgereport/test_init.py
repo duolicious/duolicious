@@ -4,6 +4,7 @@ from serviceshared.antiabuse.lodgereport import (
     is_bot_report,
     is_underage_report,
     report_subject,
+    report_template,
 )
 
 class TestIsOffensive(unittest.TestCase):
@@ -76,6 +77,7 @@ class TestIsOffensive(unittest.TestCase):
                 report_obj=[
                     dict(id=12, times_reported=0, moderation=None),
                     dict(id=34, times_reported=5, moderation=moderation),
+                    dict(id=56, times_reported=7, moderation='shadow banned'),
                 ],
                 source=source,
                 reason=reason,
@@ -141,3 +143,31 @@ class TestIsOffensive(unittest.TestCase):
                 None),
             "Report: (5) 12 - 34 [high-risk model]",
         )
+
+    def test_report_template_other_person(self) -> None:
+        def person(role: str) -> dict[str, object]:
+            return dict(
+                id=1,
+                role=role,
+                token=f'{role}-token',
+                photo_links=[f'https://example.com/{role}.jpg'],
+            )
+
+        def template(roles: list[str]) -> str:
+            return report_template(
+                report_obj=[person(role) for role in roles],
+                reason='Automatically lodged report: Child safety (chat)',
+                last_messages=[],
+            )
+
+        without_other = template(['reporter', 'accused'])
+        with_other = template(['reporter', 'accused', 'other'])
+
+        self.assertNotIn('OTHER person', without_other)
+        self.assertNotIn("Other person's images", without_other)
+
+        self.assertIn("Other person's images", with_other)
+        self.assertIn('https://example.com/other.jpg', with_other)
+        self.assertIn('/admin/ban-link/other-token', with_other)
+        self.assertIn('/admin/shadow-ban-link/other-token', with_other)
+        self.assertNotIn('/admin/mark-safe-link/other-token', with_other)

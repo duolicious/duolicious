@@ -15,7 +15,8 @@ Detection runs in two stages, each time a message is stored:
    the sender's claimed age and profile summary, the four messages before the
    target, and the target itself. If its score passes the threshold, the
    sender is reported from the bot account. The report includes those
-   messages, so a moderator can see what triggered it, and its subject is
+   messages and describes the person the sender was talking to, so a
+   moderator can see what triggered it and act on either of them. Its subject is
    tagged `[chat model] [underage]`. Unlike an underage report from a member,
    it doesn't make the sender verify. A sender is reported again for each new
    flagged message, even if they were reported before, by this check or by

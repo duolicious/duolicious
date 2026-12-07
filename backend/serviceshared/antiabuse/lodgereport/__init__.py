@@ -82,6 +82,35 @@ def _photo_links_to_html(photo_links: Sequence[str]) -> str:
     )
 
 
+def _other_person_images_html(person: Mapping[str, object]) -> str:
+    return f"""
+<p><b>Other person's images:</b></p>
+{_photo_links_to_html(row_str_list(person, 'photo_links'))}
+"""
+
+
+def _other_person_links_html(person: Mapping[str, object]) -> str:
+    token = row_str(person, 'token')
+
+    return f"""
+<br/>
+<br/>
+
+<p><b>Ban OTHER person for one month:</b></p>
+<a href="https://api.duolicious.app/admin/ban-link/{token}">
+         https://api.duolicious.app/admin/ban-link/{token}
+</a>
+
+<br/>
+<br/>
+
+<p><b>Shadow-ban OTHER person:</b></p>
+<a href="https://api.duolicious.app/admin/shadow-ban-link/{token}">
+         https://api.duolicious.app/admin/shadow-ban-link/{token}
+</a>
+"""
+
+
 def report_template(
     report_obj: Sequence[Mapping[str, object]],
     reason: str,
@@ -105,6 +134,10 @@ def report_template(
 
     accused_img_html = _photo_links_to_html(accused_photo_links)
 
+    other_people = report_obj[2:]
+    other_img_html = ''.join(map(_other_person_images_html, other_people))
+    other_links_html = ''.join(map(_other_person_links_html, other_people))
+
     return f"""
 <!DOCTYPE html>
 <html lang="en">
@@ -122,7 +155,7 @@ def report_template(
 
 <p><b>Accused person's images:</b></p>
 {accused_img_html}
-
+{other_img_html}
 
 <p><b>Messages:</b></p>
 <pre>
@@ -172,7 +205,7 @@ def report_template(
 <a href="https://api.duolicious.app/admin/mark-safe-link/{accused_token}">
          https://api.duolicious.app/admin/mark-safe-link/{accused_token}
 </a>
-
+{other_links_html}
 </body>
 </html>
 """
@@ -194,7 +227,7 @@ def report_subject(
     source: ReportSource,
     reason: str,
 ) -> str:
-    reporter, accused = report_obj
+    reporter, accused, *_ = report_obj
 
     state = row_str_or_none(accused, 'moderation')
     is_underage = is_underage_report(reason)
@@ -242,10 +275,12 @@ async def lodge_report(
     reason: str,
     source: ReportSource,
     messages: list[dict[str, object]] | None,
+    other_uuid: str | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
+        other_uuid=other_uuid,
         reason=reason,
     )
 
@@ -363,6 +398,7 @@ async def skip_by_uuid(
     reason: str,
     source: ReportSource,
     messages: list[dict[str, object]] | None = None,
+    other_uuid: str | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
@@ -387,4 +423,5 @@ async def skip_by_uuid(
             reason=reason,
             source=source,
             messages=messages,
+            other_uuid=other_uuid,
         )

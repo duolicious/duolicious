@@ -22,6 +22,7 @@ WITH bot_account AS ({BOT_ACCOUNT_SQL})
 SELECT
     bot_account.uuid::TEXT AS subject_uuid,
     person.uuid::TEXT AS object_uuid,
+    job.to_username AS other_uuid,
     person.about,
     EXTRACT(YEAR FROM age(person.date_of_birth))::INT AS claimed_age,
     job.body,
@@ -120,6 +121,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
                     for is_me, body in before],
                 dict(sent_by='accused (flagged message)', body=row['body']),
             ],
+            other_uuid=row['other_uuid'],
         )
 
 
