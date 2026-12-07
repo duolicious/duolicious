@@ -42,10 +42,10 @@ get_emails | grep -qxF -- '- accused (flagged message): im 15 lol, i lied about 
 
 echo 'The report describes the other person and links to ban them'
 
-[[ "$(get_emails | grep -cxF '  role: Other person')" == 1 ]]
-get_emails | grep -qxF '  name: user2'
-get_emails | grep -qF 'Ban OTHER person for one month'
-get_emails | grep -qF 'Shadow-ban OTHER person'
+[[ "$(get_emails | grep -cxF 'role: Other person')" == 1 ]]
+get_emails | grep -qF 'Ban ACCUSED (user1) for one month'
+get_emails | grep -qF 'Ban OTHER PERSON (user2) for one month'
+get_emails | grep -qF 'Shadow-ban OTHER PERSON (user2)'
 
 [[ "$(q "select required_verification_level_id from person where name = 'user1'")" == 1 ]]
 

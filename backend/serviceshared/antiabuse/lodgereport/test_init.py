@@ -144,30 +144,52 @@ class TestIsOffensive(unittest.TestCase):
             "Report: (5) 12 - 34 [high-risk model]",
         )
 
-    def test_report_template_other_person(self) -> None:
-        def person(role: str) -> dict[str, object]:
+    def test_report_template_sections(self) -> None:
+        def person(role: str, name: str) -> dict[str, object]:
             return dict(
                 id=1,
                 role=role,
-                token=f'{role}-token',
-                photo_links=[f'https://example.com/{role}.jpg'],
+                name=name,
+                token=f'{name}-token',
+                photo_links=[f'https://example.com/{name}.jpg'],
             )
 
-        def template(roles: list[str]) -> str:
-            return report_template(
-                report_obj=[person(role) for role in roles],
+        def sections(people: list[dict[str, object]]) -> list[str]:
+            template = report_template(
+                report_obj=people,
                 reason='Automatically lodged report: Child safety (chat)',
                 last_messages=[],
             )
 
-        without_other = template(['reporter', 'accused'])
-        with_other = template(['reporter', 'accused', 'other'])
+            return template.split('<div ')[1:]
 
-        self.assertNotIn('OTHER person', without_other)
-        self.assertNotIn("Other person's images", without_other)
+        self.assertEqual(
+            len(sections([person('Reporter', 'bot'), person('Accused', 'sam')])),
+            2,
+        )
 
-        self.assertIn("Other person's images", with_other)
-        self.assertIn('https://example.com/other.jpg', with_other)
-        self.assertIn('/admin/ban-link/other-token', with_other)
-        self.assertIn('/admin/shadow-ban-link/other-token', with_other)
-        self.assertNotIn('/admin/mark-safe-link/other-token', with_other)
+        reporter, accused, other = sections([
+            person('Reporter', 'bot'),
+            person('Accused', 'sam'),
+            person('Other person', '<alex>'),
+        ])
+
+        self.assertIn('REPORTER (bot)', reporter)
+        self.assertIn('/admin/ban-link/bot-token', reporter)
+        self.assertIn('/admin/shadow-ban-link/bot-token', reporter)
+        self.assertNotIn('mark-safe-link', reporter)
+        self.assertNotIn('sam', reporter)
+
+        self.assertIn('ACCUSED (sam)', accused)
+        self.assertIn('https://example.com/sam.jpg', accused)
+        self.assertIn('/admin/ban-link/sam-token', accused)
+        self.assertIn('/admin/shadow-ban-link/sam-token', accused)
+        self.assertIn('/admin/mark-safe-link/sam-token', accused)
+        self.assertNotIn('bot-token', accused)
+        self.assertNotIn('alex', accused)
+
+        self.assertIn('OTHER PERSON (&lt;alex&gt;)', other)
+        self.assertIn('/admin/ban-link/<alex>-token', other)
+        self.assertIn('/admin/shadow-ban-link/<alex>-token', other)
+        self.assertNotIn('mark-safe-link', other)
+        self.assertNotIn('sam', other)
