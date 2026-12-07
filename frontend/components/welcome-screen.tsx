@@ -39,7 +39,6 @@ import { getPublicSearchFilters } from '../events/public-search-filters';
 import { OptionScreen } from './option-screen';
 import { StatusBarSpacer } from './status-bar-spacer';
 import { japi } from '../api/api';
-import { experimentVariant } from '../api/experiments';
 import { signUpRef } from '../api/sign-up-ref';
 import {
   consumePendingWebSignIn,
@@ -697,23 +696,6 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
     );
   };
 
-  const isEmailLast = experimentVariant(
-    isMobile() ? 'email-button-last-mobile' : 'email-button-last-desktop',
-    ['control', 'email-last'],
-  ) === 'email-last';
-
-  const emailButton = (
-    <PrimaryAuthButton
-      onPress={onPressUseEmail}
-      loading={false}
-      icon={<Ionicons name="mail-outline" size={22} color="#000000" />}
-      backgroundColor="#ffffff"
-      textColor="#000000"
-    >
-      Use email
-    </PrimaryAuthButton>
-  );
-
   const context: { clubName?: string, ref?: string } = {
     clubName: clubName_,
     ref: signUpRef,
@@ -863,7 +845,6 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
           >
             {inModal && signUpMessage ? signUpMessage : 'Join or sign in'}
           </DefaultText>
-          {!isEmailLast && emailButton}
           <PrimaryAuthButton
             onPress={() => googleSignIn.ready &&
               signInWith('google', googleSignIn.promptForIdToken)}
@@ -896,7 +877,15 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
           >
             Continue with Discord
           </PrimaryAuthButton>
-          {isEmailLast && emailButton}
+          <PrimaryAuthButton
+            onPress={onPressUseEmail}
+            loading={false}
+            icon={<Ionicons name="mail-outline" size={22} color="#000000" />}
+            backgroundColor="#ffffff"
+            textColor="#000000"
+          >
+            Use email
+          </PrimaryAuthButton>
           <DefaultText
             style={{
               alignSelf: 'center',
