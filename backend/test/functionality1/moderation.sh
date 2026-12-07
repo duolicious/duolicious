@@ -402,7 +402,7 @@ shadow_ban_link_shadow_bans_the_reporter () {
   [[ "$(network_shadow_bans)" == 1 ]]
 }
 
-shadow_ban_link_spares_gold_users () {
+shadow_ban_link_shadow_bans_gold_users () {
   setup
 
   set_gold true "id = ${accused_id}"
@@ -410,9 +410,9 @@ shadow_ban_link_spares_gold_users () {
   assume_role 'reporter@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
 
-  ! c GET "/admin/shadow-ban/$(ban_token)" || exit 1
-  [[ "$(accused_is_shadow_banned)" == f ]]
-  [[ "$(network_shadow_bans)" == 0 ]]
+  c GET "/admin/shadow-ban/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
 }
 
 shadow_ban_link_expires () {
@@ -672,7 +672,7 @@ automod_shadow_bans_after_two_bot_reports
 automod_spares_gold_users
 shadow_ban_link_shadow_bans_the_accused
 shadow_ban_link_shadow_bans_the_reporter
-shadow_ban_link_spares_gold_users
+shadow_ban_link_shadow_bans_gold_users
 shadow_ban_link_expires
 mark_safe_link_undoes_the_high_risk_models_actions
 mark_safe_link_undoes_report_automod

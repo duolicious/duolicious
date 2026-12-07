@@ -1493,7 +1493,7 @@ async def get_admin_shadow_ban(token: UUID) -> object:
     await count_network_activity('shadow_bans', banned_ids)
 
     if not banned_ids:
-        return 'Shadow ban failed; User already shadow-banned or has Gold', 409
+        return 'Shadow ban failed; User already shadow-banned', 409
 
     return f'Shadow-banned {row["person_uuid"]}'
 
