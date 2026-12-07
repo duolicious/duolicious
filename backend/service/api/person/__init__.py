@@ -1488,7 +1488,7 @@ async def get_admin_shadow_ban(token: UUID) -> object:
         if row is None:
             return 'Invalid token', 401
 
-        banned_ids = await shadow_ban(tx, row['person_uuid'], 'moderator')
+        banned_ids = await shadow_ban(tx, row['person_uuid'], 'human')
 
     await count_network_activity('shadow_bans', banned_ids)
 

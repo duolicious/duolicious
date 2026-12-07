@@ -347,7 +347,7 @@ automod_shadow_bans_after_two_bot_reports () {
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
   [[ "$(accused_is_shadow_banned)" == t ]]
   [[ "$(network_shadow_bans)" == 1 ]]
-  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == reports ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
 
   local banned_at
   banned_at=$(q "select shadow_banned_at from person where id = ${accused_id}")
@@ -371,7 +371,7 @@ shadow_ban_link_shadow_bans_the_accused () {
 
   c GET "/admin/shadow-ban/$(ban_token)"
   [[ "$(accused_is_shadow_banned)" == t ]]
-  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == moderator ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
   [[ "$(network_shadow_bans)" == 1 ]]
 
   ! c GET "/admin/shadow-ban/$(ban_token)" || exit 1
@@ -397,7 +397,7 @@ shadow_ban_link_shadow_bans_the_reporter () {
 
   c GET "/admin/shadow-ban-link/${token}"
   c GET "/admin/shadow-ban/${token}"
-  [[ "$(q "select shadow_banned_by from person where id = ${reporter_id}")" == moderator ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${reporter_id}")" == human ]]
   [[ "$(accused_is_shadow_banned)" == f ]]
   [[ "$(network_shadow_bans)" == 1 ]]
 }
@@ -479,7 +479,7 @@ mark_safe_link_undoes_report_automod () {
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "this is a scammer" }'
   assume_role 'reporter2@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
-  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == reports ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
   [[ "$(accused_required_level)" == 2 ]]
   [[ "$(network_shadow_bans)" == 1 ]]
 
@@ -497,7 +497,7 @@ mark_safe_link_undoes_report_automod () {
   [[ "$(accused_required_level)" == 1 ]]
 }
 
-mark_safe_link_lifts_moderator_shadow_bans () {
+mark_safe_link_lifts_human_shadow_bans () {
   setup
 
   set_gold false "id = ${accused_id}"
@@ -676,7 +676,7 @@ shadow_ban_link_shadow_bans_gold_users
 shadow_ban_link_expires
 mark_safe_link_undoes_the_high_risk_models_actions
 mark_safe_link_undoes_report_automod
-mark_safe_link_lifts_moderator_shadow_bans
+mark_safe_link_lifts_human_shadow_bans
 mark_safe_link_expires
 automod_ignores_untrustworthy_reporters
 automod_ignores_non_bot_reports
