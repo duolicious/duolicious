@@ -14,8 +14,10 @@ jest.mock('../logo/logo-activity-indicator', () => ({
   LogoActivityIndicator: () => null,
 }));
 
+let mockPersonUuid = 'me';
+
 jest.mock('../../events/signed-in-user', () => ({
-  getSignedInUser: () => ({ personUuid: 'me' }),
+  getSignedInUser: () => ({ personUuid: mockPersonUuid }),
 }));
 
 jest.mock('../../api/api', () => ({
@@ -56,6 +58,7 @@ const render = async () => {
 describe('SatisfactionSurveyModal', () => {
   beforeEach(() => {
     mockJapi.mockReset();
+    mockPersonUuid = 'me';
     jest.replaceProperty(Platform, 'OS', 'web');
   });
 
@@ -72,6 +75,16 @@ describe('SatisfactionSurveyModal', () => {
     expect(mockJapi).not.toHaveBeenCalled();
   });
 
+  it('never asks when someone else signs in before the request', async () => {
+    serverAnswers(true);
+
+    const pending = maybeShowSatisfactionSurvey('app open', 50);
+    mockPersonUuid = 'someone else';
+    await pending;
+
+    expect(mockJapi).not.toHaveBeenCalled();
+  });
+
   it('shows nothing when the server picks no survey', async () => {
     serverAnswers(false);
     const root = await render();
@@ -79,7 +92,7 @@ describe('SatisfactionSurveyModal', () => {
     await act(() => maybeShowSatisfactionSurvey('app open', 0));
 
     expect(mockJapi).toHaveBeenCalledWith(
-      'post', '/satisfaction-survey', { moment: 'app open' });
+      'post', '/satisfaction-survey', { moment: 'app open' }, { maxRetries: 0 });
     expect(texts(root)).not.toContain('How are we doing?');
   });
 
@@ -135,7 +148,7 @@ describe('SatisfactionSurveyModal', () => {
     await delay(1100);
 
     expect(mockJapi).toHaveBeenCalledWith(
-      'post', '/satisfaction-survey', { moment: 'qa answers' });
+      'post', '/satisfaction-survey', { moment: 'qa answers' }, { maxRetries: 0 });
   });
 
   it('asks once, on the first navigation after the app has been open a while', async () => {
@@ -156,7 +169,7 @@ describe('SatisfactionSurveyModal', () => {
 
     expect(mockJapi).toHaveBeenCalledTimes(1);
     expect(mockJapi).toHaveBeenCalledWith(
-      'post', '/satisfaction-survey', { moment: 'app open' });
+      'post', '/satisfaction-survey', { moment: 'app open' }, { maxRetries: 0 });
 
     now.mockRestore();
   });

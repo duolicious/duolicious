@@ -42,14 +42,18 @@ const maybeShowSatisfactionSurvey = async (
 ) => {
   if (Platform.OS !== 'web') return;
 
+  const personUuid = getSignedInUser()?.personUuid;
+
   await delay(delayMs);
 
-  if (!getSignedInUser()) return;
+  if (!personUuid) return;
+  if (getSignedInUser()?.personUuid !== personUuid) return;
 
   const response = await japi<boolean>(
     'post',
     '/satisfaction-survey',
     { moment },
+    { maxRetries: 0 },
   );
 
   if (response.json === true) {
