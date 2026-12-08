@@ -29,6 +29,7 @@ import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
 import { DefaultText } from '../default-text';
 import {
+  MESSAGES_PER_PAGE,
   Message,
   markDisplayed,
 } from '../../chat/application-layer';
@@ -46,7 +47,7 @@ import {
 import { api } from '../../api/api';
 import { TopNavBarButton } from '../top-nav-bar-button';
 import { RotateCcw, Flag, X } from "react-native-feather";
-import { postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
+import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
 import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { listen, notify } from '../../events/events';
@@ -494,6 +495,8 @@ const useOfferNotificationsOnReceivedMessage = (
   }, [isFocused, hasReceivedMessage, name]);
 };
 
+const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
+
 const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootParamList, 'Conversation Screen'>) => {
   const { appTheme } = useAppTheme();
   const openedFromInboxOrUrl = useOpenedFromInboxOrUrl(route.key);
@@ -641,21 +644,37 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     return await status === 'sent';
   }, [personUuid, name]);
 
-  useEffect(() => navigation.addListener('beforeRemove', () => {
-    const messages = (messageIds ?? []).flatMap((id) => {
+  const messageIdsRef = useRef(messageIds);
+
+  useEffect(() => {
+    messageIdsRef.current = messageIds;
+  }, [messageIds]);
+
+  useEffect(() => () => {
+    if (getIsSkipped(personUuid)) return;
+
+    const messages = (messageIdsRef.current ?? []).flatMap((id) => {
       const m = getMessage(id);
       return m?.status === 'sent' && m.message.type !== 'typing'
         ? [m.message]
         : [];
     });
 
+    const firstReply = messages.find((m) => !m.fromCurrentUser);
+
+    const isIntroReply =
+      messages.length < MESSAGES_PER_PAGE &&
+      messages[0]?.fromCurrentUser &&
+      firstReply !== undefined &&
+      Date.now() - firstReply.timestamp.getTime() < MAX_MS_SINCE_INTRO_REPLY;
+
     if (isMutualConversation(messages)) {
       maybeRequestReview(1000);
       maybeShowSatisfactionSurvey('mutual conversation');
-    } else if (messages[0]?.fromCurrentUser && messages.some((m) => !m.fromCurrentUser)) {
+    } else if (isIntroReply) {
       maybeShowSatisfactionSurvey('intro reply');
     }
-  }), [navigation, messageIds]);
+  }, [personUuid]);
 
   const sendTypingMessage = useMemo(
     () => _.debounce(

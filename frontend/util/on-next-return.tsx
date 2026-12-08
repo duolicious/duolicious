@@ -11,6 +11,9 @@ const onNextReturn = (callback: () => void) => {
   });
 };
 
+const cancelOnNextReturn = () => subscription?.remove();
+
 export {
+  cancelOnNextReturn,
   onNextReturn,
 };

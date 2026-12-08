@@ -31,6 +31,8 @@ import {
 
 const AUDIO_MESSAGE = 'Audio message';
 
+const MESSAGES_PER_PAGE = 50;
+
 const messageTimeout = 10000;
 const fetchConversationTimeout = 15000;
 const fetchInboxTimeout = 30000;
@@ -991,7 +993,7 @@ const fetchConversation = async (
         },
         set: {
           '@xmlns': 'http://jabber.org/protocol/rsm',
-          'max': '50',
+          'max': String(MESSAGES_PER_PAGE),
           'before': beforeId
         }
       }
@@ -1192,6 +1194,7 @@ listen(EV_CHAT_WS_OPEN, onWebsocketOpen);
 listen(EV_CHAT_WS_CLOSE, onWebsocketClose);
 
 export {
+  MESSAGES_PER_PAGE,
   Conversation,
   Conversations,
   Inbox,

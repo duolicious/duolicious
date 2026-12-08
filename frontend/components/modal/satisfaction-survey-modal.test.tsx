@@ -1,7 +1,14 @@
 import { Platform, Text } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { japi } from '../../api/api';
-import { SatisfactionSurveyModal, maybeShowSatisfactionSurvey } from './satisfaction-survey-modal';
+import {
+  SatisfactionSurveyModal,
+  countQaAnswerForSatisfactionSurvey,
+  maybeShowSatisfactionSurvey,
+  maybeShowSatisfactionSurveyOnAppOpen,
+  resetSatisfactionSurvey,
+} from './satisfaction-survey-modal';
+import { delay } from '../../util/util';
 
 jest.mock('../logo/logo-activity-indicator', () => ({
   LogoActivityIndicator: () => null,
@@ -99,5 +106,58 @@ describe('SatisfactionSurveyModal', () => {
 
     expect(mockJapi).toHaveBeenLastCalledWith(
       'post', '/satisfaction-survey/answer', { moment: 'relationship', rating: null });
+  });
+
+  it('hides without recording an answer when the person signs out', async () => {
+    serverAnswers(true);
+    const root = await render();
+
+    await act(() => maybeShowSatisfactionSurvey('relationship', 0));
+    mockJapi.mockClear();
+    await act(async () => resetSatisfactionSurvey());
+    await act(async () => { await delay(300); });
+
+    expect(mockJapi).not.toHaveBeenCalled();
+    expect(texts(root)).not.toContain('How are we doing?');
+  });
+
+  it('asks after 25 Q&A answers by the same person', async () => {
+    serverAnswers(false);
+
+    Array.from({ length: 10 }).forEach(countQaAnswerForSatisfactionSurvey);
+    resetSatisfactionSurvey();
+    Array.from({ length: 24 }).forEach(countQaAnswerForSatisfactionSurvey);
+    await delay(1100);
+
+    expect(mockJapi).not.toHaveBeenCalled();
+
+    countQaAnswerForSatisfactionSurvey();
+    await delay(1100);
+
+    expect(mockJapi).toHaveBeenCalledWith(
+      'post', '/satisfaction-survey', { moment: 'qa answers' });
+  });
+
+  it('asks once, on the first navigation after the app has been open a while', async () => {
+    serverAnswers(false);
+    const openedAt = Date.now();
+    const now = jest.spyOn(Date, 'now');
+
+    now.mockReturnValue(openedAt + 5000);
+    maybeShowSatisfactionSurveyOnAppOpen();
+    await delay(1100);
+
+    expect(mockJapi).not.toHaveBeenCalled();
+
+    now.mockReturnValue(openedAt + 25000);
+    maybeShowSatisfactionSurveyOnAppOpen();
+    maybeShowSatisfactionSurveyOnAppOpen();
+    await delay(1100);
+
+    expect(mockJapi).toHaveBeenCalledTimes(1);
+    expect(mockJapi).toHaveBeenCalledWith(
+      'post', '/satisfaction-survey', { moment: 'app open' });
+
+    now.mockRestore();
   });
 });

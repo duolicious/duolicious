@@ -22,7 +22,17 @@ type SatisfactionSurveyMoment =
   | 'gold purchase'
   | 'app open';
 
-const SHOW_EVENT = 'satisfaction-survey';
+const EVENT = 'satisfaction-survey';
+
+const MIN_MS_OPEN_BEFORE_APP_OPEN_SURVEY = 20000;
+
+const QA_ANSWERS_BEFORE_SURVEY = 25;
+
+const APP_OPENED_AT = Date.now();
+
+let hasTriedAppOpenSurvey = false;
+
+let qaAnswersThisVisit = 0;
 
 const STARS = [1, 2, 3, 4, 5];
 
@@ -43,31 +53,48 @@ const maybeShowSatisfactionSurvey = async (
   );
 
   if (response.json === true) {
-    notify<SatisfactionSurveyMoment>(SHOW_EVENT, moment);
+    notify<SatisfactionSurveyMoment | null>(EVENT, moment);
   }
+};
+
+const maybeShowSatisfactionSurveyOnAppOpen = () => {
+  if (hasTriedAppOpenSurvey) return;
+  if (Date.now() - APP_OPENED_AT < MIN_MS_OPEN_BEFORE_APP_OPEN_SURVEY) return;
+
+  hasTriedAppOpenSurvey = true;
+
+  maybeShowSatisfactionSurvey('app open');
+};
+
+const countQaAnswerForSatisfactionSurvey = () => {
+  qaAnswersThisVisit++;
+
+  if (qaAnswersThisVisit === QA_ANSWERS_BEFORE_SURVEY) {
+    maybeShowSatisfactionSurvey('qa answers');
+  }
+};
+
+const resetSatisfactionSurvey = () => {
+  qaAnswersThisVisit = 0;
+
+  notify<SatisfactionSurveyMoment | null>(EVENT, null);
 };
 
 const SatisfactionSurveyModal = () => {
   const { appTheme } = useAppTheme();
   const [moment, setMoment] = useState<SatisfactionSurveyMoment | null>(null);
   const [rating, setRating] = useState<number | null>(null);
-  const [visible, setVisible] = useState(false);
 
-  useEffect(() => listen<SatisfactionSurveyMoment>(SHOW_EVENT, (shown) => {
-    if (shown === undefined) return;
-
-    setMoment(shown);
+  useEffect(() => listen<SatisfactionSurveyMoment | null>(EVENT, (shown) => {
+    setMoment(shown ?? null);
     setRating(null);
-    setVisible(true);
   }), []);
 
   const dismiss = useCallback(() => {
-    setVisible(false);
-
-    if (rating !== null) return;
+    setMoment(null);
 
     japi('post', '/satisfaction-survey/answer', { moment, rating: null });
-  }, [moment, rating]);
+  }, [moment]);
 
   const rate = useCallback((value: number) => {
     if (rating !== null) return;
@@ -80,7 +107,7 @@ const SatisfactionSurveyModal = () => {
   useEffect(() => {
     if (rating === null) return;
 
-    const timeout = setTimeout(() => setVisible(false), 1200);
+    const timeout = setTimeout(() => setMoment(null), 1200);
 
     return () => clearTimeout(timeout);
   }, [rating]);
@@ -88,8 +115,7 @@ const SatisfactionSurveyModal = () => {
   return (
     <DefaultModal
       transparent={true}
-      visible={visible}
-      onRequestClose={dismiss}
+      visible={moment !== null}
     >
       <View
         style={{
@@ -178,5 +204,8 @@ const SatisfactionSurveyModal = () => {
 
 export {
   SatisfactionSurveyModal,
+  countQaAnswerForSatisfactionSurvey,
   maybeShowSatisfactionSurvey,
+  maybeShowSatisfactionSurveyOnAppOpen,
+  resetSatisfactionSurvey,
 };

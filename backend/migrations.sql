@@ -34,5 +34,10 @@ CREATE TABLE IF NOT EXISTS satisfaction_survey (
     rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
     answered_at TIMESTAMP,
 
-    UNIQUE (person_id, moment)
+    UNIQUE (person_id, moment),
+
+    EXCLUDE USING gist (
+        person_id WITH =,
+        tsrange(shown_at, shown_at + INTERVAL '14 days') WITH &&
+    )
 );
