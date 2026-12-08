@@ -8,7 +8,7 @@ from serviceshared.inference import onnx_session
 
 _DIR = Path(__file__).parent
 
-_THRESHOLD = -0.27
+_THRESHOLD = -4.35
 
 _TOKENIZER = Tokenizer.from_file(str(_DIR / 'tokenizer.json'))
 

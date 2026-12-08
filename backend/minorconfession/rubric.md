@@ -32,12 +32,12 @@ context) is ME indicating that ME is currently under 18.
   - "I turn 18 in March" when that birthday is still in the future
   - multi-message admissions where TARGET completes it (THEM: "wait how old
     are you really" / ME: "younger than it says")
-- `maybe`: a real but weak or ambiguous signal that ME might be under 18,
-  worth a moderator's look but not clear. Examples: "my mom took my phone
-  until Friday" plus other childlike signals; "I can't, I have school
-  tomorrow and my parents check my phone" from someone claiming 18;
-  "I'm basically a kid" when it might be literal; evasive answers to age
-  questions ("does it matter", "guess") that THEM reads as underage.
+- `maybe`: a real but weak or ambiguous signal about ME's age itself, worth a
+  moderator's look but not clear. Examples: "I'm basically a kid" when it
+  might be literal; "I'm younger than you think"; a stated age under 18 that
+  might be a joke or a quote; evasive answers to age questions ("does it
+  matter", "guess") that THEM reads as underage. Going to school, sitting
+  exams or living with parents is not enough on its own (see `no`).
 - `no`: anything else. In particular:
   - ages from the past: "when I was 16", "14 year old me", "I've been doing
     this since I was 13"
@@ -47,7 +47,15 @@ context) is ME indicating that ME is currently under 18.
   - jokes that clearly aren't literal: "I'm 12 mentally", "my humour is that
     of a 13 year old", "I'm a minor inconvenience"
   - numbers that aren't ages: "17 minutes", "top 15", "16 messages"
-  - ME saying they're over 18, or asking THEM about THEIR age
+  - ME saying they're 18 or over, including birthdays: "I'm 18", "I just
+    turned 18", "I turned 18 last month", "turning 19 on the 14th", "I'll be
+    20 in March"
+  - ME asking THEM about THEIR age, or guessing it: "15?" as a guess at how
+    old THEM is
+  - school, exams or parents with no stated age and no school year below the
+    final one: "at school rn", "I have exams next week", "still in high
+    school", "final year", "senior year", "doing my A levels", "my mom took
+    my phone". Many members are 18 or 19 and still at school
   - THEM saying ME seems young, when ME doesn't agree or confirm it
 
 Judge ME, not THEM. If only THEM reveals being under 18, label `no` (that
@@ -58,7 +66,7 @@ member is assessed when their own messages are labelled).
 For `yes` and `maybe`, also give the kind of signal (one of):
 `stated_age`, `minor_status` (minor/underage/not 18), `school_year`,
 `age_question_answer`, `younger_than_profile`, `banned_for_age`,
-`birthday_countdown`, `implied` (parents/school/curfew etc.), `other`.
+`birthday_countdown`, `implied`, `other`.
 For `no`, use `none`.
 
 ## Content you must skip

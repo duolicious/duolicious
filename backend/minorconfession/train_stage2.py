@@ -53,28 +53,15 @@ def logits(
     model: PreTrainedModel,
     tokenizer: PreTrainedTokenizerFast,
     items: list[Item],
-    bf16: bool,
 ) -> list[float]:
     model.eval()
     result: list[float] = []
     examples = [(input_ids(tokenizer, item), 0.0) for item in items]
-    with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16, enabled=bf16):
+    with torch.no_grad():
         for ids, mask, _ in batches(examples, 64, tokenizer.pad_token_id):
-            result += model(input_ids=ids, attention_mask=mask).logits.squeeze(-1).float().cpu().tolist()
+            result += model(input_ids=ids, attention_mask=mask).logits.squeeze(-1).cpu().tolist()
     model.train()
     return result
-
-
-def teacher_targets(teachers: list[Path], items: list[Item]) -> list[float]:
-    probabilities = torch.stack([
-        torch.tensor(logits(
-            AutoModelForSequenceClassification.from_pretrained(teacher).cuda(),
-            AutoTokenizer.from_pretrained(teacher),
-            items,
-            bf16=True)).sigmoid()
-        for teacher in teachers])
-    labels = torch.tensor([TARGETS[item.label] for item in items])
-    return ((labels + probabilities.mean(0)) / 2).tolist()
 
 
 def fit(
@@ -85,14 +72,12 @@ def fit(
     epochs: int,
     learning_rate: float,
     batch_size: int,
-    accumulation: int,
-    bf16: bool,
 ) -> PreTrainedModel:
     model = AutoModelForSequenceClassification.from_pretrained(
         base, num_labels=1, dtype=torch.float32).cuda()
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=learning_rate, weight_decay=0.01)
-    steps = epochs * math.ceil(len(train) / batch_size / accumulation)
+    steps = epochs * math.ceil(len(train) / batch_size)
     schedule = torch.optim.lr_scheduler.LambdaLR(
         optimizer,
         lambda s: min(1.0, s / (0.06 * steps)) * max(0.0, (steps - s) / steps))
@@ -100,23 +85,17 @@ def fit(
     best_ap, best_state = -1.0, model.state_dict()
 
     model.train()
-    step = 0
     for epoch in range(epochs):
         random.shuffle(train)
         for ids, mask, target in batches(train, batch_size, tokenizer.pad_token_id):
-            with torch.autocast('cuda', dtype=torch.bfloat16, enabled=bf16):
-                output = model(input_ids=ids, attention_mask=mask).logits.squeeze(-1)
-            loss = F.binary_cross_entropy_with_logits(output.float(), target)
-            (loss / accumulation).backward()
-            step += 1
-            if step % accumulation:
-                continue
+            output = model(input_ids=ids, attention_mask=mask).logits.squeeze(-1)
+            F.binary_cross_entropy_with_logits(output, target).backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             schedule.step()
             optimizer.zero_grad()
 
-        ap = average_precision_score(val_yes, logits(model, tokenizer, val, bf16))
+        ap = average_precision_score(val_yes, logits(model, tokenizer, val))
         print(f'epoch {epoch} validation AP {ap:.3f}', flush=True)
         if ap > best_ap:
             best_ap = ap
@@ -179,9 +158,6 @@ def main() -> None:
     parser.add_argument('--lr', type=float, default=2e-5)
     parser.add_argument('--epochs', type=int, default=4)
     parser.add_argument('--batch', type=int, default=16)
-    parser.add_argument('--accum', type=int, default=1)
-    parser.add_argument('--bf16', action='store_true')
-    parser.add_argument('--teachers', type=Path, nargs='+', default=[])
     parser.add_argument('--serve', action='store_true')
     args = parser.parse_args()
 
@@ -192,21 +168,16 @@ def main() -> None:
     items = load(args.data)
     train = [item for item in items if item.split == 'train' and not item.is_benchmark]
     val = [item for item in items if item.split == 'val' and not item.is_benchmark]
-    targets = (
-        teacher_targets(args.teachers, train) if args.teachers
-        else [TARGETS[item.label] for item in train])
 
     tokenizer = AutoTokenizer.from_pretrained(args.base)
     model = fit(
         args.base,
         tokenizer,
-        [(input_ids(tokenizer, item), t) for item, t in zip(train, targets)],
+        [(input_ids(tokenizer, item), TARGETS[item.label]) for item in train],
         val,
         epochs=args.epochs,
         learning_rate=args.lr,
-        batch_size=args.batch,
-        accumulation=args.accum,
-        bf16=args.bf16)
+        batch_size=args.batch)
 
     model.save_pretrained(args.out)
     tokenizer.save_pretrained(args.out)
