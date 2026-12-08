@@ -334,11 +334,14 @@ SET
 WHERE
     uuid = uuid_or_null(%(object_uuid)s::TEXT)
 AND
-    NOT {has_gold_sql('person.id')}
-AND
     shadow_banned_at IS NULL
-AND
-    (%(shadow_banned_by)s::shadow_ban_source <> 'model' OR marked_safe_at IS NULL)
+AND (
+        %(shadow_banned_by)s::shadow_ban_source = 'human'
+    OR
+        %(shadow_banned_by)s::shadow_ban_source = 'model'
+        AND marked_safe_at IS NULL
+        AND NOT {has_gold_sql('person.id')}
+)
 RETURNING
     id
 """
