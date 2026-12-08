@@ -380,7 +380,6 @@ CREATE TABLE IF NOT EXISTS person (
     -- not to exist from every other user's perspective
     shadow_banned_at TIMESTAMP,
     shadow_banned_by shadow_ban_source,
-    marked_safe_at TIMESTAMP,
 
     -- Events
     last_event_time TIMESTAMP NOT NULL DEFAULT NOW(),
