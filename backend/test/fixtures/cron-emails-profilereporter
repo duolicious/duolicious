@@ -16,7 +16,7 @@ Body: <!DOCTYPE html>
 <body>
 <p><b>Reporter's reason:</b></p>
 <pre>
-Automatically lodged report: Child safety
+Automatically lodged report: underage
 </pre>
 <p><b>Messages:</b></p>
 <pre>
@@ -63,7 +63,7 @@ about: 17. just looking for friends
 account_age_in_days: 0
 age: 26
 all_report_reasons:
-  - &#x27;Automatically lodged report: Child safety&#x27;
+  - &#x27;Automatically lodged report: underage&#x27;
 clubs: []
 count_answers: 0
 education: null
@@ -88,7 +88,7 @@ verification_level: No verification
 </a>
 <p><b>Shadow-ban ACCUSED (user2):</b></p>
 </a>
-<p><b>Mark ACCUSED (user2) as safe: lift any shadow ban, undo automod and stop future automod:</b></p>
+<p><b>Mark ACCUSED (user2) as safe: lift any shadow ban, undo automod and stop automod for future [profile reporter] claims of: underage:</b></p>
 </a>
 </div>
 </body>

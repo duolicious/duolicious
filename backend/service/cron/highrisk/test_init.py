@@ -164,6 +164,7 @@ class TestCheck(unittest.TestCase):
             object_uuid=str(PERSON.person_uuid),
             reason=ANY,
             source='high-risk model',
+            violations=['fake'],
             messages=None)
 
     def test_nobody_due(self) -> None:

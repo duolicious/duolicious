@@ -9,7 +9,7 @@ from serviceshared.antiabuse.minorconfession.stage1 import (
 from serviceshared.antiabuse.minorconfession.stage2 import (
     is_minor_confession,
 )
-from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL
+from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL, safe_violations_sql
 from serviceshared.batcher import Batcher
 from serviceshared.database import api_tx
 import asyncio
@@ -70,6 +70,8 @@ ON
     person.uuid = uuid_or_null(job.from_username)
 CROSS JOIN
     bot_account
+WHERE
+    'underage' NOT IN ({safe_violations_sql('person.id', 'chat model')})
 """
 
 
@@ -115,6 +117,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
             object_uuid=row['object_uuid'],
             reason='Automatically lodged report: Child safety (chat)',
             source='chat model',
+            violations=['underage'],
             messages=[
                 *[
                     dict(sent_by='accused' if is_me else 'other person', body=body)

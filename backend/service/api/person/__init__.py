@@ -1499,19 +1499,11 @@ async def get_admin_shadow_ban(token: UUID) -> object:
 
 async def get_admin_mark_safe(token: UUID) -> object:
     async with api_tx('READ COMMITTED') as tx:
-        row_tx = await tx.execute(Q_ADMIN_TOKEN_TO_UUID, dict(token=token))
+        row_tx = await tx.execute(Q_MARK_SAFE, dict(token=token))
         row = await row_tx.fetchone()
 
-        if row is None:
-            return 'Invalid token', 401
-
-        is_marked_safe = row_bool(
-            await tx.require_one(
-                Q_MARK_SAFE, dict(person_uuid=row['person_uuid'])),
-            'is_marked_safe')
-
-    if not is_marked_safe:
-        return 'User already marked as safe', 409
+    if row is None:
+        return 'Invalid token', 401
 
     return f'Marked {row["person_uuid"]} as safe'
 

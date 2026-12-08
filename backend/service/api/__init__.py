@@ -25,7 +25,10 @@ from service.api import person
 from service.api.person import profileinfo
 from service.api import qanda
 from service.api import search
-from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.lodgereport import (
+    claimed_violations,
+    skip_by_uuid,
+)
 from service.api.auth import apple_oauth, discord_oauth, spotify_oauth
 from service.api.gold import paypal, revenuecat
 from service.api.qanda import question
@@ -312,6 +315,7 @@ async def post_skip_by_uuid(
         object_uuid=prospect_uuid,
         reason=req.report_reason or '',
         source='member report',
+        violations=claimed_violations(req.report_reason or ''),
     )
     return None
 

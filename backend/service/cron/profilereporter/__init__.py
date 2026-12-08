@@ -10,10 +10,10 @@ from service.cron.cronutil import (
 import asyncio
 import random
 import time
-from collections.abc import Mapping
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.sql import Violation
 import logging
 
 from serviceshared.duoenv.cron import (
@@ -86,10 +86,27 @@ All false examples:
 """.strip()
 
 
+class Bio(BaseModel):
+    subject_uuid: str
+    object_uuid: str
+    about: str
+    safe_violations: list[Violation]
+
+
 class Verdict(BaseModel):
     confesses_minor: bool
     seeks_money: bool
     offers_money: bool
+
+    def violations(self) -> list[Violation]:
+        claims: dict[Violation, bool] = {
+            'underage': self.confesses_minor,
+            'asking for money': self.seeks_money,
+            'offering money': self.offers_money,
+        }
+
+        return [
+            violation for violation, is_claimed in claims.items() if is_claimed]
 
 
 async def classify(about: str) -> Verdict:
@@ -116,43 +133,42 @@ async def classify(about: str) -> Verdict:
     return verdict
 
 
-async def moderate(row: Mapping[str, str]) -> None:
-    verdict = await classify(row['about'])
+async def moderate(bio: Bio) -> None:
+    verdict = await classify(bio.about)
 
     violations = [
-        *(['Child safety'] if verdict.confesses_minor else []),
-        *(['Asking for money'] if verdict.seeks_money else []),
-        *(['Offering money'] if verdict.offers_money else []),
-    ]
+        violation for violation in verdict.violations()
+        if violation not in bio.safe_violations]
 
-    logger.info(f"{row['object_uuid']} violations: {violations}")
+    logger.info(f"{bio.object_uuid} violations: {violations}")
 
     if violations:
         await skip_by_uuid(
-            subject_uuid=row['subject_uuid'],
-            object_uuid=row['object_uuid'],
+            subject_uuid=bio.subject_uuid,
+            object_uuid=bio.object_uuid,
             reason=f"Automatically lodged report: {', '.join(violations)}",
             source='profile reporter',
+            violations=violations,
         )
 
     async with api_tx() as tx:
         await tx.execute(
             Q_DELETE_UNMODERATED_PERSON,
-            dict(uuid=row['object_uuid'], about=row['about']))
+            dict(uuid=bio.object_uuid, about=bio.about))
 
 
 async def report_profiles_once() -> None:
     async with api_tx() as tx:
         await tx.execute(Q_SELECT_UNMODERATED_PERSON_ABOUT)
-        rows = await tx.fetchall()
+        bios = [Bio(**row) for row in await tx.fetchall()]
 
     started_at = time.monotonic()
 
-    for row in rows:
-        await log_stacktrace(lambda: moderate(row))
+    for bio in bios:
+        await log_stacktrace(lambda: moderate(bio))
 
     logger.info(
-        f"Moderated {len(rows)} bios in "
+        f"Moderated {len(bios)} bios in "
         f"{time.monotonic() - started_at:.1f} seconds")
 
 

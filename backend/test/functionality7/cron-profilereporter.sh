@@ -77,7 +77,7 @@ assert_eventually 2 report_subjects 'Report:'
 [[ "$(report_subjects '[profile reporter]')" == 2 ]]
 [[ "$(report_subjects '[profile reporter] [shadow banned]')" == 1 ]]
 [[ "$(report_subjects '[underage]')" == 0 ]]
-get_emails | grep -qF 'Automatically lodged report: Asking for money'
+get_emails | grep -qxF 'Automatically lodged report: asking for money'
 
 [[ "$(shadow_banned_by user3)" == model ]]
 [[ "$(shadow_banned_by user4)" == nobody ]]
@@ -89,28 +89,42 @@ jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
 
 assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
 [[ "$(report_subjects '[underage]')" == 0 ]]
-get_emails | grep -qF 'Automatically lodged report: Offering money'
+get_emails | grep -qxF 'Automatically lodged report: offering money'
 
 [[ "$(shadow_banned_by user5)" == model ]]
 
 delete_emails
 
+echo 'A shadow-banned member is not reported again'
+
 jc PATCH /profile-info -d '{ "about": "still looking for a sugar baby" }'
-
-assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
-
-delete_emails
-
-q "update person set marked_safe_at = now() where name = 'user1'"
-
-assume_role user1
-jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
-
-assume_role user5
-jc PATCH /profile-info -d '{ "about": "looking for a sugar baby again" }'
-
-assert_eventually 1 report_subjects 'Report:'
 
 sleep 3
 
+[[ "$(report_subjects 'Report:')" == 0 ]]
+[[ "$(q "select count(*) from unmoderated_person")" == 1 ]]
+
+echo 'The mark-safe link only silences the violation that was reported'
+
+c GET "/admin/mark-safe/$(q "
+  select token
+  from banned_person_admin_token
+  join person on person.id = person_id
+  where name = 'user5' and source = 'profile reporter'")"
+
+[[ "$(shadow_banned_by user5)" == nobody ]]
+[[ "$(q "select source || ': ' || violation from marked_safe")" == \
+  'profile reporter: offering money' ]]
+
+assert_eventually 0 q "select count(*) from unmoderated_person"
+
+[[ "$(report_subjects 'Report:')" == 0 ]]
+[[ "$(shadow_banned_by user5)" == nobody ]]
+
+jc PATCH /profile-info -d '{ "about": "17 and looking for a sugar baby" }'
+
+assert_eventually 1 report_subjects '[profile reporter] [shadow banned] [underage]'
 [[ "$(report_subjects 'Report:')" == 1 ]]
+get_emails | grep -qxF 'Automatically lodged report: underage'
+
+[[ "$(shadow_banned_by user5)" == model ]]

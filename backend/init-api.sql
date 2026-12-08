@@ -102,6 +102,28 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
+DO $$ BEGIN
+    CREATE TYPE report_source AS ENUM (
+        'member report',
+        'profile reporter',
+        'chat model',
+        'high-risk model'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE violation AS ENUM (
+        'underage',
+        'fake',
+        'asking for money',
+        'offering money'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
 
 --------------------------------------------------------------------------------
 -- BANNED CLUBS
@@ -390,6 +412,14 @@ CREATE TABLE IF NOT EXISTS unmoderated_person (
     trait TEXT NOT NULL,
 
     PRIMARY KEY (person_id, trait)
+);
+
+CREATE TABLE IF NOT EXISTS marked_safe (
+    person_id INT NOT NULL REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    source report_source NOT NULL,
+    violation violation NOT NULL,
+
+    PRIMARY KEY (person_id, source, violation)
 );
 
 CREATE TABLE IF NOT EXISTS high_risk_score (
@@ -739,7 +769,9 @@ CREATE TABLE IF NOT EXISTS banned_person_admin_token (
     token UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
     generated_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '1 month')
+    expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '1 month'),
+    source report_source,
+    violations violation[] NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS export_data_token (

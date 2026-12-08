@@ -1,4 +1,24 @@
+from typing import Literal
 from serviceshared.gold.sql import has_gold_sql
+
+ReportSource = Literal[
+    'member report', 'profile reporter', 'chat model', 'high-risk model']
+
+Violation = Literal['underage', 'fake', 'asking for money', 'offering money']
+
+
+def safe_violations_sql(person_id: str, source: ReportSource) -> str:
+    return f"""
+SELECT
+    marked_safe.violation
+FROM
+    marked_safe
+WHERE
+    marked_safe.person_id = {person_id}
+AND
+    marked_safe.source = '{source}'
+"""
+
 
 BOT_ACCOUNT_SQL = """
 SELECT
@@ -73,14 +93,26 @@ WITH object_person_id AS (
         uuid = uuid_or_null(%(other_uuid)s::TEXT)
 ), token AS (
     INSERT INTO banned_person_admin_token (
-        person_id
+        person_id,
+        source,
+        violations
     )
     VALUES
-        ((SELECT id FROM subject_person_id)),
-        ((SELECT id FROM object_person_id))
+        (
+            (SELECT id FROM subject_person_id),
+            NULL::report_source,
+            '{}'::violation[]
+        ),
+        (
+            (SELECT id FROM object_person_id),
+            %(source)s::report_source,
+            %(violations)s::violation[]
+        )
     UNION ALL
     SELECT
-        id
+        id,
+        NULL,
+        '{}'
     FROM
         other_person_id
     RETURNING
@@ -235,7 +267,7 @@ ORDER BY
     (id = (SELECT id FROM object_person_id)) DESC
 """
 
-Q_INSERT_SKIPPED = """
+Q_INSERT_SKIPPED = f"""
 WITH subject_person_id AS (
     SELECT
         id
@@ -263,8 +295,6 @@ WITH subject_person_id AS (
         person AS reporter
     WHERE
         reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-    AND
-        %(requires_verification)s
 ), q1 AS (
     INSERT INTO skipped (
         subject_person_id,
@@ -293,8 +323,11 @@ WHERE
     verification_report.is_trustworthy
 AND
     person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
-AND
-    person.marked_safe_at IS NULL
+AND EXISTS (
+    SELECT unnest(%(verification_violations)s::violation[])
+    EXCEPT
+    {safe_violations_sql('person.id', 'member report')}
+)
 """
 
 Q_TRUSTWORTHY_REPORTS = f"""
@@ -332,7 +365,7 @@ SELECT
                     messaged.subject_person_id = reporter.id
             ) >= %(min_people_messaged)s
         AND
-            object.marked_safe_at IS NULL
+            'fake' NOT IN ({safe_violations_sql('object.id', 'member report')})
     ) AS trustworthy_report_reasons
 FROM
     person AS object
@@ -354,7 +387,6 @@ AND (
         %(shadow_banned_by)s::shadow_ban_source = 'human'
     OR
         %(shadow_banned_by)s::shadow_ban_source = 'model'
-        AND marked_safe_at IS NULL
         AND NOT {has_gold_sql('person.id')}
 )
 RETURNING

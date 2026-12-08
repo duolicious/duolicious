@@ -461,9 +461,7 @@ mark_safe_link_undoes_the_high_risk_models_actions () {
   [[ "$(accused_is_shadow_banned)" == f ]]
   [[ "$(accused_required_level)" == 2 ]]
   [[ "$(network_shadow_bans)" == 0 ]]
-  [[ "$(q "select marked_safe_at is not null from person where id = ${accused_id}")" == t ]]
-
-  ! c GET "/admin/mark-safe/$(ban_token)" || exit 1
+  [[ "$(q "select count(*) from marked_safe")" == 0 ]]
 }
 
 mark_safe_link_undoes_report_automod () {
@@ -487,6 +485,8 @@ mark_safe_link_undoes_report_automod () {
   [[ "$(accused_is_shadow_banned)" == f ]]
   [[ "$(accused_required_level)" == 1 ]]
   [[ "$(network_shadow_bans)" == 0 ]]
+  [[ "$(q "select source || ': ' || violation from marked_safe")" == \
+    'member report: fake' ]]
 
   q "delete from skipped where object_person_id = ${accused_id}"
   assume_role 'reporter@gmail.com'
@@ -495,6 +495,12 @@ mark_safe_link_undoes_report_automod () {
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "still a bot" }'
   [[ "$(accused_is_shadow_banned)" == f ]]
   [[ "$(accused_required_level)" == 1 ]]
+
+  q "delete from skipped where object_person_id = ${accused_id}"
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "they are 16" }'
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(accused_required_level)" == 2 ]]
 }
 
 mark_safe_link_lifts_human_shadow_bans () {
@@ -518,12 +524,12 @@ mark_safe_link_expires () {
   setup
 
   assume_role 'reporter@gmail.com'
-  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "bot" }'
 
   q "update banned_person_admin_token set expires_at = NOW() - interval '1 day'"
   ! c GET "/admin/mark-safe-link/$(ban_token)" || exit 1
   ! c GET "/admin/mark-safe/$(ban_token)" || exit 1
-  [[ "$(q "select count(*) from person where marked_safe_at is not null")" == 0 ]]
+  [[ "$(q "select count(*) from marked_safe")" == 0 ]]
 }
 
 # Gold users are never automatically shadow banned
