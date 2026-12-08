@@ -12,25 +12,19 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DO $$ BEGIN
-    CREATE TYPE satisfaction_survey_moment AS ENUM (
-        'mutual conversation',
-        'intro reply',
-        'club invite',
-        'relationship',
-        'qa answers',
-        'verification',
-        'gold purchase',
-        'app open'
-    );
-EXCEPTION
-    WHEN duplicate_object THEN null;
-END $$;
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_attribute
+        WHERE attrelid = 'location'::regclass
+        AND attname = 'country_code'
+        AND NOT attisdropped
+    ) THEN
+        RETURN;
+    END IF;
 
-CREATE TABLE IF NOT EXISTS satisfaction_survey (
-    person_id INT UNIQUE REFERENCES person(id) ON DELETE SET NULL ON UPDATE CASCADE,
-    moment satisfaction_survey_moment NOT NULL,
-    shown_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
-    answered_at TIMESTAMP
-);
+    ALTER TABLE location
+        ADD COLUMN country_code TEXT,
+        ADD COLUMN subdivision_code TEXT;
+END $$;
