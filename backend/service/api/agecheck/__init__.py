@@ -54,10 +54,6 @@ async def post_age_check(
 
     country_code = job['country_code']
     subdivision_code = job['subdivision_code']
-    jurisdiction = subdivision_code or country_code
-
-    if not jurisdiction:
-        return '', 500
 
     if req.method not in age_check_methods(country_code, subdivision_code):
         return '', 400
@@ -69,7 +65,8 @@ async def post_age_check(
         if finished:
             return finished
 
-        age_check = await start_age_check(jurisdiction, req.method)
+        age_check = await start_age_check(
+            subdivision_code or country_code, req.method)
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
