@@ -13,9 +13,6 @@ from serviceshared.util import Json
 from serviceshared.verification.agerules import age_check_methods
 from serviceshared.verification.messages import V_AGE, V_AGE_CHECK, V_FINISHING
 
-PENDING: dict[str, Json] = dict(status='age-check', message=V_AGE_CHECK)
-
-
 async def _age_check_job(person_id: int | None) -> Row | None:
     async with api_tx() as tx:
         cur = await tx.execute(Q_AGE_CHECK_JOB, dict(person_id=person_id))
@@ -25,7 +22,7 @@ async def _age_check_job(person_id: int | None) -> Row | None:
 async def _finish_age_check(
     verification_job_id: int,
     kid_verification_id: str,
-) -> dict[str, Json]:
+) -> dict[str, Json] | None:
     result = await get_age_check_status(kid_verification_id)
 
     if result.status == 'PASS':
@@ -33,7 +30,7 @@ async def _finish_age_check(
     elif result.status == 'FAIL':
         status, message = 'failure', V_AGE
     else:
-        return PENDING
+        return None
 
     async with api_tx() as tx:
         await tx.execute(Q_FINISH_AGE_CHECK, dict(
@@ -66,13 +63,10 @@ async def post_age_check(
         return '', 400
 
     try:
-        finished = (
-            await _finish_age_check(job['id'], job['kid_verification_id'])
-            if job['kid_verification_id']
-            else PENDING
-        )
+        finished = job['kid_verification_id'] and await _finish_age_check(
+            job['id'], job['kid_verification_id'])
 
-        if finished != PENDING:
+        if finished:
             return finished
 
         age_check = await start_age_check(jurisdiction, req.method)
@@ -95,6 +89,9 @@ async def post_age_check_finish(s: t.SessionInfo) -> Json | tuple[str, int]:
         return '', 404
 
     try:
-        return await _finish_age_check(job['id'], job['kid_verification_id'])
+        finished = await _finish_age_check(
+            job['id'], job['kid_verification_id'])
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
+
+    return finished or dict(status='age-check', message=V_AGE_CHECK)
