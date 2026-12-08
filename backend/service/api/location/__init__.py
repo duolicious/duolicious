@@ -52,7 +52,7 @@ Q_REVERSE_GEOCODE = f"""
 SELECT long_friendly FROM location ORDER BY coordinates <-> {SQL_POINT} LIMIT 1
 """
 
-Q_UPSERT_LOCATIONS = """
+Q_INSERT_LOCATIONS = """
 INSERT INTO location (
     short_friendly,
     long_friendly,
@@ -84,11 +84,7 @@ FROM
         lat FLOAT8,
         verification_required BOOLEAN
     )
-ON CONFLICT (long_friendly) DO UPDATE SET
-    country_code = EXCLUDED.country_code,
-    subdivision_code = EXCLUDED.subdivision_code
-WHERE
-    location.country_code IS NULL
+ON CONFLICT DO NOTHING
 """
 
 async def init_db() -> None:
@@ -96,8 +92,11 @@ async def init_db() -> None:
         locations = f.read()
 
     async with api_tx('READ COMMITTED') as tx:
+        if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] != 0:
+            return
+
         await tx.execute('SET LOCAL statement_timeout = 300000')
-        await tx.execute(Q_UPSERT_LOCATIONS, dict(locations=locations))
+        await tx.execute(Q_INSERT_LOCATIONS, dict(locations=locations))
 
 @AsyncLruCache(maxsize=26**3)
 async def get_search_locations(q: str | None) -> object:
