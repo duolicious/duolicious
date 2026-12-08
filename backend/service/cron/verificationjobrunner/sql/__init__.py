@@ -75,6 +75,17 @@ WHERE
     id = %(verification_job_id)s
 """
 
+Q_SET_VERIFICATION_JOB_AGE_CHECK = """
+UPDATE
+    verification_job
+SET
+    status = 'age-check',
+    message = %(message)s,
+    raw_json = %(raw_json)s
+WHERE
+    id = %(verification_job_id)s
+"""
+
 Q_UPDATE_VERIFICATION_STATUS = """
 WITH updated_verification_job AS (
     UPDATE

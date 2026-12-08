@@ -74,19 +74,18 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
     )
 
     if isinstance(verification_result, AgeCheckNeeded):
-        params = dict(
-            verification_job_id=verification_job.id,
-            person_id=verification_job.person_id,
-            verified_uuids=[],
-            verified_age=False,
-            verified_gender=False,
-            verified_ethnicity=False,
-            status='age-check',
-            message=V_AGE_CHECK,
-            verification_level_name='No verification',
-            raw_json=verification_result.raw_json,
-        )
-    elif verification_result.success:
+        async with api_tx() as tx:
+            await tx.execute(
+                Q_SET_VERIFICATION_JOB_AGE_CHECK,
+                dict(
+                    verification_job_id=verification_job.id,
+                    message=V_AGE_CHECK,
+                    raw_json=verification_result.raw_json,
+                )
+            )
+        return
+
+    if verification_result.success:
         params = dict(
             verification_job_id=verification_job.id,
             person_id=verification_job.person_id,
