@@ -2412,11 +2412,21 @@ AND
 """
 
 Q_MARK_SAFE = f"""
-WITH unmoderated AS (
+WITH token AS (
+    SELECT
+        person_id,
+        source,
+        violations
+    FROM
+        banned_person_admin_token
+    WHERE
+        token = %(token)s
+    AND
+        expires_at > NOW()
+), unmoderated AS (
     UPDATE
         person
     SET
-        marked_safe_at = now(),
         shadow_banned_at = NULL,
         shadow_banned_by = NULL,
         pre_automod_verification_level_id = NULL,
@@ -2439,18 +2449,34 @@ WITH unmoderated AS (
                 ELSE 1
             END
         )
+    FROM
+        token
     WHERE
-        uuid = %(person_uuid)s
-    AND
-        marked_safe_at IS NULL
+        person.id = token.person_id
     RETURNING
         person.id,
+        person.uuid,
         OLD.shadow_banned_at
 ), uncounted AS (
     {uncount_shadow_ban_sql('unmoderated')}
+), marked AS (
+    INSERT INTO marked_safe (
+        person_id,
+        source,
+        violation
+    )
+    SELECT
+        person_id,
+        source,
+        unnest(violations)
+    FROM
+        token
+    ON CONFLICT DO NOTHING
 )
 SELECT
-    EXISTS (SELECT 1 FROM unmoderated) AS is_marked_safe
+    uuid::TEXT AS person_uuid
+FROM
+    unmoderated
 """
 
 Q_DELETE_VERIFICATION_JOB = """

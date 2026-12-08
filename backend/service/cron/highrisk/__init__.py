@@ -166,6 +166,7 @@ async def check(person: NewPerson) -> None:
         object_uuid=str(person.person_uuid),
         reason=reason(hours, risk, act),
         source='high-risk model',
+        violations=['fake'],
         messages=None,
     )
 

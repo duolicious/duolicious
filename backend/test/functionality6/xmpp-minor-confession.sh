@@ -54,3 +54,21 @@ echo 'A member who was already reported is reported again'
 send_message "$user1uuid" "$user1token" "$user2uuid" 'honestly im 15'
 
 assert_eventually 2 count_reports
+
+echo 'A member marked safe for this claim is not reported again'
+
+c GET "/admin/mark-safe/$(q "
+  select token
+  from banned_person_admin_token
+  join person on person.id = person_id
+  where name = 'user1' and source = 'chat model'
+  limit 1")"
+
+[[ "$(q "select source || ': ' || violation from marked_safe")" == \
+  'chat model: underage' ]]
+
+send_message "$user1uuid" "$user1token" "$user2uuid" 'honestly im 15'
+
+sleep 3
+
+[[ "$(count_reports)" == 2 ]]

@@ -47,6 +47,34 @@ _SQL_CONSTANTS = {
 }
 
 
+_Q_BACKFILL_MARKED_SAFE = """
+INSERT INTO marked_safe (
+    person_id,
+    source,
+    violation
+)
+SELECT
+    person.id,
+    pair.source,
+    pair.violation
+FROM
+    person
+CROSS JOIN (
+    VALUES
+        ('member report'::report_source, 'underage'::violation),
+        ('member report', 'fake'),
+        ('profile reporter', 'underage'),
+        ('profile reporter', 'asking for money'),
+        ('profile reporter', 'offering money'),
+        ('chat model', 'underage'),
+        ('high-risk model', 'fake')
+) AS pair(source, violation)
+WHERE
+    person.marked_safe_at IS NOT NULL
+ON CONFLICT DO NOTHING
+"""
+
+
 def _read_sql(path: Path) -> str:
     sql = path.read_text()
 
@@ -110,6 +138,9 @@ async def init_db() -> None:
     await maybe_run_init()
 
     await run_migrations(migrations_sql_file)
+
+    async with api_tx('READ COMMITTED') as tx:
+        await tx.execute(_Q_BACKFILL_MARKED_SAFE)
 
     async with api_tx() as tx:
         await tx.execute(email_domains_bad_file)

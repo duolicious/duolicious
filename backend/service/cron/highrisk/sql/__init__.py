@@ -1,4 +1,4 @@
-from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL
+from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL, safe_violations_sql
 from serviceshared.gold.sql import has_gold_sql
 
 Q_SELECT_NEW_PEOPLE = f"""
@@ -39,7 +39,7 @@ AND
 AND
     person.shadow_banned_at IS NULL
 AND
-    person.marked_safe_at IS NULL
+    'fake' NOT IN ({safe_violations_sql('person.id', 'high-risk model')})
 AND NOT EXISTS (
     SELECT
         1
@@ -64,7 +64,7 @@ INSERT INTO high_risk_score (
 ) ON CONFLICT DO NOTHING
 """
 
-Q_REQUIRE_PHOTO_VERIFICATION = """
+Q_REQUIRE_PHOTO_VERIFICATION = f"""
 UPDATE
     person
 SET
@@ -76,5 +76,5 @@ SET
 WHERE
     id = %(person_id)s
 AND
-    marked_safe_at IS NULL
+    'fake' NOT IN ({safe_violations_sql('person.id', 'high-risk model')})
 """

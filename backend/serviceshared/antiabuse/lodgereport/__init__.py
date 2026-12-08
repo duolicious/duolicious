@@ -14,6 +14,8 @@ from serviceshared.antiabuse.sql import (
     Q_INSERT_SKIPPED,
     Q_TRUSTWORTHY_REPORTS,
     Q_SHADOW_BAN,
+    ReportSource,
+    Violation,
 )
 from serviceshared.antiabuse.networkactivity.count import (
     count_network_activity,
@@ -40,9 +42,6 @@ from typing import Literal
 from serviceshared.antiabuse.lodgereport.constants import EmailEntry
 
 logger = logging.getLogger(__name__)
-
-ReportSource = Literal[
-    'member report', 'profile reporter', 'chat model', 'high-risk model']
 
 
 def _repack_last_messages_in_place(
@@ -98,7 +97,24 @@ def _admin_link_html(label: str, link: str, token: str) -> str:
 """
 
 
-def _person_html(person: Mapping[str, object]) -> str:
+def _mark_safe_label(
+    who: str,
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> str:
+    silenced = (
+        f" and stop automod for future [{source}] claims of: "
+        f"{', '.join(violations)}"
+        if violations else '')
+
+    return f'Mark {who} as safe: lift any shadow ban, undo automod{silenced}'
+
+
+def _person_html(
+    person: Mapping[str, object],
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> str:
     role = row_str(person, 'role')
     token = row_str(person, 'token')
     color = _ROLE_COLORS[role]
@@ -108,8 +124,7 @@ def _person_html(person: Mapping[str, object]) -> str:
         _admin_link_html(f'Ban {who} for one month', 'ban-link', token),
         _admin_link_html(f'Shadow-ban {who}', 'shadow-ban-link', token),
         *([_admin_link_html(
-            f'Mark {who} as safe: lift any shadow ban, undo automod and '
-            'stop future automod',
+            _mark_safe_label(who, source, violations),
             'mark-safe-link',
             token,
         )] if role == 'Accused' else []),
@@ -136,13 +151,16 @@ def report_template(
     report_obj: Sequence[Mapping[str, object]],
     reason: str,
     last_messages: list[dict[str, object]],
+    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> str:
     _repack_last_messages_in_place(last_messages)
 
     safe_reason = html.escape(reason)
     safe_last_messages = html.escape(_obj_to_yaml_string(last_messages))
 
-    people_html = ''.join(map(_person_html, report_obj))
+    people_html = ''.join(
+        _person_html(person, source, violations) for person in report_obj)
 
     return f"""
 <!DOCTYPE html>
@@ -186,12 +204,12 @@ def _sample_email_addresses(email_entries: Sequence[EmailEntry]) -> str:
 def report_subject(
     report_obj: Sequence[Mapping[str, object]],
     source: ReportSource,
-    reason: str,
+    violations: Sequence[Violation],
 ) -> str:
     reporter, accused, *_ = report_obj
 
     state = row_str_or_none(accused, 'moderation')
-    is_underage = is_underage_report(reason)
+    is_underage = 'underage' in violations
     is_ordinary = source == 'member report' and not state and not is_underage
 
     return ''.join([
@@ -208,6 +226,7 @@ def _send_report_email(
     report_obj: Sequence[Mapping[str, object]],
     last_messages: list[dict[str, object]],
     source: ReportSource,
+    violations: Sequence[Violation],
 ) -> None:
     report_email = _sample_email_addresses(REPORT_EMAILS)
 
@@ -216,12 +235,14 @@ def _send_report_email(
             subject=report_subject(
                 report_obj=report_obj,
                 source=source,
-                reason=reason,
+                violations=violations,
             ),
             body=report_template(
                 report_obj=report_obj,
                 reason=reason,
                 last_messages=last_messages,
+                source=source,
+                violations=violations,
             ),
             to_addr=report_email,
             from_addr=PRIMARY_REPORT_EMAIL,
@@ -235,6 +256,7 @@ async def lodge_report(
     object_uuid: str,
     reason: str,
     source: ReportSource,
+    violations: Sequence[Violation],
     messages: list[dict[str, object]] | None,
     other_uuid: str | None = None,
 ) -> None:
@@ -243,6 +265,8 @@ async def lodge_report(
         object_uuid=object_uuid,
         other_uuid=other_uuid,
         reason=reason,
+        source=source,
+        violations=list(violations),
     )
 
     async with api_tx() as tx:
@@ -259,6 +283,7 @@ async def lodge_report(
             reason=reason,
             last_messages=last_messages,
             source=source,
+            violations=violations,
         )
     ).start()
 
@@ -288,6 +313,15 @@ def is_underage_report(reason: str) -> bool:
         r'1[0-7] ?(yo|y o|(years?|yrs?) old)',
         reason,
     )
+
+
+def claimed_violations(reason: str) -> list[Violation]:
+    claims: dict[Violation, bool] = {
+        'underage': is_underage_report(reason),
+        'fake': is_bot_report(reason),
+    }
+
+    return [violation for violation, is_claimed in claims.items() if is_claimed]
 
 
 def _should_shadow_ban(
@@ -358,6 +392,7 @@ async def skip_by_uuid(
     object_uuid: str,
     reason: str,
     source: ReportSource,
+    violations: Sequence[Violation],
     messages: list[dict[str, object]] | None = None,
     other_uuid: str | None = None,
 ) -> None:
@@ -366,8 +401,8 @@ async def skip_by_uuid(
         object_uuid=object_uuid,
         reported=bool(reason),
         report_reason=reason or '',
-        requires_verification=is_bot_report(reason) or (
-            source == 'member report' and is_underage_report(reason)),
+        verification_violations=(
+            list(violations) if source == 'member report' else []),
     )
 
     async with api_tx('READ COMMITTED') as tx:
@@ -383,6 +418,7 @@ async def skip_by_uuid(
             object_uuid=object_uuid,
             reason=reason,
             source=source,
+            violations=violations,
             messages=messages,
             other_uuid=other_uuid,
         )
