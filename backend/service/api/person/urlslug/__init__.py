@@ -47,6 +47,14 @@ _MAX_RANDOM_ATTEMPTS = 10
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
+Q_RESERVED_SLUG_PEOPLE = """
+SELECT id FROM person WHERE url_slug = ANY(%(reserved_slugs)s)
+"""
+
+Q_RESERVED_SLUG_ONBOARDEES = """
+SELECT email, name FROM onboardee WHERE url_slug = ANY(%(reserved_slugs)s)
+"""
+
 Q_SELECT_PERSON = 'SELECT name, email FROM person WHERE id = %(person_id)s'
 Q_UPDATE_PERSON_SLUG = (
     'UPDATE person SET url_slug = %(slug)s WHERE id = %(person_id)s')
@@ -166,3 +174,16 @@ async def assign_url_slug(
         dict(person_id=person_id),
         email=person['email'],
         person_id=person_id)
+
+async def rename_reserved_slugs(tx: Tx) -> None:
+    params = dict(reserved_slugs=list(RESERVED_SLUGS))
+
+    people = await (await tx.execute(Q_RESERVED_SLUG_PEOPLE, params)).fetchall()
+    for person in people:
+        await assign_url_slug(tx, person['id'])
+
+    onboardees = await (
+        await tx.execute(Q_RESERVED_SLUG_ONBOARDEES, params)).fetchall()
+    for onboardee in onboardees:
+        await reserve_onboardee_url_slug(
+            tx, onboardee['email'], onboardee['name'])

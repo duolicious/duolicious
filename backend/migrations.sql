@@ -45,31 +45,3 @@ BEGIN
         ADD COLUMN kid_verification_id TEXT,
         ADD COLUMN age_checked BOOLEAN NOT NULL DEFAULT FALSE;
 END $$;
-
-DO $$
-DECLARE
-    reserved TEXT[] := ARRAY[
-        'duolicious', 'liveness', 'faq', 'consumer-health-data', 'spotify'];
-    holder RECORD;
-    candidate TEXT;
-BEGIN
-    FOR holder IN
-        SELECT id, NULL::TEXT AS email, url_slug
-        FROM person
-        WHERE url_slug = ANY(reserved)
-        UNION ALL
-        SELECT NULL, email, url_slug
-        FROM onboardee
-        WHERE url_slug = ANY(reserved)
-    LOOP
-        LOOP
-            candidate := holder.url_slug || floor(random() * 1000000)::INT;
-            EXIT WHEN
-                NOT EXISTS (SELECT 1 FROM person WHERE url_slug = candidate)
-                AND NOT EXISTS (SELECT 1 FROM onboardee WHERE url_slug = candidate);
-        END LOOP;
-
-        UPDATE person SET url_slug = candidate WHERE id = holder.id;
-        UPDATE onboardee SET url_slug = candidate WHERE email = holder.email;
-    END LOOP;
-END $$;
