@@ -1,19 +1,21 @@
 import asyncio
-import base64
+import io
 import json
 import secrets
 
 from botocore.exceptions import BotoCoreError, ClientError
+from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 import service.api.duotypes as t
 from service.api.facecheck.sql import Q_QUEUE_FACE_CHECK_JOB
-from service.api.person.duophoto import CropSize
-from service.api.person.images import put_image_in_object_store
+from service.api.person.images import bucket, process_image_as_jpeg
 from service.api.person.sql import (
     Q_DELETE_VERIFICATION_JOB,
     Q_INSERT_VERIFICATION_JOB,
 )
 from service.api.redisclient import make_redis_client
+from serviceshared import asyncboto
 from serviceshared.database import api_tx
 from serviceshared.duoenv.api import LIVENESS_ROLE_ARN
 from serviceshared.duoenv.shared import LIVENESS_REGION
@@ -95,16 +97,7 @@ async def post_liveness_verify(
     if result['Status'] != 'SUCCEEDED' or confidence < MIN_LIVENESS_CONFIDENCE:
         return dict(status='failure', message=V_NOT_LIVE)
 
-    selfie = t.Base64File.model_validate(dict(
-        position=1,
-        base64=base64.b64encode(result['ReferenceImage']['Bytes']).decode(),
-        top=0,
-        left=0,
-    ))
-
-    width, height = selfie.image.size
-    side = min(width, height)
-    crop_size = CropSize(top=(height - side) // 2, left=(width - side) // 2)
+    selfie = Image.open(io.BytesIO(result['ReferenceImage']['Bytes']))
 
     photo_uuid = secrets.token_hex(32)
 
@@ -119,8 +112,11 @@ async def post_liveness_verify(
         await tx.execute(Q_DELETE_VERIFICATION_JOB, params)
         await tx.execute(Q_INSERT_VERIFICATION_JOB, params)
 
-    await put_image_in_object_store(
-        photo_uuid, selfie, crop_size, sizes=[450])
+    await asyncboto.put_object(
+        bucket,
+        Key=f'450-{photo_uuid}.jpg',
+        Body=await run_in_threadpool(process_image_as_jpeg, selfie, 450),
+    )
 
     async with api_tx() as tx:
         await tx.execute(Q_QUEUE_FACE_CHECK_JOB, params)
