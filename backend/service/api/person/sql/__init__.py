@@ -2597,7 +2597,6 @@ SELECT json_build_object(
                 to_jsonb(t)
                 - 'shadow_banned_at'
                 - 'shadow_banned_by'
-                - 'marked_safe_at'
                 - 'pre_automod_verification_level_id')
         FROM (
             SELECT

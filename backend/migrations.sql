@@ -79,3 +79,15 @@ BEGIN
             ADD COLUMN violations violation[] NOT NULL DEFAULT '{}';
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'person'::regclass
+        AND attname = 'marked_safe_at'
+        AND NOT attisdropped
+    ) THEN
+        ALTER TABLE person DROP COLUMN marked_safe_at;
+    END IF;
+END $$;
