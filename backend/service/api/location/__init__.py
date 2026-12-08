@@ -75,21 +75,23 @@ INSERT INTO location (
 ) ON CONFLICT DO NOTHING
 """
 
-Q_LOCATIONS_WITHOUT_CODES = """
-SELECT long_friendly FROM location WHERE country_code IS NULL
-"""
-
 Q_SET_LOCATION_CODES = """
 UPDATE
     location
 SET
-    country_code = %(country_code)s,
-    subdivision_code = %(subdivision_code)s
+    country_code = codes.country_code,
+    subdivision_code = codes.subdivision_code
+FROM
+    unnest(
+        %(long_friendly)s::TEXT[],
+        %(country_code)s::TEXT[],
+        %(subdivision_code)s::TEXT[]
+    ) AS codes(long_friendly, country_code, subdivision_code)
 WHERE
-    long_friendly = %(long_friendly)s
+    location.long_friendly = codes.long_friendly
+AND
+    location.country_code IS NULL
 """
-
-_CODES_BATCH_SIZE = 1000
 
 async def init_db() -> None:
     with open(_locations_json_file) as f:
@@ -101,19 +103,11 @@ async def init_db() -> None:
             return
 
     async with api_tx('READ COMMITTED') as tx:
-        rows = await (await tx.execute(Q_LOCATIONS_WITHOUT_CODES)).fetchall()
-
-    by_long_friendly = {l['long_friendly']: l for l in locations}
-    missing = [
-        by_long_friendly[row['long_friendly']]
-        for row in rows
-        if row['long_friendly'] in by_long_friendly
-    ]
-
-    for i in range(0, len(missing), _CODES_BATCH_SIZE):
-        async with api_tx('READ COMMITTED') as tx:
-            await tx.executemany(
-                Q_SET_LOCATION_CODES, missing[i:i + _CODES_BATCH_SIZE])
+        await tx.execute('SET LOCAL statement_timeout = 300000')
+        await tx.execute(Q_SET_LOCATION_CODES, {
+            key: [location[key] for location in locations]
+            for key in ('long_friendly', 'country_code', 'subdivision_code')
+        })
 
 @AsyncLruCache(maxsize=26**3)
 async def get_search_locations(q: str | None) -> object:
