@@ -146,47 +146,54 @@ class TestIsOffensive(unittest.TestCase):
                 photo_links=[f'https://example.com/{name}.jpg'],
             )
 
-        template = report_template(
-            report_obj=[
-                person('Reporter', 'bot'),
-                person('Other person', '<alex>'),
-                person('Accused', 'sam'),
-            ],
-            reason='Automatically lodged report: underage',
-            last_messages=[],
-            source='chat model',
-            violations=['underage'],
+        def sections(people: list[dict[str, object]]) -> list[str]:
+            template = report_template(
+                report_obj=people,
+                reason='Automatically lodged report: Child safety (chat)',
+                last_messages=[],
+                source='chat model',
+                violations=['underage'],
+            )
+
+            self.assertLess(
+                template.rindex('</div>'), template.index('Messages:'))
+            self.assertLess(
+                template.index('Messages:'),
+                template.index("Reporter's reason:"))
+
+            return template.split('<div ')[1:]
+
+        self.assertEqual(
+            len(sections([person('Reporter', 'bot'), person('Accused', 'sam')])),
+            2,
         )
 
-        order = [
-            "role: Reporter",
-            "role: Other person",
-            "role: Accused",
-            "Accused person's images",
-            '<img src="https://example.com/sam.jpg"',
-            "Messages:",
-            "Reporter's reason:",
-            "Ban REPORTER (bot) for one month",
-            "/admin/ban-link/bot-token",
-            "Shadow-ban REPORTER (bot)",
-            "/admin/shadow-ban-link/bot-token",
-            "Ban OTHER PERSON (&lt;alex&gt;) for one month",
-            "/admin/ban-link/<alex>-token",
-            "Shadow-ban OTHER PERSON (&lt;alex&gt;)",
-            "/admin/shadow-ban-link/<alex>-token",
-            "Ban ACCUSED (sam) for one month",
-            "/admin/ban-link/sam-token",
-            "Shadow-ban ACCUSED (sam)",
-            "/admin/shadow-ban-link/sam-token",
-            "Mark ACCUSED (sam) as safe: lift any shadow ban, undo automod "
-            "and stop automod for future [chat model] claims of: underage",
-            "/admin/mark-safe-link/sam-token",
-        ]
+        reporter, other, accused = sections([
+            person('Reporter', 'bot'),
+            person('Other person', '<alex>'),
+            person('Accused', 'sam'),
+        ])
 
-        positions = [template.index(text) for text in order]
+        self.assertIn('REPORTER (bot)', reporter)
+        self.assertIn('/admin/ban-link/bot-token', reporter)
+        self.assertIn('/admin/shadow-ban-link/bot-token', reporter)
+        self.assertNotIn('mark-safe-link', reporter)
+        self.assertNotIn('sam', reporter)
 
-        self.assertEqual(positions, sorted(positions))
-        self.assertNotIn('<img src="https://example.com/bot.jpg"', template)
-        self.assertNotIn(
-            '<img src="https://example.com/<alex>.jpg"', template)
-        self.assertEqual(template.count('mark-safe-link'), 2)
+        self.assertIn('ACCUSED (sam)', accused)
+        self.assertIn('https://example.com/sam.jpg', accused)
+        self.assertIn('/admin/ban-link/sam-token', accused)
+        self.assertIn('/admin/shadow-ban-link/sam-token', accused)
+        self.assertIn('/admin/mark-safe-link/sam-token', accused)
+        self.assertIn(
+            'Mark ACCUSED (sam) as safe: lift any shadow ban, undo automod '
+            'and stop automod for future [chat model] claims of: underage',
+            accused)
+        self.assertNotIn('bot-token', accused)
+        self.assertNotIn('alex', accused)
+
+        self.assertIn('OTHER PERSON (&lt;alex&gt;)', other)
+        self.assertIn('/admin/ban-link/<alex>-token', other)
+        self.assertIn('/admin/shadow-ban-link/<alex>-token', other)
+        self.assertNotIn('mark-safe-link', other)
+        self.assertNotIn('sam', other)

@@ -81,6 +81,13 @@ def _photo_links_to_html(photo_links: Sequence[str]) -> str:
     )
 
 
+_ROLE_COLORS = {
+    'Reporter': '#555555',
+    'Accused': '#b00020',
+    'Other person': '#0b57d0',
+}
+
+
 def _admin_link_html(label: str, link: str, token: str) -> str:
     return f"""
 <p><b>{label}:</b></p>
@@ -103,16 +110,17 @@ def _mark_safe_label(
     return f'Mark {who} as safe: lift any shadow ban, undo automod{silenced}'
 
 
-def _person_links_html(
+def _person_html(
     person: Mapping[str, object],
     source: ReportSource,
     violations: Sequence[Violation],
-) -> list[str]:
+) -> str:
     role = row_str(person, 'role')
     token = row_str(person, 'token')
+    color = _ROLE_COLORS[role]
     who = f"{role.upper()} ({html.escape(row_str(person, 'name'))})"
 
-    return [
+    links = [
         _admin_link_html(f'Ban {who} for one month', 'ban-link', token),
         _admin_link_html(f'Shadow-ban {who}', 'shadow-ban-link', token),
         *([_admin_link_html(
@@ -121,6 +129,22 @@ def _person_links_html(
             token,
         )] if role == 'Accused' else []),
     ]
+
+    return f"""
+<div style="border: 2px solid {color}; border-left-width: 12px;
+    padding: 0 12px 12px 12px; margin: 24px 0;">
+
+<h2 style="color: {color};">{who}</h2>
+
+<pre>
+{html.escape(_obj_to_yaml_string(person))}
+</pre>
+
+<p><b>Images of {who}:</b></p>
+{_photo_links_to_html(row_str_list(person, 'photo_links'))}
+{''.join(links)}
+</div>
+"""
 
 
 def report_template(
@@ -132,17 +156,11 @@ def report_template(
 ) -> str:
     _repack_last_messages_in_place(last_messages)
 
-    safe_report_str = html.escape(_obj_to_yaml_string(report_obj))
     safe_reason = html.escape(reason)
     safe_last_messages = html.escape(_obj_to_yaml_string(last_messages))
 
-    accused_img_html = _photo_links_to_html(
-        row_str_list(report_obj[-1], 'photo_links'))
-
-    links_html = '\n<br/>\n<br/>\n'.join(
-        link
-        for person in report_obj
-        for link in _person_links_html(person, source, violations))
+    people_html = ''.join(
+        _person_html(person, source, violations) for person in report_obj)
 
     return f"""
 <!DOCTYPE html>
@@ -154,14 +172,7 @@ def report_template(
 </head>
 <body>
 
-<pre>
-{safe_report_str}
-</pre>
-
-
-<p><b>Accused person's images:</b></p>
-{accused_img_html}
-
+{people_html}
 
 <p><b>Messages:</b></p>
 <pre>
@@ -173,9 +184,6 @@ def report_template(
 <pre>
 {safe_reason}
 </pre>
-
-
-{links_html}
 
 </body>
 </html>
