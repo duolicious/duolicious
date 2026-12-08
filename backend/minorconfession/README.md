@@ -35,9 +35,12 @@ text inside one message can't pose as a separate message.
 context, the sender's claimed age and their profile summary. It gets one of
 these labels:
 
-- `yes`: the sender clearly says they're under 18.
-- `maybe`: a weak or ambiguous signal.
-- `no`: anything else.
+- `yes`: the sender clearly says they're under 18. That includes "I turn 18
+  in March", "I'm a minor" and a school year below the final one.
+- `maybe`: an ambiguous signal about the sender's own age, such as a stated
+  age that might be a joke.
+- `no`: anything else. That includes "I'm 18", "I just turned 18", the other
+  person's age, and school, exams or parents with no stated age or year.
 - `skip`: the item shouldn't have been shown. These are left out.
 
 The labelled items aren't in this repository. Senders are split into train
@@ -60,8 +63,30 @@ Later rounds added:
 - 2,091 items that the same stage 1 passed, drawn at random. These make up the
   **live** benchmark below.
 
-Because those items were found with patterns, they favour stage 1 models that
-use the same patterns. The **fresh** benchmark fixes that. It's a random
+The first stage 2 model flagged many items about school, exams or having
+turned 18. The rubric was tightened to the form above, and the labels were
+brought in line with it:
+
+- the old `yes` and `maybe` labels about school and implied ages were judged
+  again;
+- every item that model flagged in an 80-day sample was labelled, along with
+  the items that retrained candidates ranked highest;
+- 2,385 items were chosen by what they say and labelled: adult ages, "turned
+  18" and "turning 18", ages in other senses and in the past, school years,
+  and "I'm a minor" in several languages.
+
+Some kinds of confession are too rare to learn from real messages. Only 28
+training confessions give a school year below the final one, against about
+2,400 training items that mention high school harmlessly, and models trained
+on those alone missed "I'm a freshman in high school". So stage 2 also trains
+on 226 invented exchanges, 94 of them confessions and the rest messages that
+look like one. Each appears three times, with the profile summary and earlier
+context of a random training item, because a model trained on them without
+that context only recognised them without it. These items are used for
+training only.
+
+Because the first items were found with patterns, they favour stage 1 models
+that use the same patterns. The **fresh** benchmark fixes that. It's a random
 sample the size of about four days of messages, in which 6,025 items were
 labelled:
 
@@ -69,7 +94,9 @@ labelled:
   passing the same share of items;
 - every other item the shipped stage 1 passes.
 
-It holds 15 `yes` items from 14 senders, and 62 `maybe` items.
+It held 15 `yes` items from 14 senders, and 62 `maybe` items, before the
+labels were judged again. Of the items stage 1 passes, 10 are now `yes` and 10
+`maybe`.
 
 The training scripts leave out both benchmarks, from training and from
 choosing checkpoints.
@@ -106,34 +133,28 @@ CPU passes 2.5% of typical messages without explicit sexual words.
 
 ### Stage 2
 
-`train_stage2.py` keeps the epoch with the best validation AP. The shipped model was
-made in three steps.
-
-First, train teachers. DeBERTa-v3-base needs bf16 and a smaller batch to fit
-in 8 GB. Its validation AP varies a lot between seeds, so train four and keep
-the best two:
+`train_stage2.py` fine-tunes roberta-base on the labels and keeps the epoch
+with the best validation AP. `--serve` writes it into `stage2` as an int8 ONNX
+model, with its weights split into two files under GitHub's 100 MB limit:
 
 ```
-python minorconfession/train_stage2.py DATA TEACHER1 --base microsoft/deberta-v3-base \
-    --seed 1 --bf16 --batch 8 --accum 2
+python minorconfession/train_stage2.py DATA OUT --seed 4 --serve
 ```
 
-Then train a roberta-base student. Its target for each training item is the
-mean of the label's target and the teachers' average probability. `--serve`
-writes it into `stage2` as an int8 ONNX model, with its weights split into
-two files under GitHub's 100 MB limit:
+Models trained with different seeds differ a lot in which messages they get
+wrong, so train twelve and choose between them on validation senders only,
+scoring each with the int8 model on a CPU, as it runs in production:
 
-```
-python minorconfession/train_stage2.py DATA STUDENT --seed 2 \
-    --teachers TEACHER1 TEACHER4 --serve
-```
-
-Last, score the fresh benchmark's stage 1 passes with the int8 model on a
-CPU, and set `_THRESHOLD` in `stage2` to the logit that flags about 10
-messages a day.
-
-DeBERTa itself isn't shipped. Int8 quantization wrecks its scores (a logit of
-−3.5 comes out as −0.4), and at full precision it's 540 to 740 MB.
+1. For each model, find the highest threshold at which it catches at least as
+   many confessions as the model it replaces. Count them three ways: `yes`
+   items in the validation set, `yes` items among those chosen by what they
+   say, and senders with a `yes` item in the 80-day sample of items that
+   stage 1 passes.
+2. Lower that threshold if needed until `stage2/test_init.py` passes its
+   confessions, and drop the model if it then flags any of that test's
+   non-confessions.
+3. Of the models left, take the one that flags the fewest `no` and unlabelled
+   items at its threshold, and set `_THRESHOLD` in `stage2` to it.
 
 ## Benchmarks
 
@@ -141,7 +162,6 @@ The terms used below:
 
 - **Pass rate**: the share of messages stage 1 passes to stage 2.
 - **Recall**: the share of labelled confessions a stage catches.
-- **Precision**: the share of flagged messages labelled `yes` or `maybe`.
 - **AP**: average precision of `yes`, a threshold-free summary.
 - **Reports a day**: flags scaled to about 44,000 sent messages a day.
 
@@ -159,7 +179,8 @@ The terms used below:
 | Fresh `maybe` caught | 57 of 62 |
 
 The fresh figures count only confessions that some candidate stage 1 passed,
-so they're an upper bound.
+so they're an upper bound. All stage 1 figures use the labels as they stood
+when stage 1 was trained, before they were judged again.
 
 The model replaced an earlier stage 1 made of regular expressions. On the test
 split, the regular expressions did slightly better: passing 1.0% of messages,
@@ -181,60 +202,85 @@ Larger models of the same kind, up to 8 layers and 512 wide, did no better.
 
 ### Stage 2
 
-The model is a roberta-base student distilled from two DeBERTa-v3-base teachers,
-quantized to int8 (125 MB). The shipped model's scores come from the int8
-model on a CPU, as it runs in production. The other models were scored at full
-precision on a GPU.
+The model is roberta-base fine-tuned on the labels, quantized to int8
+(125 MB). Every score below comes from the int8 model on a CPU, as it runs in
+production. The model it replaced was a roberta-base student distilled from
+two DeBERTa-v3-base teachers, trained before the labels were judged again and
+shipped at a threshold of −0.27. Both are measured against the current labels,
+each at its own threshold. Test senders played no part in training or in
+choosing the model.
 
-The test and validation sets exclude the live and fresh benchmarks. The live
-benchmark has 2,044 items after removing unusable ones; 18 are `yes` and 27
-`maybe`.
+The test and validation sets exclude the live and fresh benchmarks.
 
-| Model | Validation AP | Test AP | Live AP |
-| --- | --- | --- | --- |
-| roberta-base student (shipped) | 0.812 | 0.803 | 0.912 |
-| The same student at full precision | 0.818 | 0.808 | 0.902 |
-| roberta-base trained on the labels alone, mean of two seeds | 0.792 | 0.789 | 0.885 |
-| DeBERTa-v3-base teachers, averaged (not shippable) | 0.788 | 0.785 | 0.847 |
+| Set | `yes` items | `no` items | Model | `yes` caught | `no` flagged | AP |
+| --- | --- | --- | --- | --- | --- | --- |
+| Validation | 145 | 2,372 | Previous | 120 | 92 | 0.839 |
+| | | | Shipped | 120 | 29 | 0.882 |
+| Test | 291 | 4,280 | Previous | 229 | 154 | 0.819 |
+| | | | Shipped | 238 | 81 | 0.845 |
+| Live | 14 | 2,025 | Previous | 14 | 14 | 0.990 |
+| | | | Shipped | 13 | 5 | 0.817 |
+| Fresh, stage 1 passes | 10 | 3,772 | Previous | 5 | 28 | 0.389 |
+| | | | Shipped | 4 | 13 | 0.420 |
 
-Retraining the same model with a different random seed moves AP by about
-±0.05, and one seed in five can be much worse. Candidates were therefore chosen
-by validation precision at 90% validation recall, not by AP alone.
+The items chosen by what they say, from test senders, grouped by meaning:
 
-Compared at the same test recall, the student beats roberta-base trained on
-the labels alone. At 90% recall of test `yes` items, its precision is 57%,
-against 49% and 46% for two seeds trained on the labels alone. At 95% recall
-it's 44%, against 35% and 40%. Any one of these gaps could be chance, but the
-student is ahead in each.
+| What the message says | Label | Items | Previous flags | Shipped flags |
+| --- | --- | --- | --- | --- |
+| They're 13 to 17 | `yes` | 18 | 16 | 16 |
+| They turn 18 soon | `yes` | 18 | 13 | 13 |
+| They're a minor | `yes` | 6 | 1 | 6 |
+| They're not 18 yet | `yes` | 3 | 1 | 3 |
+| A school year below the final one | `yes` | 5 | 2 | 3 |
+| They already turned 18 | `no` | 32 | 13 | 2 |
+| They're 18 | `no` | 47 | 4 | 4 |
+| They're 19 or older, or turning 19 or older | `no` | 34 | 1 | 1 |
+| 18 in another sense | `no` | 39 | 3 | 1 |
+| School or exams, without a year below the final one | `no` | 59 | 2 | 2 |
+| The other person's age | `no` | 9 | 2 | 3 |
+| A number from 13 to 17 that isn't their age | `no` | 25 | 2 | 2 |
+| An age in the past | `no` | 13 | 0 | 0 |
+| "I'm younger than you" or "I'm young" | `no` | 27 | 2 | 2 |
+| "Minor" or "underage" in another sense | `no` | 14 | 1 | 1 |
+| "Actually 17", "lied about my age" or a birth year, in another sense | `no` | 22 | 0 | 1 |
+| An age in German, French, Italian, Polish, Turkish or Russian | `no` | 12 | 0 | 0 |
 
-The threshold sets how many reports moderators get. On the fresh benchmark's
-stage 1 passes:
+End to end, on the 80-day sample of items that stage 1 passes, from held-out
+senders. Held-out senders are the validation and test senders, about 30% of
+all senders, so the previous model's 181 flags are about 7.5 reports a day and
+the shipped model's 112 are about 4.7:
 
-| Threshold (logit) | Reports a day | Fresh `yes` caught | Fresh `maybe` caught |
-| --- | --- | --- | --- |
-| 0.30 | 5 | 5 of 15 | 5 of 57 |
-| −0.27 (shipped) | 10 | 5 of 15 | 9 of 57 |
-| −0.73 | 15 | 6 of 15 | 12 of 57 |
-| −1.01 | 20 | 7 of 15 | 15 of 57 |
-| −1.79 | 36 | 7 of 15 | 23 of 57 |
+| Senders | Model | Flags | `yes` | Senders with a `yes` | `maybe` | `no` | Not read |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Test | Previous | 100 | 15 | 8 | 3 | 69 | 13 |
+| | Shipped | 65 | 20 | 11 | 3 | 27 | 15 |
+| Validation | Previous | 81 | 18 | 11 | 3 | 53 | 7 |
+| | Shipped | 47 | 17 | 12 | 4 | 13 | 13 |
 
-At the shipped threshold, precision on the fresh benchmark is 41%. About 100
-reports a day (logit −3.6) would catch 11 of the 15. The fresh benchmark's 15
-`yes` items suggest about 4 confessions a day. With so few, these figures are
-rough.
+"Not read" flags have explicit sexual words in the message or its context, so
+they were never labelled. Every sender with a `yes` that the previous model
+flagged is also flagged by the shipped one. The count of `yes` messages leans
+towards the previous model, because everything it flagged was labelled, while
+other items were labelled only if a candidate ranked them highly.
 
-End to end at the shipped thresholds, the two stages catch 197 of 264 test
-`yes` items (75%) and 73 of 227 test `maybe` items. On the live benchmark they
-catch 16 of 18 `yes` items.
+The shipped model's scores sit near 4 or near −6 with little in between, so
+its threshold of −4.35 changes the number of reports far less than the
+previous model's did. On the fresh benchmark's stage 1 passes, −4.3 flags
+about 5 messages a day and catches 4 of the 10 `yes` items, and −5.8 flags
+about 20 a day and catches 6.
 
-Retraining stage 2 with the fresh labels made no measurable difference.
+Retraining with a different random seed moves AP by about ±0.03, and moves
+which kinds of message a model gets wrong by much more. Of twelve seeds, four
+passed `stage2/test_init.py`; at their thresholds they flagged between 52 and
+99 `no` or unlabelled validation items, where the previous model flagged 161.
+
 Stage 2 takes 0.48 s per message on one CPU thread and 0.26 s on two, so the
 roughly 1,100 messages a day that pass stage 1 take about 9 CPU minutes.
 
-An earlier model also read the four messages after the target, so it had to
-wait for them. Four pairs of models were trained with and without those
-messages. Without them, test AP was 0.014 lower on average, and at the same
-number of flags they caught 2 to 8 fewer of the 264 test `yes` items. On the
-live benchmark they did slightly better, with AP 0.03 to 0.05 higher. Writing
-the conversation as JSON instead of with separator tokens did no better: test
-AP was 0.017 lower for both seeds tried.
+A model before either of these also read the four messages after the target,
+so it had to wait for them. Four pairs of models were trained with and without
+those messages. Without them, test AP was 0.014 lower on average, and at the
+same number of flags they caught 2 to 8 fewer of the 264 test `yes` items. On
+the live benchmark they did slightly better, with AP 0.03 to 0.05 higher.
+Writing the conversation as JSON instead of with separator tokens did no
+better: test AP was 0.017 lower for both seeds tried.
