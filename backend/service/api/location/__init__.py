@@ -81,14 +81,13 @@ FROM
         lon FLOAT8,
         lat FLOAT8
     )
-ON CONFLICT DO NOTHING
 """
 
 async def init_db() -> None:
     with open(_locations_json_file) as f:
         locations = f.read()
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with api_tx() as tx:
         if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] != 0:
             return
 
