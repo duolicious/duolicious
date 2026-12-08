@@ -333,16 +333,15 @@ async def post_feedback(
 async def post_satisfaction_survey(
     req: t.PostSatisfactionSurvey,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> bool:
     return await satisfactionsurvey.post_satisfaction_survey(req, s)
 
-@app.post('/satisfaction-survey/{survey_id:int}')
+@app.post('/satisfaction-survey/answer')
 async def post_satisfaction_survey_answer(
-    survey_id: int,
     req: t.PostSatisfactionSurveyAnswer,
     s: t.SessionInfo = Depends(session()),
 ) -> None:
-    await satisfactionsurvey.post_satisfaction_survey_answer(survey_id, req, s)
+    await satisfactionsurvey.post_satisfaction_survey_answer(req, s)
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(

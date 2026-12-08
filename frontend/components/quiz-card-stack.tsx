@@ -33,7 +33,7 @@ import { useSkipped } from '../hide-and-block/hide-and-block';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { showSignUp } from './modal/sign-up-modal';
-import { surveySatisfaction } from './modal/satisfaction-survey-modal';
+import { maybeShowSatisfactionSurvey } from './modal/satisfaction-survey-modal';
 import {
   AnonymousAnswer,
   addAnonymousAnswer,
@@ -487,7 +487,7 @@ const addAnswerInPlace = async (
   answersThisVisit += answered ? 1 : 0;
 
   if (answered && answersThisVisit === 25) {
-    surveySatisfaction('qa answers');
+    maybeShowSatisfactionSurvey('qa answers');
   }
 
   if (direction === 'left' || direction === 'right') {

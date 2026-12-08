@@ -52,7 +52,7 @@ import { ReportModalInitialData } from '../modal/report-modal';
 import { listen, notify } from '../../events/events';
 import { ImageBackground } from 'expo-image';
 import { isMutualConversation, maybeRequestReview } from '../../store-review/store-review';
-import { surveySatisfaction } from '../modal/satisfaction-survey-modal';
+import { maybeShowSatisfactionSurvey } from '../modal/satisfaction-survey-modal';
 import { MessageDivider }  from './message-divider';
 import * as _ from 'lodash';
 import { Input } from './input';
@@ -651,9 +651,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     if (isMutualConversation(messages)) {
       maybeRequestReview(1000);
-      surveySatisfaction('mutual conversation');
+      maybeShowSatisfactionSurvey('mutual conversation');
     } else if (messages[0]?.fromCurrentUser && messages.some((m) => !m.fromCurrentUser)) {
-      surveySatisfaction('intro reply');
+      maybeShowSatisfactionSurvey('intro reply');
     }
   }), [navigation, messageIds]);
 

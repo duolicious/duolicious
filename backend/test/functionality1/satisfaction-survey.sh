@@ -10,19 +10,16 @@ set -xe
 q "delete from duo_session"
 q "delete from person"
 q "delete from onboardee"
+q "delete from satisfaction_survey"
 
 ../util/create-user.sh 'survey@gmail.com' 0 0
 assume_role 'survey@gmail.com'
 
-person_id=$(q "select id from person where email = 'survey@gmail.com'")
-
 survey_until_shown () {
   for _ in $(seq 200)
   do
-    local id=$(jc POST /satisfaction-survey -d "{ \"moment\": \"$1\" }" | jq -r '.id // empty')
-    if [[ -n "$id" ]]
+    if [[ "$(jc POST /satisfaction-survey -d "{ \"moment\": \"$1\" }")" == true ]]
     then
-      echo "$id"
       return
     fi
   done
@@ -31,35 +28,42 @@ survey_until_shown () {
 
 ! jc POST /satisfaction-survey -d '{ "moment": "bogus" }'
 
-app_open_id=$(survey_until_shown 'app open')
+survey_until_shown 'app open'
 
 for _ in $(seq 50)
 do
-  jc POST /satisfaction-survey -d '{ "moment": "app open" }'
-  jc POST /satisfaction-survey -d '{ "moment": "verification" }'
+  [[ "$(jc POST /satisfaction-survey -d '{ "moment": "app open" }')" == false ]]
+  [[ "$(jc POST /satisfaction-survey -d '{ "moment": "verification" }')" == false ]]
 done
 
 [[ "$(q "select count(*) from satisfaction_survey")" == 1 ]]
 
-! jc POST "/satisfaction-survey/${app_open_id}" -d '{ "rating": 6 }'
-! jc POST "/satisfaction-survey/${app_open_id}" -d '{ "rating": 0 }'
+! jc POST /satisfaction-survey/answer -d '{ "moment": "app open", "rating": 6 }'
+! jc POST /satisfaction-survey/answer -d '{ "moment": "app open", "rating": 0 }'
 
-jc POST "/satisfaction-survey/${app_open_id}" -d '{ "rating": 4 }'
-jc POST "/satisfaction-survey/${app_open_id}" -d '{ "rating": 1 }'
+jc POST /satisfaction-survey/answer -d '{ "moment": "app open", "rating": 4 }'
+jc POST /satisfaction-survey/answer -d '{ "moment": "app open", "rating": 1 }'
 
-[[ "$(q "select rating from satisfaction_survey where id = ${app_open_id}")" == 4 ]]
+[[ "$(q "select rating from satisfaction_survey where moment = 'app open'")" == 4 ]]
 
 q "update satisfaction_survey set shown_at = now() - interval '15 days'"
 
-verification_id=$(survey_until_shown 'verification')
+survey_until_shown 'verification'
 
-jc POST "/satisfaction-survey/${verification_id}" -d '{ "rating": null }'
+jc POST /satisfaction-survey/answer -d '{ "moment": "verification", "rating": null }'
 
 [[ "$(q "
   select count(*)
   from satisfaction_survey
-  where id = ${verification_id}
-  and person_id = ${person_id}
+  where moment = 'verification'
   and rating is null
   and answered_at is not null
 ")" == 1 ]]
+
+c DELETE /account
+
+[[ "$(q "
+  select count(*)
+  from satisfaction_survey
+  where person_id is null
+")" == 2 ]]

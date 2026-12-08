@@ -26,7 +26,7 @@ const SHOW_EVENT = 'satisfaction-survey';
 
 const STARS = [1, 2, 3, 4, 5];
 
-const surveySatisfaction = async (
+const maybeShowSatisfactionSurvey = async (
   moment: SatisfactionSurveyMoment,
   delayMs: number = 1000,
 ) => {
@@ -36,27 +36,27 @@ const surveySatisfaction = async (
 
   if (!getSignedInUser()) return;
 
-  const response = await japi<{ id: number } | null>(
+  const response = await japi<boolean>(
     'post',
     '/satisfaction-survey',
     { moment },
   );
 
-  if (response.json?.id) {
-    notify<number>(SHOW_EVENT, response.json.id);
+  if (response.json === true) {
+    notify<SatisfactionSurveyMoment>(SHOW_EVENT, moment);
   }
 };
 
 const SatisfactionSurveyModal = () => {
   const { appTheme } = useAppTheme();
-  const [surveyId, setSurveyId] = useState<number | null>(null);
+  const [moment, setMoment] = useState<SatisfactionSurveyMoment | null>(null);
   const [rating, setRating] = useState<number | null>(null);
   const [visible, setVisible] = useState(false);
 
-  useEffect(() => listen<number>(SHOW_EVENT, (id) => {
-    if (id === undefined) return;
+  useEffect(() => listen<SatisfactionSurveyMoment>(SHOW_EVENT, (shown) => {
+    if (shown === undefined) return;
 
-    setSurveyId(id);
+    setMoment(shown);
     setRating(null);
     setVisible(true);
   }), []);
@@ -66,16 +66,16 @@ const SatisfactionSurveyModal = () => {
 
     if (rating !== null) return;
 
-    japi('post', `/satisfaction-survey/${surveyId}`, { rating: null });
-  }, [surveyId, rating]);
+    japi('post', '/satisfaction-survey/answer', { moment, rating: null });
+  }, [moment, rating]);
 
   const rate = useCallback((value: number) => {
     if (rating !== null) return;
 
     setRating(value);
 
-    japi('post', `/satisfaction-survey/${surveyId}`, { rating: value });
-  }, [surveyId, rating]);
+    japi('post', '/satisfaction-survey/answer', { moment, rating: value });
+  }, [moment, rating]);
 
   useEffect(() => {
     if (rating === null) return;
@@ -178,5 +178,5 @@ const SatisfactionSurveyModal = () => {
 
 export {
   SatisfactionSurveyModal,
-  surveySatisfaction,
+  maybeShowSatisfactionSurvey,
 };
