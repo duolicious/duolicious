@@ -98,3 +98,19 @@ delete_emails
 jc PATCH /profile-info -d '{ "about": "still looking for a sugar baby" }'
 
 assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
+
+delete_emails
+
+q "update person set marked_safe_at = now() where name = 'user1'"
+
+assume_role user1
+jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
+
+assume_role user5
+jc PATCH /profile-info -d '{ "about": "looking for a sugar baby again" }'
+
+assert_eventually 1 report_subjects 'Report:'
+
+sleep 3
+
+[[ "$(report_subjects 'Report:')" == 1 ]]

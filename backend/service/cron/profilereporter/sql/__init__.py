@@ -16,6 +16,8 @@ CROSS JOIN
     bot_account
 WHERE
     unmoderated_person.trait = 'about'
+AND
+    person.marked_safe_at IS NULL
 """
 
 Q_DELETE_UNMODERATED_PERSON = """
