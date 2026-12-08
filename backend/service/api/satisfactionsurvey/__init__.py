@@ -12,7 +12,7 @@ FROM
 WHERE
     moment = %(moment)s
 AND
-    (%(person_id)s + position) %% 4 = 0
+    (%(person_id)s + position) %% 8 = 0
 ON CONFLICT DO NOTHING
 """
 
@@ -24,8 +24,6 @@ SET
     answered_at = NOW()
 WHERE
     person_id = %(person_id)s
-AND
-    moment = %(moment)s
 AND
     answered_at IS NULL
 """
@@ -50,6 +48,5 @@ async def post_satisfaction_survey_answer(
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_ANSWER_SATISFACTION_SURVEY, dict(
             person_id=s.person_id,
-            moment=req.moment,
             rating=req.rating,
         ))

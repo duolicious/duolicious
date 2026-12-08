@@ -28,16 +28,9 @@ EXCEPTION
 END $$;
 
 CREATE TABLE IF NOT EXISTS satisfaction_survey (
-    person_id INT REFERENCES person(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    person_id INT UNIQUE REFERENCES person(id) ON DELETE SET NULL ON UPDATE CASCADE,
     moment satisfaction_survey_moment NOT NULL,
     shown_at TIMESTAMP NOT NULL DEFAULT NOW(),
     rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
-    answered_at TIMESTAMP,
-
-    UNIQUE (person_id, moment),
-
-    EXCLUDE USING gist (
-        person_id WITH =,
-        tsrange(shown_at, shown_at + INTERVAL '14 days') WITH &&
-    )
+    answered_at TIMESTAMP
 );

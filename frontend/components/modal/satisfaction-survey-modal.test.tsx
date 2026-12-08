@@ -106,7 +106,7 @@ describe('SatisfactionSurveyModal', () => {
     await act(async () => pressLabel(root, '4 stars'));
 
     expect(mockJapi).toHaveBeenLastCalledWith(
-      'post', '/satisfaction-survey/answer', { moment: 'verification', rating: 4 });
+      'post', '/satisfaction-survey/answer', { rating: 4 });
     expect(texts(root)).toContain('Thanks!');
   });
 
@@ -118,7 +118,7 @@ describe('SatisfactionSurveyModal', () => {
     await act(async () => pressText(root, 'Not now'));
 
     expect(mockJapi).toHaveBeenLastCalledWith(
-      'post', '/satisfaction-survey/answer', { moment: 'relationship', rating: null });
+      'post', '/satisfaction-survey/answer', { rating: null });
   });
 
   it('hides without recording an answer when the person signs out', async () => {

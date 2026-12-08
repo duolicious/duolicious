@@ -816,7 +816,6 @@ class PostSatisfactionSurvey(BaseModel):
 
 
 class PostSatisfactionSurveyAnswer(BaseModel):
-    moment: SatisfactionSurveyMoment
     rating: int | None = Field(ge=1, le=5)
 
 

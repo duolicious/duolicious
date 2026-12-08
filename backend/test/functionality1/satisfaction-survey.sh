@@ -28,57 +28,51 @@ moments=(
   'app open'
 )
 
-first=$(( (4 - (person_id + 1) % 4) % 4 ))
-asked_first="${moments[first]}"
-asked_second="${moments[first + 4]}"
-never_asked="${moments[first + 1]}"
+asked_index=$(( (8 - (person_id + 1) % 8) % 8 ))
+asked="${moments[asked_index]}"
+never_asked="${moments[(asked_index + 1) % 8]}"
 
 survey () {
   jc POST /satisfaction-survey -d "{ \"moment\": \"$1\" }"
 }
 
 answer () {
-  jc POST /satisfaction-survey/answer -d "{ \"moment\": \"$1\", \"rating\": $2 }"
+  jc POST /satisfaction-survey/answer -d "{ \"rating\": $1 }"
 }
 
 ! survey 'bogus' || exit 1
 
 [[ "$(survey "$never_asked")" == false ]]
-[[ "$(survey "$asked_first")" == true ]]
-[[ "$(survey "$asked_first")" == false ]]
-[[ "$(survey "$asked_second")" == false ]]
+[[ "$(survey "$asked")" == true ]]
+[[ "$(survey "$asked")" == false ]]
 
 [[ "$(q "select count(*) from satisfaction_survey")" == 1 ]]
 
-! answer "$asked_first" 6 || exit 1
-! answer "$asked_first" 0 || exit 1
+! answer 6 || exit 1
+! answer 0 || exit 1
 
-answer "$asked_first" 4
-answer "$asked_first" 1
+answer 4
+answer 1
 
 [[ "$(q "select rating from satisfaction_survey")" == 4 ]]
 
-q "update satisfaction_survey set shown_at = now() - interval '15 days'"
+q "delete from satisfaction_survey"
 
-[[ "$(survey "$asked_second")" == true ]]
+survey "$asked" &
+survey "$asked" &
+wait
 
-answer "$asked_second" null
+[[ "$(q "select count(*) from satisfaction_survey")" == 1 ]]
+
+answer null
 
 [[ "$(q "
   select count(*)
   from satisfaction_survey
-  where moment = '$asked_second'
+  where moment = '$asked'
   and rating is null
   and answered_at is not null
 ")" == 1 ]]
-
-q "delete from satisfaction_survey"
-
-survey "$asked_first" &
-survey "$asked_second" &
-wait
-
-[[ "$(q "select count(*) from satisfaction_survey")" == 1 ]]
 
 c DELETE /account
 

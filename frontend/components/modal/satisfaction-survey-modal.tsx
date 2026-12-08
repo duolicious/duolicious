@@ -57,7 +57,7 @@ const maybeShowSatisfactionSurvey = async (
   );
 
   if (response.json === true) {
-    notify<SatisfactionSurveyMoment | null>(EVENT, moment);
+    notify<boolean>(EVENT, true);
   }
 };
 
@@ -81,37 +81,37 @@ const countQaAnswerForSatisfactionSurvey = () => {
 const resetSatisfactionSurvey = () => {
   qaAnswersThisVisit = 0;
 
-  notify<SatisfactionSurveyMoment | null>(EVENT, null);
+  notify<boolean>(EVENT, false);
 };
 
 const SatisfactionSurveyModal = () => {
   const { appTheme } = useAppTheme();
-  const [moment, setMoment] = useState<SatisfactionSurveyMoment | null>(null);
+  const [visible, setVisible] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
 
-  useEffect(() => listen<SatisfactionSurveyMoment | null>(EVENT, (shown) => {
-    setMoment(shown ?? null);
+  useEffect(() => listen<boolean>(EVENT, (shown) => {
+    setVisible(shown ?? false);
     setRating(null);
   }), []);
 
   const dismiss = useCallback(() => {
-    setMoment(null);
+    setVisible(false);
 
-    japi('post', '/satisfaction-survey/answer', { moment, rating: null });
-  }, [moment]);
+    japi('post', '/satisfaction-survey/answer', { rating: null });
+  }, []);
 
   const rate = useCallback((value: number) => {
     if (rating !== null) return;
 
     setRating(value);
 
-    japi('post', '/satisfaction-survey/answer', { moment, rating: value });
-  }, [moment, rating]);
+    japi('post', '/satisfaction-survey/answer', { rating: value });
+  }, [rating]);
 
   useEffect(() => {
     if (rating === null) return;
 
-    const timeout = setTimeout(() => setMoment(null), 1200);
+    const timeout = setTimeout(() => setVisible(false), 1200);
 
     return () => clearTimeout(timeout);
   }, [rating]);
@@ -119,7 +119,7 @@ const SatisfactionSurveyModal = () => {
   return (
     <DefaultModal
       transparent={true}
-      visible={moment !== null}
+      visible={visible}
     >
       <View
         style={{
