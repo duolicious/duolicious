@@ -64,6 +64,13 @@ WITH object_person_id AS (
         person
     WHERE
         uuid = %(subject_uuid)s
+), other_person_id AS (
+    SELECT
+        id
+    FROM
+        person
+    WHERE
+        uuid = uuid_or_null(%(other_uuid)s::TEXT)
 ), token AS (
     INSERT INTO banned_person_admin_token (
         person_id
@@ -71,6 +78,11 @@ WITH object_person_id AS (
     VALUES
         ((SELECT id FROM subject_person_id)),
         ((SELECT id FROM object_person_id))
+    UNION ALL
+    SELECT
+        id
+    FROM
+        other_person_id
     RETURNING
         person_id,
         token
@@ -106,7 +118,9 @@ SELECT
     CASE
         WHEN id = (SELECT id FROM subject_person_id)
         THEN 'Reporter'
-        ELSE 'Accused'
+        WHEN id = (SELECT id FROM object_person_id)
+        THEN 'Accused'
+        ELSE 'Other person'
     END AS role,
     id,
     uuid::TEXT,
@@ -217,7 +231,8 @@ JOIN
 ON
     token.person_id = p.id
 ORDER BY
-    (id = (SELECT id FROM subject_person_id)) DESC
+    (id = (SELECT id FROM subject_person_id)) DESC,
+    (id = (SELECT id FROM object_person_id)) DESC
 """
 
 Q_INSERT_SKIPPED = """

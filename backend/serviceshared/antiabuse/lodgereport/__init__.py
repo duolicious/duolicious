@@ -82,28 +82,67 @@ def _photo_links_to_html(photo_links: Sequence[str]) -> str:
     )
 
 
+_ROLE_COLORS = {
+    'Reporter': '#555555',
+    'Accused': '#b00020',
+    'Other person': '#0b57d0',
+}
+
+
+def _admin_link_html(label: str, link: str, token: str) -> str:
+    return f"""
+<p><b>{label}:</b></p>
+<a href="https://api.duolicious.app/admin/{link}/{token}">
+         https://api.duolicious.app/admin/{link}/{token}
+</a>
+"""
+
+
+def _person_html(person: Mapping[str, object]) -> str:
+    role = row_str(person, 'role')
+    token = row_str(person, 'token')
+    color = _ROLE_COLORS[role]
+    who = f"{role.upper()} ({html.escape(row_str(person, 'name'))})"
+
+    links = [
+        _admin_link_html(f'Ban {who} for one month', 'ban-link', token),
+        _admin_link_html(f'Shadow-ban {who}', 'shadow-ban-link', token),
+        *([_admin_link_html(
+            f'Mark {who} as safe: lift any shadow ban, undo automod and '
+            'stop future automod',
+            'mark-safe-link',
+            token,
+        )] if role == 'Accused' else []),
+    ]
+
+    return f"""
+<div style="border: 2px solid {color}; border-left-width: 12px;
+    padding: 0 12px 12px 12px; margin: 24px 0;">
+
+<h2 style="color: {color};">{who}</h2>
+
+<pre>
+{html.escape(_obj_to_yaml_string(person))}
+</pre>
+
+<p><b>Images of {who}:</b></p>
+{_photo_links_to_html(row_str_list(person, 'photo_links'))}
+{''.join(links)}
+</div>
+"""
+
+
 def report_template(
     report_obj: Sequence[Mapping[str, object]],
     reason: str,
     last_messages: list[dict[str, object]],
 ) -> str:
-    reporter_token = row_str(report_obj[0], 'token')
-    accused_token = row_str(report_obj[1], 'token')
-
-    accused_photo_links = row_str_list(report_obj[1], 'photo_links')
-
-    object_person_id = row_value(report_obj[1], 'id')
-
     _repack_last_messages_in_place(last_messages)
 
-    report_str = _obj_to_yaml_string(report_obj)
-    last_messages_str = _obj_to_yaml_string(last_messages)
-
-    safe_report_str = html.escape(report_str)
     safe_reason = html.escape(reason)
-    safe_last_messages = html.escape(last_messages_str)
+    safe_last_messages = html.escape(_obj_to_yaml_string(last_messages))
 
-    accused_img_html = _photo_links_to_html(accused_photo_links)
+    people_html = ''.join(map(_person_html, report_obj))
 
     return f"""
 <!DOCTYPE html>
@@ -115,13 +154,10 @@ def report_template(
 </head>
 <body>
 
+<p><b>Reporter's reason:</b></p>
 <pre>
-{safe_report_str}
+{safe_reason}
 </pre>
-
-
-<p><b>Accused person's images:</b></p>
-{accused_img_html}
 
 
 <p><b>Messages:</b></p>
@@ -129,49 +165,7 @@ def report_template(
 {safe_last_messages}
 </pre>
 
-
-<p><b>Reporter's reason:</b></p>
-<pre>
-{safe_reason}
-</pre>
-
-
-<p><b>Ban REPORTING user for one month:</b></p>
-<a href="https://api.duolicious.app/admin/ban-link/{reporter_token}">
-         https://api.duolicious.app/admin/ban-link/{reporter_token}
-</a>
-
-<br/>
-<br/>
-
-<p><b>Shadow-ban REPORTING user:</b></p>
-<a href="https://api.duolicious.app/admin/shadow-ban-link/{reporter_token}">
-         https://api.duolicious.app/admin/shadow-ban-link/{reporter_token}
-</a>
-
-<br/>
-<br/>
-
-<p><b>Ban ACCUSED user for one month:</b></p>
-<a href="https://api.duolicious.app/admin/ban-link/{accused_token}">
-         https://api.duolicious.app/admin/ban-link/{accused_token}
-</a>
-
-<br/>
-<br/>
-
-<p><b>Shadow-ban ACCUSED user:</b></p>
-<a href="https://api.duolicious.app/admin/shadow-ban-link/{accused_token}">
-         https://api.duolicious.app/admin/shadow-ban-link/{accused_token}
-</a>
-
-<br/>
-<br/>
-
-<p><b>Mark ACCUSED user as safe: lift any shadow ban, undo automod and stop future automod:</b></p>
-<a href="https://api.duolicious.app/admin/mark-safe-link/{accused_token}">
-         https://api.duolicious.app/admin/mark-safe-link/{accused_token}
-</a>
+{people_html}
 
 </body>
 </html>
@@ -194,7 +188,7 @@ def report_subject(
     source: ReportSource,
     reason: str,
 ) -> str:
-    reporter, accused = report_obj
+    reporter, accused, *_ = report_obj
 
     state = row_str_or_none(accused, 'moderation')
     is_underage = is_underage_report(reason)
@@ -242,10 +236,12 @@ async def lodge_report(
     reason: str,
     source: ReportSource,
     messages: list[dict[str, object]] | None,
+    other_uuid: str | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
+        other_uuid=other_uuid,
         reason=reason,
     )
 
@@ -363,6 +359,7 @@ async def skip_by_uuid(
     reason: str,
     source: ReportSource,
     messages: list[dict[str, object]] | None = None,
+    other_uuid: str | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
@@ -387,4 +384,5 @@ async def skip_by_uuid(
             reason=reason,
             source=source,
             messages=messages,
+            other_uuid=other_uuid,
         )
