@@ -172,18 +172,17 @@ def report_template(
 </head>
 <body>
 
-<p><b>Reporter's reason:</b></p>
-<pre>
-{safe_reason}
-</pre>
-
-
 <p><b>Messages:</b></p>
 <pre>
 {safe_last_messages}
 </pre>
 
 {people_html}
+
+<p><b>Reporter's reason:</b></p>
+<pre>
+{safe_reason}
+</pre>
 
 </body>
 </html>
