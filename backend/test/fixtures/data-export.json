@@ -2317,7 +2317,8 @@
     ],
     "skipped": null,
     "messaged": null,
-    "mam_message": null
+    "mam_message": null,
+    "satisfaction_survey": null
   },
   "search_filters": {
     "answer": [],

@@ -24,6 +24,7 @@ from service.api import feedback
 from service.api import person
 from service.api.person import profileinfo
 from service.api import qanda
+from service.api import satisfactionsurvey
 from service.api import search
 from serviceshared.antiabuse.lodgereport import (
     claimed_violations,
@@ -327,6 +328,21 @@ async def post_feedback(
 ) -> tuple[str, int] | None:
     await check_ip_and_account(request, report_rate_limit, scope="feedback")
     return await feedback.post_feedback(req, s)
+
+@app.post('/satisfaction-survey')
+async def post_satisfaction_survey(
+    req: t.PostSatisfactionSurvey,
+    s: t.SessionInfo = Depends(session()),
+) -> object:
+    return await satisfactionsurvey.post_satisfaction_survey(req, s)
+
+@app.post('/satisfaction-survey/{survey_id:int}')
+async def post_satisfaction_survey_answer(
+    survey_id: int,
+    req: t.PostSatisfactionSurveyAnswer,
+    s: t.SessionInfo = Depends(session()),
+) -> None:
+    await satisfactionsurvey.post_satisfaction_survey_answer(survey_id, req, s)
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(

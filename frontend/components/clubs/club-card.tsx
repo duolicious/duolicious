@@ -46,7 +46,9 @@ import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { SheetScrollView } from '../modal/modal-bottom-sheet';
 import { showPointOfSale } from '../modal/point-of-sale-modal';
 import { notifyErrorToast, notifyLinkCopiedToast } from '../toast';
-import { maybeRequestReviewOnReturn } from '../../store-review/store-review';
+import { maybeRequestReview } from '../../store-review/store-review';
+import { surveySatisfaction } from '../modal/satisfaction-survey-modal';
+import { onNextReturn } from '../../util/on-next-return';
 
 const MAX_MEMBERS = 25;
 
@@ -58,7 +60,10 @@ const onPressInvite = (clubName: string) => async () => {
   await Clipboard.setStringAsync(
     `${INVITE_URL}/${encodeURIComponent(clubName)}`);
   notifyLinkCopiedToast('Invite Link Copied!');
-  maybeRequestReviewOnReturn();
+  onNextReturn(() => {
+    maybeRequestReview(1000);
+    surveySatisfaction('club invite');
+  });
 };
 
 type ClubMember = {

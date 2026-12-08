@@ -42,6 +42,7 @@ import { LOGARITHMIC_SCALE, Scale } from "../scales/scales";
 import { VerificationBadge } from '../components/verification-badge';
 import { getProfileInfo, patchProfileInfo, useProfileInfo } from '../events/profile-info';
 import { maybeRequestReview } from '../store-review/store-review';
+import { surveySatisfaction } from '../components/modal/satisfaction-survey-modal';
 import { cancelPaypalSubscription } from '../api/paypal';
 import {
   getSearchFilters,
@@ -790,6 +791,7 @@ const basicsOptionGroups: OptionGroup<OptionGroupInputs>[] = [
           if (ok) patchProfileInfo({ relationship_status: relationshipStatus });
           if (ok && wasSingle && ['Seeing someone', 'Engaged', 'Married'].includes(relationshipStatus)) {
             maybeRequestReview(1000);
+            surveySatisfaction('relationship');
           }
           return ok;
         },

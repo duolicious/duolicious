@@ -800,6 +800,23 @@ class PostFeedback(BaseModel):
     ]
 
 
+class PostSatisfactionSurvey(BaseModel):
+    moment: Literal[
+        'mutual conversation',
+        'intro reply',
+        'club invite',
+        'relationship',
+        'qa answers',
+        'verification',
+        'gold purchase',
+        'app open',
+    ]
+
+
+class PostSatisfactionSurveyAnswer(BaseModel):
+    rating: int | None = Field(ge=1, le=5)
+
+
 class PostSkip(BaseModel):
     report_reason: str | None = Field(
         default=None,

@@ -91,3 +91,29 @@ BEGIN
         ALTER TABLE person DROP COLUMN marked_safe_at;
     END IF;
 END $$;
+
+DO $$ BEGIN
+    CREATE TYPE satisfaction_survey_moment AS ENUM (
+        'mutual conversation',
+        'intro reply',
+        'club invite',
+        'relationship',
+        'qa answers',
+        'verification',
+        'gold purchase',
+        'app open'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+CREATE TABLE IF NOT EXISTS satisfaction_survey (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    person_id INT NOT NULL REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    moment satisfaction_survey_moment NOT NULL,
+    shown_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    answered_at TIMESTAMP,
+
+    UNIQUE (person_id, moment)
+);

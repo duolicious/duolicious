@@ -1,6 +1,7 @@
 import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { delay } from '../util/util';
+import { surveySatisfaction } from '../components/modal/satisfaction-survey-modal';
 
 type VerificationStatus =
   | 'uploading-photo'
@@ -95,6 +96,10 @@ const verificationWatcher = async () => {
       age: response.json.verified_age,
       ethnicity: response.json.verified_ethnicity,
     });
+
+    if (response.json.status === 'success') {
+      surveySatisfaction('verification', 3000);
+    }
 
     lastStatus = response.json.status ?? '';
   }

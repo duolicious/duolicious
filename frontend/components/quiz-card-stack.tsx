@@ -33,6 +33,7 @@ import { useSkipped } from '../hide-and-block/hide-and-block';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { showSignUp } from './modal/sign-up-modal';
+import { surveySatisfaction } from './modal/satisfaction-survey-modal';
 import {
   AnonymousAnswer,
   addAnonymousAnswer,
@@ -45,6 +46,8 @@ import { markSearchResultsStale } from '../events/stale-search-results';
 // How many questions an unauthenticated web user may answer before we ask them
 // to sign up.
 const PUBLIC_ANSWER_LIMIT = 10;
+
+let answersThisVisit = 0;
 
 const SIGN_UP_MESSAGE = 'Join to save your answers';
 
@@ -477,6 +480,14 @@ const addAnswerInPlace = async (
       directionToAnswer(direction),
       swipedCard.answerPublicly,
     );
+  }
+
+  const answered = !isPublic && (direction === 'left' || direction === 'right');
+
+  answersThisVisit += answered ? 1 : 0;
+
+  if (answered && answersThisVisit === 25) {
+    surveySatisfaction('qa answers');
   }
 
   if (direction === 'left' || direction === 'right') {

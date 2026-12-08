@@ -757,6 +757,32 @@ CREATE TABLE IF NOT EXISTS ref_payment (
 CREATE INDEX IF NOT EXISTS ref_payment__provider_subscription_id__idx
     ON ref_payment (provider, provider_subscription_id);
 
+DO $$ BEGIN
+    CREATE TYPE satisfaction_survey_moment AS ENUM (
+        'mutual conversation',
+        'intro reply',
+        'club invite',
+        'relationship',
+        'qa answers',
+        'verification',
+        'gold purchase',
+        'app open'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+CREATE TABLE IF NOT EXISTS satisfaction_survey (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    person_id INT NOT NULL REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    moment satisfaction_survey_moment NOT NULL,
+    shown_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    answered_at TIMESTAMP,
+
+    UNIQUE (person_id, moment)
+);
+
 CREATE TABLE IF NOT EXISTS deleted_photo_admin_token (
     token UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     photo_uuid TEXT NOT NULL,
