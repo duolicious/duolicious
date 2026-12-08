@@ -172,18 +172,18 @@ def report_template(
 </head>
 <body>
 
-<p><b>Reporter's reason:</b></p>
-<pre>
-{safe_reason}
-</pre>
-
+{people_html}
 
 <p><b>Messages:</b></p>
 <pre>
 {safe_last_messages}
 </pre>
 
-{people_html}
+
+<p><b>Reporter's reason:</b></p>
+<pre>
+{safe_reason}
+</pre>
 
 </body>
 </html>
@@ -206,7 +206,7 @@ def report_subject(
     source: ReportSource,
     violations: Sequence[Violation],
 ) -> str:
-    reporter, accused, *_ = report_obj
+    reporter, *_, accused = report_obj
 
     state = row_str_or_none(accused, 'moderation')
     is_underage = 'underage' in violations

@@ -264,7 +264,7 @@ ON
     token.person_id = p.id
 ORDER BY
     (id = (SELECT id FROM subject_person_id)) DESC,
-    (id = (SELECT id FROM object_person_id)) DESC
+    (id = (SELECT id FROM object_person_id)) ASC
 """
 
 Q_INSERT_SKIPPED = f"""

@@ -14,14 +14,6 @@ Body: <!DOCTYPE html>
     <title>Report</title>
 </head>
 <body>
-<p><b>Reporter's reason:</b></p>
-<pre>
-Automatically lodged report: underage
-</pre>
-<p><b>Messages:</b></p>
-<pre>
-[]
-</pre>
 <div style="border: 2px solid #555555; border-left-width: 12px;
     padding: 0 12px 12px 12px; margin: 24px 0;">
 <h2 style="color: #555555;">REPORTER (reporterbot)</h2>
@@ -91,5 +83,13 @@ verification_level: No verification
 <p><b>Mark ACCUSED (user2) as safe: lift any shadow ban, undo automod and stop automod for future [profile reporter] claims of: underage:</b></p>
 </a>
 </div>
+<p><b>Messages:</b></p>
+<pre>
+[]
+</pre>
+<p><b>Reporter's reason:</b></p>
+<pre>
+Automatically lodged report: underage
+</pre>
 </body>
 </html>

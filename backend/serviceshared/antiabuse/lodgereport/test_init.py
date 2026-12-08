@@ -85,8 +85,8 @@ class TestIsOffensive(unittest.TestCase):
             return report_subject(
                 report_obj=[
                     dict(id=12, times_reported=0, moderation=None),
-                    dict(id=34, times_reported=5, moderation=moderation),
                     dict(id=56, times_reported=7, moderation='shadow banned'),
+                    dict(id=34, times_reported=5, moderation=moderation),
                 ],
                 source=source,
                 violations=violations,
@@ -155,6 +155,12 @@ class TestIsOffensive(unittest.TestCase):
                 violations=['underage'],
             )
 
+            self.assertLess(
+                template.rindex('</div>'), template.index('Messages:'))
+            self.assertLess(
+                template.index('Messages:'),
+                template.index("Reporter's reason:"))
+
             return template.split('<div ')[1:]
 
         self.assertEqual(
@@ -162,10 +168,10 @@ class TestIsOffensive(unittest.TestCase):
             2,
         )
 
-        reporter, accused, other = sections([
+        reporter, other, accused = sections([
             person('Reporter', 'bot'),
-            person('Accused', 'sam'),
             person('Other person', '<alex>'),
+            person('Accused', 'sam'),
         ])
 
         self.assertIn('REPORTER (bot)', reporter)
