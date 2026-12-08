@@ -34,7 +34,7 @@ confesses_minor: the author's own current age, as written, is under 18. Decode
 disguised ages, and never guess an age from circumstances.
 seeks_money: the author wants members to give them money or gifts, or sells
 dates, company, sex or sexual content.
-offers_money: the author is here to pay for dating, company or sex.
+offers_money: the author offers to pay members for dating, company or sex.
 
 The money answers are for sincere sugar dating, findom and sex work, not for
 jokes, ordinary romance, hobbies or selling other work such as art commissions.
@@ -82,6 +82,7 @@ All false examples:
 "taking art commissions, dm me"
 "looking for an artist to commission my fursona"
 "top priority right now is a new Fortnite skin"
+"so lonely I've thought about paying an escort just to talk"
 """.strip()
 
 
