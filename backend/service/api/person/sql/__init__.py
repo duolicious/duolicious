@@ -2836,6 +2836,22 @@ SELECT json_build_object(
             mam_message
         WHERE
             person_id = %(person_id)s
+    ),
+
+    'satisfaction_survey', (
+        SELECT
+            json_agg(row_to_json(t))
+        FROM (
+            SELECT
+                moment,
+                shown_at,
+                rating,
+                answered_at
+            FROM
+                satisfaction_survey
+            WHERE
+                person_id = %(person_id)s
+        ) AS t
     )
 
 ) AS j

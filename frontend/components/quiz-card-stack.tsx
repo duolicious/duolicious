@@ -33,6 +33,7 @@ import { useSkipped } from '../hide-and-block/hide-and-block';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { showSignUp } from './modal/sign-up-modal';
+import { countQaAnswerForSatisfactionSurvey } from './modal/satisfaction-survey-modal';
 import {
   AnonymousAnswer,
   addAnonymousAnswer,
@@ -477,6 +478,10 @@ const addAnswerInPlace = async (
       directionToAnswer(direction),
       swipedCard.answerPublicly,
     );
+  }
+
+  if (!isPublic && (direction === 'left' || direction === 'right')) {
+    countQaAnswerForSatisfactionSurvey();
   }
 
   if (direction === 'left' || direction === 'right') {

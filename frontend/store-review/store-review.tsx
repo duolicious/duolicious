@@ -1,5 +1,4 @@
 import * as StoreReview from 'expo-store-review';
-import { AppState, NativeEventSubscription } from 'react-native';
 import type { ChatMessage } from '../chat/application-layer';
 import { storeKv } from '../kv-storage/kv-storage';
 import { delay } from '../util/util';
@@ -17,17 +16,6 @@ const maybeRequestReview = async (delayMs: number = 0) => {
   await StoreReview.requestReview();
 };
 
-let returnSubscription: NativeEventSubscription | undefined;
-
-const maybeRequestReviewOnReturn = () => {
-  returnSubscription?.remove();
-  returnSubscription = AppState.addEventListener('change', (state) => {
-    if (state !== 'active') return;
-    returnSubscription?.remove();
-    maybeRequestReview(1000);
-  });
-};
-
 const isMutualConversation = (messages: ChatMessage[]): boolean => {
   const sides = [
     messages.filter((m) => m.fromCurrentUser),
@@ -43,5 +31,4 @@ const isMutualConversation = (messages: ChatMessage[]): boolean => {
 export {
   isMutualConversation,
   maybeRequestReview,
-  maybeRequestReviewOnReturn,
 };

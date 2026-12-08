@@ -53,6 +53,17 @@ SortBy: TypeAlias = Literal[
     'Distance',
 ]
 
+SatisfactionSurveyMoment: TypeAlias = Literal[
+    'mutual conversation',
+    'intro reply',
+    'club invite',
+    'relationship',
+    'qa answers',
+    'verification',
+    'gold purchase',
+    'app open',
+]
+
 LookingFor: TypeAlias = Literal[
     'Friends',
     'Short-term dating',
@@ -798,6 +809,14 @@ class PostFeedback(BaseModel):
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=10000),
     ]
+
+
+class PostSatisfactionSurvey(BaseModel):
+    moment: SatisfactionSurveyMoment
+
+
+class PostSatisfactionSurveyAnswer(BaseModel):
+    rating: int | None = Field(ge=1, le=5)
 
 
 class PostSkip(BaseModel):

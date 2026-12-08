@@ -163,7 +163,11 @@ const postSkipped = async (
   return true;
 };
 
+const getIsSkipped = (personUuid: string | null | undefined) =>
+  lastState(personUuid).isSkipped;
+
 export {
+  getIsSkipped,
   postSkipped,
   useSkipped,
   setSkipped,
