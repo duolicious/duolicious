@@ -206,7 +206,7 @@ def report_subject(
     source: ReportSource,
     violations: Sequence[Violation],
 ) -> str:
-    reporter, accused, *_ = report_obj
+    reporter, *_, accused = report_obj
 
     state = row_str_or_none(accused, 'moderation')
     is_underage = 'underage' in violations
