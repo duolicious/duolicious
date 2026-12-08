@@ -96,7 +96,7 @@ from serviceshared.verification.messages import (
 
 from serviceshared.duoenv.api import ENV as DUO_ENV
 from serviceshared.duoenv.shared import R2_ACCT_ID
-from serviceshared.verification.agerules import age_check_methods
+from serviceshared.verification.agerules import age_rules
 
 logger = logging.getLogger(__name__)
 
@@ -1347,14 +1347,13 @@ async def get_check_verification(s: t.SessionInfo) -> object:
     if not row:
         return '', 400
 
-    country_code = row.pop('country_code')
-    subdivision_code = row.pop('subdivision_code')
+    rules = age_rules(row.pop('country_code'), row.pop('subdivision_code'))
 
     if row['status'] != 'age-check':
         return row
 
-    return row | dict(age_check_methods=list(
-        age_check_methods(country_code, subdivision_code)))
+    return row | dict(
+        age_check_methods=list(rules.age_check_methods if rules else ()))
 
 @redis_cache(ttl=60 * 60)
 async def _related_clubs(club_name: str) -> Json:

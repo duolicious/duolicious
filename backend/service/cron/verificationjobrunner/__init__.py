@@ -1,7 +1,7 @@
 from serviceshared.database import api_tx
 from service.cron.verificationjobrunner.sql import *
 from serviceshared.verification import verify
-from serviceshared.verification.agerules import challenge_age
+from serviceshared.verification.agerules import age_rules
 from serviceshared.verification.facecheck import AgeCheckNeeded, verify_face_check
 from serviceshared.verification.messages import (
     V_AGE_CHECK,
@@ -49,6 +49,9 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
             )
         )
 
+    rules = age_rules(
+        verification_job.country_code, verification_job.subdivision_code)
+
     verification_result = await (
         verify(
             proof_uuid=verification_job.proof_uuid,
@@ -66,10 +69,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
             claimed_ethnicity=verification_job.claimed_ethnicity,
             liveness_confidence=verification_job.liveness_confidence,
             age_checked=verification_job.age_checked,
-            challenge_age=challenge_age(
-                verification_job.country_code,
-                verification_job.subdivision_code,
-            ),
+            challenge_age=rules.challenge_age if rules else None,
         )
     )
 

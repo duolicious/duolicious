@@ -10,7 +10,7 @@ from serviceshared.database import api_tx
 from serviceshared.database.tx import Row
 from serviceshared.kid import get_age_check_status, start_age_check
 from serviceshared.util import Json
-from serviceshared.verification.agerules import age_check_methods
+from serviceshared.verification.agerules import age_rules
 from serviceshared.verification.messages import V_AGE, V_AGE_CHECK, V_FINISHING
 
 async def _age_check_job(person_id: int | None) -> Row | None:
@@ -54,8 +54,9 @@ async def post_age_check(
 
     country_code = job['country_code']
     subdivision_code = job['subdivision_code']
+    rules = age_rules(country_code, subdivision_code)
 
-    if req.method not in age_check_methods(country_code, subdivision_code):
+    if not rules or req.method not in rules.age_check_methods:
         return '', 400
 
     try:

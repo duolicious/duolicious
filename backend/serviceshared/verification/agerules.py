@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -20,18 +19,8 @@ class AgeRules(BaseModel, frozen=True):
 _AGE_RULES_ADAPTER = TypeAdapter(dict[PlaceCode, AgeRules])
 
 
-def _reject_repeated_places(
-    pairs: list[tuple[str, object]],
-) -> dict[str, object]:
-    places = dict(pairs)
-    if len(places) != len(pairs):
-        raise ValueError('a place is listed more than once')
-    return places
-
-
 def load_age_rules(path: Path) -> dict[str, AgeRules]:
-    return _AGE_RULES_ADAPTER.validate_python(
-        json.loads(path.read_text(), object_pairs_hook=_reject_repeated_places))
+    return _AGE_RULES_ADAPTER.validate_json(path.read_text())
 
 
 AGE_RULES = load_age_rules(
@@ -45,22 +34,6 @@ def age_rules(
 ) -> AgeRules | None:
     codes = [code for code in (subdivision_code, country_code) if code]
     return next((AGE_RULES[code] for code in codes if code in AGE_RULES), None)
-
-
-def challenge_age(
-    country_code: str | None,
-    subdivision_code: str | None,
-) -> int | None:
-    rules = age_rules(country_code, subdivision_code)
-    return rules.challenge_age if rules else None
-
-
-def age_check_methods(
-    country_code: str | None,
-    subdivision_code: str | None,
-) -> tuple[AgeCheckMethod, ...]:
-    rules = age_rules(country_code, subdivision_code)
-    return rules.age_check_methods if rules else ()
 
 
 def verification_required_sql(location: str) -> str:

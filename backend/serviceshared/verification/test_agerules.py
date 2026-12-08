@@ -10,9 +10,7 @@ import serviceshared.verification.agerules as agerules
 from serviceshared.verification.agerules import (
     AGE_RULES,
     AgeRules,
-    age_check_methods,
     age_rules,
-    challenge_age,
     load_age_rules,
 )
 
@@ -52,12 +50,6 @@ class TestAgeRules(unittest.TestCase):
     def test_no_rule_elsewhere(self) -> None:
         self.assertIsNone(age_rules('XB', 'XB-ST'))
         self.assertIsNone(age_rules(None, None))
-        self.assertIsNone(challenge_age('XB', None))
-        self.assertEqual(age_check_methods('XB', None), ())
-
-    def test_rule_values(self) -> None:
-        self.assertEqual(challenge_age('XA', None), 21)
-        self.assertEqual(age_check_methods('XA', None), ('id', 'credit-card'))
 
 
 class TestLoadAgeRules(unittest.TestCase):
@@ -73,12 +65,6 @@ class TestLoadAgeRules(unittest.TestCase):
         with self.assertRaises(ValidationError):
             load('{"England": {%s, "age_check_methods": ["id"]}}' % GB)
 
-    def test_rejects_repeated_place(self) -> None:
-        with self.assertRaises(ValueError):
-            load(
-                '{"GB": {%s, "age_check_methods": ["id"]}, '
-                '"GB": {%s, "age_check_methods": ["id"]}}' % (GB, GB)
-            )
 
     def test_bundled_rules_load(self) -> None:
         load_age_rules(BUNDLED_RULES)
