@@ -42,6 +42,7 @@
 .duo-liveness .amplify-liveness-start-screen-warning {
   background-color: var(--duo-input-color);
   color: var(--amplify-colors-font-primary);
+  padding-right: 50px;
 }
 
 .duo-liveness .amplify-button--outlined--info,
