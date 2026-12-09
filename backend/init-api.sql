@@ -624,7 +624,8 @@ DO $$ BEGIN
         'queued',
         'running',
         'success',
-        'failure'
+        'failure',
+        'age-check'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;
@@ -637,6 +638,9 @@ CREATE TABLE IF NOT EXISTS verification_job (
     message TEXT NOT NULL DEFAULT 'Verifying',
     photo_uuid TEXT NOT NULL,
     raw_json TEXT NOT NULL DEFAULT '',
+    liveness_confidence REAL,
+    kid_verification_id TEXT,
+    age_checked BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '3 days')
 );
 

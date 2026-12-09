@@ -60,8 +60,7 @@ INSERT INTO location (
     country,
     country_code,
     subdivision_code,
-    coordinates,
-    verification_required
+    coordinates
 )
 SELECT
     short_friendly,
@@ -70,8 +69,7 @@ SELECT
     country,
     country_code,
     subdivision_code,
-    ST_SetSRID(ST_MakePoint(lon, lat), 4326),
-    verification_required
+    ST_SetSRID(ST_MakePoint(lon, lat), 4326)
 FROM
     jsonb_to_recordset(%(locations)s::JSONB) AS location(
         short_friendly TEXT,
@@ -81,8 +79,7 @@ FROM
         country_code TEXT,
         subdivision_code TEXT,
         lon FLOAT8,
-        lat FLOAT8,
-        verification_required BOOLEAN
+        lat FLOAT8
     )
 ON CONFLICT DO NOTHING
 """

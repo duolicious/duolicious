@@ -7,6 +7,7 @@ from serviceshared.constants import (
 )
 from service.api.search.sql.search import SORT_MATCH_PERCENTAGE
 from serviceshared.gold.sql import club_quota_sql, has_gold_sql
+from serviceshared.verification.agerules import verification_required_sql
 from serviceshared.antiabuse.networkactivity import uncount_shadow_ban_sql
 from serviceshared.commonsql import (
     PHOTO_GEOMETRY,
@@ -388,7 +389,7 @@ WITH onboardee_location AS (
         short_friendly,
         long_friendly,
         country,
-        verification_required
+        {verification_required_sql('location')} AS verification_required
     FROM
         location
     ORDER BY coordinates <-> (
@@ -2444,7 +2445,7 @@ WITH token AS (
                     WHERE
                         location.long_friendly = person.location_long_friendly
                     AND
-                        location.verification_required
+                        {verification_required_sql('location')}
                 ) THEN 2
                 ELSE 1
             END
@@ -2500,10 +2501,12 @@ FROM
 Q_INSERT_VERIFICATION_JOB = """
 INSERT INTO verification_job (
     person_id,
-    photo_uuid
+    photo_uuid,
+    liveness_confidence
 ) VALUES (
     %(person_id)s,
-    %(photo_uuid)s
+    %(photo_uuid)s,
+    %(liveness_confidence)s
 )
 """
 
@@ -2544,13 +2547,19 @@ SELECT
         WHERE person_id = %(person_id)s
     ) AS verified_photos,
     verification_job.status,
-    verification_job.message
+    verification_job.message,
+    location.country_code,
+    location.subdivision_code
 FROM
     person
 LEFT JOIN
     verification_job
 ON
     verification_job.person_id = person.id
+LEFT JOIN
+    location
+ON
+    location.long_friendly = person.location_long_friendly
 WHERE
     person.id = %(person_id)s
 """

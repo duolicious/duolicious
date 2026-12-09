@@ -1,0 +1,26 @@
+{
+  "GB": {
+    "challenge_age": 21,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "AU": {
+    "challenge_age": 21,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "BR": {
+    "challenge_age": 21,
+    "age_check_methods": ["id"]
+  },
+  "US-GA": {
+    "challenge_age": 21,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "US-MS": {
+    "challenge_age": 21,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "US-TN": {
+    "challenge_age": 21,
+    "age_check_methods": ["id", "credit-card"]
+  }
+}
