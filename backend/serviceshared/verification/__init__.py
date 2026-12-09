@@ -337,17 +337,20 @@ def process_response(
     )
 
 
+def image_url(uuid: str) -> str:
+    return f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg"
+
+
 async def get_image_bytes(uuid: str) -> bytes:
     async with make_http_client() as client:
-        response = await client.get(
-            f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg")
+        response = await client.get(image_url(uuid))
         response.raise_for_status()
         return response.content
 
 
 async def get_image_url(uuid: str) -> str:
     if VERIFICATION_IMAGE_BASE_URL == DEFAULT_VERIFICATION_IMAGE_BASE_URL:
-        return f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg"
+        return image_url(uuid)
 
     # Everything after this point is only intended for use in development.
     # This shouldn't be used in production.
