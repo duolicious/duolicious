@@ -57,12 +57,13 @@ import { markFeedStale } from '../events/stale-feed';
 import { DefaultText } from '../components/default-text';
 import { LinkText } from '../components/link-text';
 import {
+  Platform,
   StyleSheet,
   View,
 } from 'react-native';
 import { FC } from 'react';
 import { onboardingQueue } from '../api/queue';
-import { showVerificationCamera } from '../components/verification-camera';
+import { startLivenessCheck } from '../verification/liveness';
 import { notifyUpdatedVerification } from '../verification/verification';
 import { setAppThemeName } from '../app-theme/app-theme';
 import { showPointOfSale } from '../components/modal/point-of-sale-modal';
@@ -251,6 +252,7 @@ type OptionGroup<T extends OptionGroupInputs> = {
   input: T,
   scrollView?: boolean,
   buttonLabel?: string,
+  closeButtonSide?: 'left' | 'right',
 };
 
 const hasExactKeys = (obj: object, keys: string[]) => {
@@ -491,19 +493,15 @@ const offOn = [
 
 const VerificationDescription = () => (
   <DefaultText style={{ fontSize: noneFontSize }}>
-    {`To prove you’re real, you can take a selfie while you do three things at once:
+    {`To prove you’re real, you can do a quick face check. You’ll fit your face in an oval and hold still while the screen flashes colors.${Platform.OS === 'web' ? ' Turn your screen brightness all the way up first.' : ''}
 
-\xa0\xa01. Smile 😊
-\xa0\xa02. Give one thumb down 👎
-\xa0\xa03. Touch your eyebrow 🤨
+We’ll check that you’re there in person, estimate your age, compare your face with your profile pics, and let you know if you’re verified.
 
-You can use one hand for those last two by touching your eyebrow with your thumb. Using two hands is also fine. We’ll check your selfie with AI and let you know if you’re verified.
-
-To verify your photos, your face should be in at least one profile pic. But never reveal your verification selfie to anyone, or they can pretend they’re you.
+To verify your photos, your face should be in at least one profile pic.
 
 `}
     <DefaultText disableTheme style={{ fontSize: 12 }}>
-      By continuing, you agree to us checking your selfie with AI, as described in our {}
+      By continuing, you agree to us checking a video of your face with Amazon Web Services and AI, as described in our {}
       <LinkText
         disableTheme
         href="https://duolicious.app/privacy#verification-selfies"
@@ -2275,21 +2273,22 @@ const verificationOptionGroups: OptionGroup<OptionGroupInputs>[] = [
   {
     title: 'Get Verified',
     Icon: () => <VerificationBadge />,
-    description: 'Get a pretty blue badge by taking a selfie!',
+    closeButtonSide: 'right',
+    description: 'Get a pretty blue badge by doing a quick face check!',
     input: {
       none: {
         description: VerificationDescription,
         textAlign: 'left',
         submit: async () => {
-          showVerificationCamera(true);
-          return true;
+          return await startLivenessCheck();
         },
       }
     }
   },
   {
-    title: 'Results',
+    title: 'Get Verified',
     description: '',
+    closeButtonSide: 'right',
     input: {
       verificationChecker: {}
     }

@@ -56,6 +56,7 @@ Runtime configuration is provided to the app through Expo `extra` values (see `a
 - `DUO_IMAGES_URL` – images CDN/base URL
 - `DUO_AUDIO_URL` – audio CDN/base URL
 - `DUO_PARTNER_URL` – partner portal URL
+- `DUO_LIVENESS_PAGE_URL` – web page the native apps load for the verification face check
 - `DUO_INVITE_URL` – invite landing page URL
 - `DUO_WEB_VERSION` – web build/version identifier
 - `DUO_KLIPY_API_KEY` – Klipy API key for GIFs
@@ -70,6 +71,7 @@ export DUO_CHAT_URL=wss://api.duolicious.app/chat
 export DUO_IMAGES_URL=https://user-images.duolicious.app
 export DUO_AUDIO_URL=https://user-audio.duolicious.app
 export DUO_PARTNER_URL=${DUO_PARTNER_URL:-https://partner.duolicious.app}
+export DUO_LIVENESS_PAGE_URL=https://duolicious.app/liveness
 ```
 
 ### Use a local/docker backend (optional)

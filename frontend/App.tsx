@@ -39,7 +39,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { ErrorBoundary } from './components/error-boundary';
 import { TooltipListener } from './components/tooltip';
-import { VerificationCameraModal } from './components/verification-camera';
+import { LivenessModal } from './components/liveness-modal';
+import { AgeCheckModal } from './components/age-check-modal';
 import { PointOfSaleModal } from './components/modal/point-of-sale-modal';
 import { DateOfBirthConfirmationModal } from './components/modal/date-of-birth-confirmation-modal';
 import { NotificationOfferModal } from './components/modal/notification-offer-modal';
@@ -190,7 +191,8 @@ const App = () => {
             <Toast/>
             <PointOfSaleModal/>
             <SignUpModal/>
-            <VerificationCameraModal/>
+            <LivenessModal/>
+            <AgeCheckModal/>
             <DateOfBirthConfirmationModal/>
             <NotificationOfferModal/>
             <SatisfactionSurveyModal/>

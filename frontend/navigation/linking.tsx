@@ -66,6 +66,10 @@ const SLUG_REGEX_SOURCE = '[a-z0-9_-]+';
 
 const PROFILE_SUBROUTES = ['settings', 'clubs', 'invites'];
 
+const LEGACY_ROOT_PATHS = ['me', 'welcome'];
+
+const IGNORED_DEEP_LINK_PATHS = ['oauthredirect', 'spotify'];
+
 // Routes that must never be restored on a cold start.
 //
 // The OptionScreen-backed wizards depend on an in-memory payload that doesn't
@@ -219,6 +223,7 @@ const createLinking = () => {
 
   const getStateFromPath: typeof rnGetStateFromPath = (path, options) => {
     let normalized = path.replace(/\/{2,}/g, '/');
+    const firstSegment = normalized.replace(/^\//, '').split(/[/?#]/)[0];
 
     // The Google sign-in flow returns to `app.duolicious:/oauthredirect` and
     // the Spotify connect flow to `app.duolicious://spotify`. On Android those
@@ -230,11 +235,10 @@ const createLinking = () => {
     // because the custom scheme has no host.)
     if (
       Platform.OS !== 'web' &&
-      /^\/?(oauthredirect|spotify)(?=$|[/?#])/.test(normalized)
+      IGNORED_DEEP_LINK_PATHS.includes(firstSegment)
     ) return undefined;
 
-    if (normalized === '/me' || normalized.startsWith('/me/')) normalized = '/';
-    if (normalized === '/welcome' || normalized.startsWith('/welcome/')) normalized = '/';
+    if (LEGACY_ROOT_PATHS.includes(firstSegment)) normalized = '/';
 
     const legacyProfile = normalized.match(/^\/profile\/([^/?]+)(\?.*)?$/);
     if (legacyProfile &&
@@ -266,7 +270,7 @@ const createLinking = () => {
 
 type Linking = ReturnType<typeof createLinking>;
 
-export { createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationHandle, focusedRouteIsUnrestorable, getTopRouteName };
+export { IGNORED_DEEP_LINK_PATHS, LEGACY_ROOT_PATHS, PROFILE_SUBROUTES, createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationHandle, focusedRouteIsUnrestorable, getTopRouteName };
 export type {
   Linking,
   RootParamList,
