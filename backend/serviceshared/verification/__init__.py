@@ -19,6 +19,7 @@ from serviceshared.httpxclient import make_http_client
 from serviceshared.verification.messages import *
 
 from serviceshared.duoenv.shared import (
+    DEFAULT_VERIFICATION_IMAGE_BASE_URL,
     VERIFICATION_IMAGE_BASE_URL,
     VERIFICATION_MOCK_RESPONSE_FILE,
 )
@@ -337,17 +338,16 @@ def process_response(
 
 
 async def get_image_bytes(uuid: str) -> bytes:
-    base_url = VERIFICATION_IMAGE_BASE_URL or "https://user-images.duolicious.app"
-
     async with make_http_client() as client:
-        response = await client.get(f"{base_url}/450-{uuid}.jpg")
+        response = await client.get(
+            f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg")
         response.raise_for_status()
         return response.content
 
 
 async def get_image_url(uuid: str) -> str:
-    if not VERIFICATION_IMAGE_BASE_URL:
-        return f"https://user-images.duolicious.app/450-{uuid}.jpg"
+    if VERIFICATION_IMAGE_BASE_URL == DEFAULT_VERIFICATION_IMAGE_BASE_URL:
+        return f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg"
 
     # Everything after this point is only intended for use in development.
     # This shouldn't be used in production.
