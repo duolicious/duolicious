@@ -1,15 +1,15 @@
 Q_QUEUED_VERIFICATION_JOBS = """
 SELECT
-    vj.id,
-    vj.person_id,
-    vj.photo_uuid AS proof_uuid,
+    verification_job.id,
+    verification_job.person_id,
+    verification_job.photo_uuid AS proof_uuid,
     ARRAY(
         SELECT
             uuid
         FROM
             photo
         WHERE
-            photo.person_id = vj.person_id
+            photo.person_id = verification_job.person_id
         ORDER BY
             position
     ) AS claimed_uuids,
@@ -19,7 +19,7 @@ SELECT
         FROM
             person
         WHERE
-            person.id = vj.person_id
+            person.id = verification_job.person_id
     ) AS claimed_age,
     (
         SELECT
@@ -31,7 +31,7 @@ SELECT
         ON
             gender.id = person.gender_id
         WHERE
-            person.id = vj.person_id
+            person.id = verification_job.person_id
     ) AS claimed_gender,
     (
         SELECT
@@ -43,26 +43,26 @@ SELECT
         ON
             ethnicity.id = person.ethnicity_id
         WHERE
-            person.id = vj.person_id
+            person.id = verification_job.person_id
         AND
             ethnicity.name <> 'Unanswered'
     ) AS claimed_ethnicity,
-    vj.liveness_confidence,
-    vj.age_checked,
+    verification_job.liveness_confidence,
+    verification_job.age_checked,
     location.country_code,
     location.subdivision_code
 FROM
-    verification_job AS vj
+    verification_job
 JOIN
     person
 ON
-    person.id = vj.person_id
+    person.id = verification_job.person_id
 LEFT JOIN
     location
 ON
     location.long_friendly = person.location_long_friendly
 WHERE
-    vj.status = 'queued'
+    verification_job.status = 'queued'
 """
 
 Q_SET_VERIFICATION_JOB_RUNNING = """
