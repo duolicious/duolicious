@@ -1353,7 +1353,7 @@ async def get_check_verification(s: t.SessionInfo) -> object:
         return row
 
     return row | dict(
-        age_check_methods=list(rules.age_check_methods if rules else ()))
+        age_check_methods=list(rules.age_check_methods))
 
 @redis_cache(ttl=60 * 60)
 async def _related_clubs(club_name: str) -> Json:

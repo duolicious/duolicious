@@ -69,7 +69,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
             claimed_ethnicity=verification_job.claimed_ethnicity,
             liveness_confidence=verification_job.liveness_confidence,
             age_checked=verification_job.age_checked,
-            challenge_age=rules.challenge_age if rules else None,
+            challenge_age=rules.challenge_age,
         )
     )
 

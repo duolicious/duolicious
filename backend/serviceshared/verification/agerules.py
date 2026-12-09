@@ -27,13 +27,17 @@ AGE_RULES = load_age_rules(
     Path(AGE_RULES_FILE) if AGE_RULES_FILE
     else Path(__file__).with_name('age-rules.json'))
 
+DEFAULT_AGE_RULES = AgeRules(challenge_age=18, age_check_methods=('id',))
+
 
 def age_rules(
     country_code: str | None,
     subdivision_code: str | None,
-) -> AgeRules | None:
+) -> AgeRules:
     codes = [code for code in (subdivision_code, country_code) if code]
-    return next((AGE_RULES[code] for code in codes if code in AGE_RULES), None)
+    return next(
+        (AGE_RULES[code] for code in codes if code in AGE_RULES),
+        DEFAULT_AGE_RULES)
 
 
 def verification_required_sql(location: str) -> str:

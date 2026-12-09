@@ -21,18 +21,16 @@ class TestIsVerifiedAge(unittest.TestCase):
 
 
 class TestAgeDecision(unittest.TestCase):
-    def test_looks_underage_without_a_rule(self) -> None:
-        self.assertEqual(age_decision(13, 19, False, None), 'underage')
-        self.assertEqual(age_decision(15, 21, False, None), 'adult')
-
     def test_looks_younger_than_the_challenge_age(self) -> None:
         self.assertEqual(age_decision(13, 19, False, 21), 'age-check')
         self.assertEqual(age_decision(16, 24, False, 21), 'age-check')
         self.assertEqual(age_decision(18, 24, False, 21), 'adult')
+        self.assertEqual(age_decision(13, 19, False, 18), 'age-check')
+        self.assertEqual(age_decision(15, 21, False, 18), 'adult')
 
     def test_passed_age_check(self) -> None:
         self.assertEqual(age_decision(13, 19, True, 21), 'adult')
-        self.assertEqual(age_decision(13, 19, True, None), 'adult')
+        self.assertEqual(age_decision(13, 19, True, 18), 'adult')
 
 
 class TestIsVerifiedGender(unittest.TestCase):
