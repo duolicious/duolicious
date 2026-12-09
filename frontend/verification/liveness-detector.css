@@ -1,3 +1,7 @@
+[data-amplify-theme='duo-liveness'] {
+  display: contents;
+}
+
 .duo-liveness {
   --amplify-fonts-default-variable: MontserratRegular, sans-serif;
   --amplify-fonts-default-static: MontserratRegular, sans-serif;
@@ -20,8 +24,14 @@
   flex: 1 1 0;
   min-height: 0;
   font-family: MontserratRegular, sans-serif;
+  line-height: var(--amplify-line-heights-medium);
   color: var(--amplify-colors-font-primary);
   background-color: var(--amplify-colors-background-primary);
+}
+
+:where(.duo-liveness [class*='amplify']) {
+  all: unset;
+  box-sizing: border-box;
 }
 
 .duo-liveness[data-theme='dark'] {
