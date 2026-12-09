@@ -50,6 +50,7 @@ const isPublicTopRoute = (state: NavState): boolean => {
 const HOME_BACK_TAB_FOR_TOP_ROUTE: Record<string, string> = {
   'Conversation Screen': 'Inbox',
   'Prospect Profile Screen': 'Search',
+  'Verification Screen': 'Profile',
 };
 
 const withHomeBackStack = (state: NavState, isAuthenticated: boolean = true): NavState => {
