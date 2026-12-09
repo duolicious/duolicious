@@ -158,10 +158,15 @@ const setVisitorDataItem = (
     return;
   }
 
-  // ISO 8601 UTC timestamps sort lexicographically; '' is older than any.
-  const lastVisitTime = lastEvent<DataItem>(key)?.time ?? '';
+  const lastVisit = lastEvent<DataItem>(key);
 
-  if (dataItem.time > lastVisitTime) {
+  if (lastVisit && dataItem.time === lastVisit.time) {
+    notify<DataItem>(key, { ...dataItem, is_new: dataItem.is_new && lastVisit.is_new });
+    return;
+  }
+
+  // ISO 8601 UTC timestamps sort lexicographically; '' is older than any.
+  if (dataItem.time > (lastVisit?.time ?? '')) {
     notify<DataItem>(key, dataItem);
   }
 };
@@ -383,6 +388,7 @@ export {
   SectionKey,
   markVisitorChecked,
   markVisitorsChecked,
+  requestVisitorsSnapshot,
   suppressYouVisitedReorder,
   useLastVisitedAt,
   useNumVisitors,
