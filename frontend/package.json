@@ -23,7 +23,10 @@
       "playwright-.*"
     ]
   },
+  "main": "index",
   "dependencies": {
+    "@aws-amplify/ui-react": "6.15.7",
+    "@aws-amplify/ui-react-liveness": "3.7.0",
     "@emoji-mart/data": "^1.2.1",
     "@expo/metro-runtime": "~57.0.17",
     "@expo/vector-icons": "^15.1.1",
@@ -36,14 +39,15 @@
     "@react-navigation/native-stack": "^7.15.1",
     "@shopify/flash-list": "2.0.2",
     "@shopify/react-native-skia": "2.6.2",
+    "aws-amplify": "6.22.2",
     "date-fns": "^2.30.0",
     "expo": "~57.0.29",
     "expo-apple-authentication": "~57.0.2",
     "expo-asset": "~57.0.20",
     "expo-audio": "~57.0.5",
     "expo-auth-session": "~57.0.16",
+    "expo-brightness": "~57.0.2",
     "expo-build-properties": "~57.0.22",
-    "expo-camera": "~57.0.6",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.22",
     "expo-crypto": "~57.0.4",
@@ -78,6 +82,7 @@
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
     "react-native-web": "^0.21.0",
+    "react-native-webview": "13.16.1",
     "react-native-worklets": "0.10.1",
     "selectable-text": "file:modules/selectable-text",
     "zod": "^3.24.3"
@@ -101,7 +106,9 @@
   "expo": {
     "autolinking": {
       "android": {
-        "buildFromSource": ["expo-image"]
+        "buildFromSource": [
+          "expo-image"
+        ]
       }
     }
   },

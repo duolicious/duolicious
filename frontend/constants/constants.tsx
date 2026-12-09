@@ -19,7 +19,7 @@ const SHEET_Z_INDEX = 9999;
 
 const LEGAL_LINKS = [
   ['FAQ', '/faq/'],
-  ['Guidelines', '/guidelines/'],
+  ['Guidelines & Safety', '/guidelines/'],
   ['Terms', '/terms/'],
   ['Privacy', '/privacy/'],
   ['Consumer Health Data', '/consumer-health-data/'],

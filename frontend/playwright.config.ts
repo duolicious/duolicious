@@ -18,6 +18,9 @@ export default defineConfig({
     baseURL: 'http://localhost:8081',
     timezoneId: 'UTC',
     locale: 'en-US',
+    launchOptions: {
+      args: ['--use-fake-device-for-media-stream'],
+    },
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on',

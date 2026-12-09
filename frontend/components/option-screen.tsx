@@ -82,7 +82,7 @@ import { CheckChip as CheckChip_, CheckChips as CheckChips_ } from './check-chip
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft'
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown'
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
-import { japi, api } from '../api/api';
+import { japi } from '../api/api';
 import { delay } from '../util/util';
 import { onboardingQueue } from '../api/queue';
 import * as _ from "lodash";
@@ -91,10 +91,14 @@ import { listen, notify } from '../events/events';
 import { Title } from './title';
 import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-modal';
 import { isMobile } from '../util/util';
+import { listenLivenessResult } from '../verification/liveness';
 import {
-  listenVerificationCameraResult,
-  showVerificationCamera,
-} from './verification-camera';
+  AgeCheckMethod,
+  AgeCheckResult,
+  finishAgeCheck,
+  listenAgeCheckClosed,
+  startAgeCheck,
+} from '../verification/age-check';
 import { notifyUpdatedVerification } from '../verification/verification';
 import { NavigationProp, ParamListBase, useNavigation } from '@react-navigation/native';
 import {
@@ -816,6 +820,23 @@ const VerificationText = ({
   );
 };
 
+const AGE_CHECK_METHOD_LABELS: Record<AgeCheckMethod, string> = {
+  'id': 'Scan your ID',
+  'credit-card': 'Use a credit card',
+};
+
+const onAgeCheckResult = (result: AgeCheckResult | undefined) => {
+  if (result?.status === 'queued') {
+    notifyUpdatedVerification({ status: 'enqueued', message: result.message });
+    notify('watch-verification');
+    return;
+  }
+
+  if (result?.status === 'failure') {
+    notifyUpdatedVerification({ status: 'failure', message: result.message });
+  }
+};
+
 const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificationChecker>, ref) => {
   const [status, setStatus] = useState<
     | 'uploading-photo'
@@ -823,21 +844,32 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     | 'running'
     | 'success'
     | 'failure'
+    | 'age-check'
   >('uploading-photo');
   const { appTheme } = useAppTheme();
   const [message, setMessage] = useState('Loading...');
   const [numChecks, setNumChecks] = useState(3);
   const [verifiedThings, setVerifiedThings] = useState<string[]>([]);
   const [unverifiedThings, setUnverifiedThings] = useState<string[]>([]);
+  const [ageCheckMethods, setAgeCheckMethods] = useState<AgeCheckMethod[]>([]);
+  const [ageCheckMethodIndex, setAgeCheckMethodIndex] = useState(0);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
 
   const isDone = status === 'success' || status === 'failure';
+  const ageCheckMethod = ageCheckMethods[ageCheckMethodIndex];
 
   const submit = useCallback(async () => {
+    if (status === 'age-check' && ageCheckMethod) {
+      props.setIsLoading(true);
+      onAgeCheckResult(await startAgeCheck(ageCheckMethod));
+      props.setIsLoading(false);
+      return;
+    }
+
     if (isDone) {
       props.onSubmitSuccess();
     }
-  }, [isDone]);
+  }, [isDone, status, ageCheckMethod]);
 
   useImperativeHandle(ref, () => ({ submit }), [submit]);
 
@@ -867,6 +899,10 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     setMessage(message);
     setNumChecks((n) => n + 1);
 
+    if (e.ageCheckMethods) {
+      setAgeCheckMethods(e.ageCheckMethods);
+    }
+
     const filter = (item: string | null): item is string => item !== null;
 
     setVerifiedThings([
@@ -891,47 +927,107 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   }, []);
 
   useEffect(() => {
-    return listenVerificationCameraResult(async (photo) => {
-      if (!photo) {
+    return listenLivenessResult(async (result) => {
+      if (result.type === 'cancel') {
         navigation.goBack();
-        showVerificationCamera(false);
         return;
       }
 
-      const photoSize = Math.min(photo.width, photo.height);
+      if (result.type === 'error') {
+        notifyUpdatedVerification({
+          status: 'failure',
+          message: result.state === 'CAMERA_ACCESS_ERROR'
+            ? 'Allow camera access to do the face check.'
+            : 'The face check didn’t finish. Try again.',
+        });
+        return;
+      }
 
       notifyUpdatedVerification({
         status: 'uploading-photo',
         message: 'Uploading photo',
       });
 
-      showVerificationCamera(false);
-
-      await japi(
+      const response = await japi<{ status: string, message: string }>(
         'post',
-        '/verification-selfie',
-        {
-          base64_file: {
-            position: 1,
-            base64: photo.base64,
-            top:  Math.round((photo.height - photoSize) / 2),
-            left: Math.round((photo.width  - photoSize) / 2),
-          },
-        },
-        {
-          timeout: 2 * 60 * 1000, // 2 minutes
-          showValidationToast: true,
-        }
+        `/liveness-session/${result.sessionId}/verify`,
+        undefined,
+        { maxRetries: 0 },
       );
 
-      notify('watch-verification');
+      if (response.json?.status === 'queued') {
+        notify('watch-verification');
+        return;
+      }
 
-      await api('post', '/verify', undefined, { maxRetries: 0 });
+      notifyUpdatedVerification({
+        status: 'failure',
+        message: response.json?.message ?? 'Something went wrong. Try again.',
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    return listenAgeCheckClosed(async () => {
+      onAgeCheckResult(await finishAgeCheck());
     });
   }, []);
 
   return (
     <>
+      {status === 'age-check' &&
+        <View
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            gap: 20,
+            marginLeft: 20,
+            marginRight: 20,
+          }}
+        >
+          <View style={{ gap: 10 }}>
+            <DefaultText
+              style={{
+                fontWeight: 700,
+                fontSize: 22,
+                textAlign: 'center',
+              }}
+            >
+              One More Step
+            </DefaultText>
+            <DefaultText
+              style={{
+                fontSize: 16,
+                textAlign: 'center',
+              }}
+            >
+              {message}
+            </DefaultText>
+          </View>
+          <VerticalButtonGroup
+            buttons={ageCheckMethods.map((m) => AGE_CHECK_METHOD_LABELS[m])}
+            selectedIndex={ageCheckMethodIndex}
+            onPress={setAgeCheckMethodIndex}
+            containerStyle={{
+              marginTop: 0,
+              marginLeft: 0,
+              marginRight: 0,
+              marginBottom: 0,
+              borderRadius: 10,
+            }}
+          />
+          <DefaultText
+            style={{
+              color: appTheme.hintColor,
+              textAlign: 'center',
+            }}
+          >
+            k-ID, our age verification partner, runs this check. Duolicious
+            never sees your card details or a copy of your ID, and only keeps
+            whether you passed.
+          </DefaultText>
+        </View>
+      }
       {isDone &&
         <View
           style={{
@@ -1023,7 +1119,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
           }
         </View>
       }
-      {!isDone &&
+      {!isDone && status !== 'age-check' &&
         <DefaultText
           style={{
             fontSize: 22,
@@ -1300,12 +1396,14 @@ const OptionScreenHeader = ({
   color,
   showCloseButton = true,
   showBackButton = false,
+  closeButtonSide = 'left',
 }: {
   title: string
   description: OptionGroup<OptionGroupInputs>['description']
   color: string
   showCloseButton?: boolean
   showBackButton?: boolean
+  closeButtonSide?: 'left' | 'right'
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { appTheme } = useAppTheme();
@@ -1330,7 +1428,12 @@ const OptionScreenHeader = ({
             label="Close"
             onPress={() => navigation.popToTop()}
             padding={10}
-            style={{position: 'absolute', top: 1, left: 0, zIndex: 99}}
+            style={{
+              position: 'absolute',
+              top: 1,
+              ...(closeButtonSide === 'right' ? { right: 0 } : { left: 0 }),
+              zIndex: 99,
+            }}
           >
             <Ionicons
               style={{
@@ -1545,6 +1648,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
     input,
     scrollView,
     buttonLabel,
+    closeButtonSide,
   } = thisOptionGroup;
 
   if (!input) {
@@ -1585,6 +1689,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
           color={color}
           showCloseButton={payload?.showCloseButton}
           showBackButton={payload?.showBackButton}
+          closeButtonSide={closeButtonSide}
         />
         <View
           style={{

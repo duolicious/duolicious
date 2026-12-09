@@ -1714,7 +1714,7 @@ const Body = ({
               marginBottom: 10,
             }}
           >
-            Verification is based on selfies checked by AI. Verified
+            Verification is based on face checks by AI. Verified
             photos are most accurate.
           </DefaultText>
         </>}
