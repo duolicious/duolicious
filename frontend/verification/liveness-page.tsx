@@ -8,19 +8,30 @@ declare global {
   }
 }
 
+const hostProps = () => {
+  const props = window.frameElement?.getAttribute('data-liveness');
+  return props ? JSON.parse(props) : undefined;
+};
+
+const postToHost = (message: string) => window.ReactNativeWebView
+  ? window.ReactNativeWebView.postMessage(message)
+  : window.parent.postMessage(message, window.location.origin);
+
 const LivenessPage = () => {
-  const props = window.duoLiveness;
+  const props = window.duoLiveness ?? hostProps();
 
   if (!props) {
     return null;
   }
 
   return (
-    <LivenessDetector
-      {...props}
-      onMessage={(message) =>
-        window.ReactNativeWebView?.postMessage(JSON.stringify(message))}
-    />
+    <>
+      <link rel="stylesheet" href="/amplify-ui.css" precedence="default" />
+      <LivenessDetector
+        {...props}
+        onMessage={(message) => postToHost(JSON.stringify(message))}
+      />
+    </>
   );
 };
 

@@ -1,5 +1,4 @@
 import { FaceLivenessDetectorCore } from '@aws-amplify/ui-react-liveness';
-import '@aws-amplify/ui-react/styles.css';
 import './liveness-detector.css';
 import { LivenessViewProps } from './liveness-session';
 

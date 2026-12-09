@@ -9,7 +9,7 @@
     "test": "jest --runInBand --detectOpenHandles --forceExit",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package && cp node_modules/@aws-amplify/ui-react/dist/styles.css public/amplify-ui.css"
   },
   "jest": {
     "preset": "jest-expo",
