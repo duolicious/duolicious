@@ -60,8 +60,7 @@ INSERT INTO location (
     country,
     country_code,
     subdivision_code,
-    coordinates,
-    verification_required
+    coordinates
 )
 SELECT
     short_friendly,
@@ -70,8 +69,7 @@ SELECT
     country,
     country_code,
     subdivision_code,
-    ST_SetSRID(ST_MakePoint(lon, lat), 4326),
-    verification_required
+    ST_SetSRID(ST_MakePoint(lon, lat), 4326)
 FROM
     jsonb_to_recordset(%(locations)s::JSONB) AS location(
         short_friendly TEXT,
@@ -81,17 +79,15 @@ FROM
         country_code TEXT,
         subdivision_code TEXT,
         lon FLOAT8,
-        lat FLOAT8,
-        verification_required BOOLEAN
+        lat FLOAT8
     )
-ON CONFLICT DO NOTHING
 """
 
 async def init_db() -> None:
     with open(_locations_json_file) as f:
         locations = f.read()
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with api_tx() as tx:
         if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] != 0:
             return
 

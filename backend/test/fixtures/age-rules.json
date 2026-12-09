@@ -1,0 +1,14 @@
+{
+  "GB": {
+    "challenge_age": 25,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "US-TX": {
+    "challenge_age": 25,
+    "age_check_methods": ["id", "credit-card"]
+  },
+  "BR": {
+    "challenge_age": 25,
+    "age_check_methods": ["id"]
+  }
+}

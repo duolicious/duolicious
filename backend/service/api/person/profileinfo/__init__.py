@@ -30,6 +30,8 @@ from serviceshared.gold.sql import Q_HAS_GOLD
 from service.api.person.urlslug import assign_url_slug
 from serviceshared.commonsql import *
 from serviceshared.database import api_tx
+from serviceshared.verification.agerules import verification_required_sql
+from serviceshared.verification.messages import V_QUEUED
 
 logger = logging.getLogger(__name__)
 
@@ -222,7 +224,7 @@ def _q_patch_location(location: str) -> str:
 
         required_verification_level_id = GREATEST(
             person.required_verification_level_id,
-            CASE WHEN location.verification_required THEN 2 ELSE 1 END),
+            CASE WHEN {verification_required_sql('location')} THEN 2 ELSE 1 END),
 
         location_short_friendly
             = location.short_friendly,
@@ -245,11 +247,23 @@ Q_PATCH_COORDINATES = _q_patch_location(f"""
         short_friendly,
         long_friendly,
         country,
-        verification_required
+        country_code,
+        subdivision_code
     FROM location
     ORDER BY location.coordinates <-> {SQL_POINT}
     LIMIT 1
 """)
+
+Q_REQUEUE_AGE_CHECK = f"""
+UPDATE verification_job
+SET
+    status = 'queued',
+    message = '{V_QUEUED}'
+WHERE
+    person_id = %(person_id)s
+AND
+    status = 'age-check'
+"""
 
 Q_PATCH_LOOKING_FOR = """
 UPDATE person
@@ -327,8 +341,9 @@ _PROFILE_FIELDS = {
             'ethnicity_id', 'ethnicity', 'verified_ethnicity'),
         q2=Q_UPDATE_VERIFICATION_LEVEL,
     ),
-    'location': _ProfileField(q1=Q_PATCH_LOCATION),
-    'coordinates': _ProfileField(q1=Q_PATCH_COORDINATES),
+    'location': _ProfileField(q1=Q_PATCH_LOCATION, q2=Q_REQUEUE_AGE_CHECK),
+    'coordinates': _ProfileField(
+        q1=Q_PATCH_COORDINATES, q2=Q_REQUEUE_AGE_CHECK),
     'occupation': _ProfileField(q1=_person_value_q('occupation')),
     'education': _ProfileField(q1=_person_value_q('education')),
     'height': _ProfileField(q1=_person_value_q('height_cm')),

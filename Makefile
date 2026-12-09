@@ -23,7 +23,7 @@ backend-functionality:  ## One functionality suite in a fresh test stack, e.g. S
 e2e-backend:  ## Start the backend test stack Playwright runs against, with rate limits off
 	cd backend && mkdir -p test/input \
 		&& for f in enable-mocking disable-ip-rate-limit disable-account-rate-limit; do echo 1 > test/input/$$f; done \
-		&& docker compose -f docker-compose.test.yml up -d --build api status s3mock smtp redis
+		&& docker compose -f docker-compose.test.yml up -d --build api status s3mock smtp redis rekognitionmock
 
 frontend-lint:  ## ESLint
 	cd frontend && npm run lint

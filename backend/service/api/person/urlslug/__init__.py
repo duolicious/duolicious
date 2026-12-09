@@ -6,28 +6,31 @@ import re
 
 # Profiles live at the top level of the web app (/<url_slug>), so a slug must
 # never equal one of the app's own routes or it would shadow it. This set must
-# mirror the frontend's top-level paths (see App.tsx's linking config) plus the
-# legacy URLs the web client normalizes away.
+# cover the frontend's top-level paths, which
+# frontend/navigation/reserved-slugs.test.tsx checks.
 RESERVED_SLUGS = {
+    'duolicious',
     # Top-level static routes.
     'email', 'sign-in', 'qa', 'search', 'feed', 'inbox', 'visitors', 'profile',
+    'liveness',
     # Static pages copied from duolicious.app, served from frontend/public/
     # (assets is the directory their stylesheets and images live under;
     # clubs, the other copied page, is already reserved below).
     'terms', 'privacy', 'safety', 'guidelines', 'blog', 'club', 'assets',
-    'export-data', 'tripcode',
+    'export-data', 'tripcode', 'faq', 'consumer-health-data',
     # Prefixes of multi-segment routes.
     'chat', 'gallery', 'in-depth', 'invite',
     # Nested routes under /profile and /search.
     'settings', 'clubs', 'invites', 'filters', 'edit',
     # Legacy URLs the web client rewrites to the root.
     'me', 'welcome',
-    # Not a route: the Google OAuth redirect (`app.duolicious:/oauthredirect`)
-    # is delivered to the Android app as a deep link, where it would otherwise
-    # match the top-level profile slug. The web client collapses it to the root
-    # (see linking.tsx); reserving it here stops anyone from minting a profile
-    # that the deep link would shadow.
-    'oauthredirect',
+    # Not routes: the Google OAuth redirect (`app.duolicious:/oauthredirect`)
+    # and the Spotify connect return (`app.duolicious://spotify`) are delivered
+    # to the Android app as deep links, where they would otherwise match the
+    # top-level profile slug. The app ignores them (see linking.tsx); reserving
+    # them here stops anyone from minting a profile that the deep links would
+    # shadow.
+    'oauthredirect', 'spotify',
 }
 
 # Number of randomly-suffixed candidates to try before giving up. Each attempt
@@ -43,6 +46,14 @@ _MAX_RANDOM_ATTEMPTS = 10
 # breaks the shape).
 _UUID_RE = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+
+Q_RESERVED_SLUG_PEOPLE = """
+SELECT id FROM person WHERE url_slug = ANY(%(reserved_slugs)s)
+"""
+
+Q_RESERVED_SLUG_ONBOARDEES = """
+SELECT email, name FROM onboardee WHERE url_slug = ANY(%(reserved_slugs)s)
+"""
 
 Q_SELECT_PERSON = 'SELECT name, email FROM person WHERE id = %(person_id)s'
 Q_UPDATE_PERSON_SLUG = (
@@ -163,3 +174,16 @@ async def assign_url_slug(
         dict(person_id=person_id),
         email=person['email'],
         person_id=person_id)
+
+async def rename_reserved_slugs(tx: Tx) -> None:
+    params = dict(reserved_slugs=list(RESERVED_SLUGS))
+
+    people = await (await tx.execute(Q_RESERVED_SLUG_PEOPLE, params)).fetchall()
+    for person in people:
+        await assign_url_slug(tx, person['id'])
+
+    onboardees = await (
+        await tx.execute(Q_RESERVED_SLUG_ONBOARDEES, params)).fetchall()
+    for onboardee in onboardees:
+        await reserve_onboardee_url_slug(
+            tx, onboardee['email'], onboardee['name'])

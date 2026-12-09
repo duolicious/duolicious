@@ -53,22 +53,16 @@ def process_image_as_image(
 
     return image.convert('RGB')
 
-def process_image_as_bytes(
-    base64_file: t.Base64File,
-    format: Literal['raw', 'jpeg'],
+def process_image_as_jpeg(
+    image: Image.Image,
     output_size: int | None = None,
     crop_size: CropSize | None = None,
 ) -> io.BytesIO:
-    if format == 'raw':
-        return io.BytesIO(base64_file.bytes)
-
     output_bytes = io.BytesIO()
 
-    image = process_image_as_image(base64_file.image, output_size, crop_size)
-
-    image.save(
+    process_image_as_image(image, output_size, crop_size).save(
         output_bytes,
-        format=format,
+        format='jpeg',
         quality=85,
         subsampling=2,
         progressive=True,
@@ -78,6 +72,17 @@ def process_image_as_bytes(
     output_bytes.seek(0)
 
     return output_bytes
+
+def process_image_as_bytes(
+    base64_file: t.Base64File,
+    format: Literal['raw', 'jpeg'],
+    output_size: int | None = None,
+    crop_size: CropSize | None = None,
+) -> io.BytesIO:
+    if format == 'raw':
+        return io.BytesIO(base64_file.bytes)
+
+    return process_image_as_jpeg(base64_file.image, output_size, crop_size)
 
 def compute_blurhash(image: Image.Image, crop_size: CropSize | None = None) -> object:
     image = process_image_as_image(image, output_size=32, crop_size=crop_size)

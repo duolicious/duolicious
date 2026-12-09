@@ -17,6 +17,7 @@ from serviceshared.constants import (
     LAST_ONLINE_DEFAULT_SECONDS,
     LAST_ONLINE_NOW_SECONDS,
 )
+from service.api.person.urlslug import rename_reserved_slugs
 from serviceshared.database import api_tx
 
 logger = logging.getLogger(__name__)
@@ -110,6 +111,9 @@ async def init_db() -> None:
     await maybe_run_init()
 
     await run_migrations(migrations_sql_file)
+
+    async with api_tx() as tx:
+        await rename_reserved_slugs(tx)
 
     async with api_tx() as tx:
         await tx.execute(email_domains_bad_file)
