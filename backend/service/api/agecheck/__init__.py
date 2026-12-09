@@ -56,7 +56,7 @@ async def post_age_check(
     subdivision_code = job['subdivision_code']
     rules = age_rules(country_code, subdivision_code)
 
-    if not rules or req.method not in rules.age_check_methods:
+    if req.method not in rules.age_check_methods:
         return '', 400
 
     try:

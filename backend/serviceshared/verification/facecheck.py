@@ -58,18 +58,10 @@ def age_decision(
     low: int,
     high: int,
     age_checked: bool,
-    challenge_age: int | None,
-) -> Literal['adult', 'age-check', 'underage']:
-    midpoint = (low + high) / 2
-
-    if age_checked:
-        return 'adult'
-
-    if challenge_age is not None and midpoint < challenge_age:
+    challenge_age: int,
+) -> Literal['adult', 'age-check']:
+    if not age_checked and (low + high) / 2 < challenge_age:
         return 'age-check'
-
-    if midpoint < 18:
-        return 'underage'
 
     return 'adult'
 
@@ -132,7 +124,7 @@ async def _verify_face_check(
     claimed_gender: str,
     claimed_ethnicity: str | None,
     age_checked: bool,
-    challenge_age: int | None,
+    challenge_age: int,
 ) -> VerificationResult | AgeCheckNeeded:
     proof = await get_image_bytes(proof_uuid)
 
@@ -165,9 +157,6 @@ async def _verify_face_check(
 
     if decision == 'age-check':
         return AgeCheckNeeded(raw_json=json.dumps(audit))
-
-    if decision == 'underage':
-        return failure(V_AGE, json.dumps(audit))
 
     similarities = [await _similarity(proof, uuid) for uuid in claimed_uuids]
     audit['photo_similarity'] = dict(zip(claimed_uuids, similarities))
@@ -205,7 +194,7 @@ async def verify_face_check(
     claimed_ethnicity: str | None,
     liveness_confidence: float,
     age_checked: bool,
-    challenge_age: int | None,
+    challenge_age: int,
 ) -> VerificationResult | AgeCheckNeeded:
     audit: dict[str, Json] = dict(
         liveness_confidence=liveness_confidence,

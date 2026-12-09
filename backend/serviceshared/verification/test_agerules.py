@@ -9,6 +9,7 @@ from pydantic import ValidationError
 import serviceshared.verification.agerules as agerules
 from serviceshared.verification.agerules import (
     AGE_RULES,
+    DEFAULT_AGE_RULES,
     AgeRules,
     age_rules,
     load_age_rules,
@@ -47,9 +48,9 @@ class TestAgeRules(unittest.TestCase):
         self.assertEqual(age_rules('XA', 'XA-OT'), COUNTRY)
         self.assertEqual(age_rules('XA', None), COUNTRY)
 
-    def test_no_rule_elsewhere(self) -> None:
-        self.assertIsNone(age_rules('XB', 'XB-ST'))
-        self.assertIsNone(age_rules(None, None))
+    def test_default_rule_elsewhere(self) -> None:
+        self.assertEqual(age_rules('XB', 'XB-ST'), DEFAULT_AGE_RULES)
+        self.assertEqual(age_rules(None, None), DEFAULT_AGE_RULES)
 
 
 class TestLoadAgeRules(unittest.TestCase):

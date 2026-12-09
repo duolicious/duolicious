@@ -410,7 +410,7 @@ EOF
 )"
 }
 
-test_underage_looking_fails_where_not_required () {
+test_underage_looking_gets_id_check_where_not_required () {
   setup
   assume_role user1
 
@@ -418,8 +418,12 @@ test_underage_looking_fails_where_not_required () {
 
   look_underage
 
-  wait_for_verification_result "$(unverified_result \
-    failure 'Our AI couldn’t verify your age.')"
+  wait_for_verification_result "$(age_check_result '["id"]')"
+
+  ! age_check_url credit-card || exit 1
+
+  [[ "$(age_check_url id)" == \
+    'http://localhost:3007/verify?id='*'&method=id&jurisdiction=DE-BE' ]]
 }
 
 face () {
@@ -524,5 +528,5 @@ test_age_check_pending
 test_age_check_methods_by_place
 test_no_age_check_where_not_required
 test_underage_looking_adult_gets_age_check
-test_underage_looking_fails_where_not_required
+test_underage_looking_gets_id_check_where_not_required
 test_moving_during_age_check
