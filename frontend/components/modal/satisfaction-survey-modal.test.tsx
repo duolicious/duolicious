@@ -1,5 +1,6 @@
 import { Platform, Text } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
+import { Star } from 'react-native-feather';
 import { japi } from '../../api/api';
 import {
   SatisfactionSurveyModal,
@@ -42,6 +43,13 @@ const texts = (root: ReactTestRenderer) =>
 const pressLabel = (root: ReactTestRenderer, label: string) =>
   root.root.findAll((n) => n.props['aria-label'] === label && n.props.onPress)[0]
     .props.onPress();
+
+const pointerEnter = (root: ReactTestRenderer, label: string, pointerType: string) =>
+  root.root.findAll((n) => n.props['aria-label'] === label && n.props.onPointerEnter)[0]
+    .props.onPointerEnter({ nativeEvent: { pointerType } });
+
+const filledStars = (root: ReactTestRenderer) =>
+  root.root.findAllByType(Star).filter((s) => s.props.fill !== 'none').length;
 
 const pressText = (root: ReactTestRenderer, text: string) =>
   root.root.findAll((n) => n.props.onPress && n.findAllByType(Text)
@@ -108,6 +116,28 @@ describe('SatisfactionSurveyModal', () => {
     expect(mockJapi).toHaveBeenLastCalledWith(
       'post', '/satisfaction-survey/answer', { rating: 4 });
     expect(texts(root)).toContain('Thanks!');
+  });
+
+  it('fills the stars up to the one under the mouse', async () => {
+    serverAnswers(true);
+    const root = await render();
+
+    await act(() => maybeShowSatisfactionSurvey('verification', 0));
+    expect(filledStars(root)).toBe(0);
+
+    await act(async () => pointerEnter(root, '3 stars', 'touch'));
+    expect(filledStars(root)).toBe(0);
+
+    await act(async () => pointerEnter(root, '3 stars', 'mouse'));
+    expect(filledStars(root)).toBe(3);
+
+    await act(async () => root.root
+      .findAll((n) => n.props.onPointerLeave)[0].props.onPointerLeave());
+    expect(filledStars(root)).toBe(0);
+
+    await act(async () => pointerEnter(root, '2 stars', 'mouse'));
+    await act(async () => pressLabel(root, '5 stars'));
+    expect(filledStars(root)).toBe(5);
   });
 
   it('records “Not now” as no rating', async () => {
