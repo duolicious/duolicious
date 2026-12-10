@@ -42,6 +42,7 @@ import {
 } from '../events/anonymous-answers';
 import { saveAnswer, deleteAnswer } from '../api/answer';
 import { markSearchResultsStale } from '../events/stale-search-results';
+import { listenVerificationSucceeded } from '../events/verification-succeeded';
 
 // How many questions an unauthenticated web user may answer before we ask them
 // to sign up.
@@ -410,6 +411,21 @@ const addNextProspectsInPlace = async (
     isPublic,
     answers,
   ));
+
+  callback && callback();
+};
+
+const replaceBestProspectsInPlace = async (
+  state: StackState,
+  callback?: () => void,
+) => {
+  const prospects = await fetchNBestProspects(3, true);
+
+  if (prospects.length === 0) {
+    return;
+  }
+
+  state.prospects.splice(-3, 3, ...prospects);
 
   callback && callback();
 };
@@ -967,6 +983,13 @@ const QuizCardStack = (props: {
       triggerRender,
       onTopCardChanged
     ));
+  }, []);
+
+  useEffect(() => {
+    return listenVerificationSucceeded(() => {
+      prospectUpdateQueue.addTask(() =>
+        replaceBestProspectsInPlace(stateRef, triggerRender));
+    });
   }, []);
 
   return (

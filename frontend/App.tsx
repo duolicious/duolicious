@@ -16,6 +16,7 @@ import { HomeTabs } from './components/home-tabs';
 import { SplashScreen } from './components/splash-screen';
 import { ConnectionStatusBanner } from './components/connection-status-banner';
 import { ConversationScreen } from './components/conversation-screen/conversation-screen';
+import { OptionScreen } from './components/option-screen';
 import { UtilityScreen } from './components/utility-screen';
 import { ProspectProfileScreen } from './components/prospect-profile-screen/prospect-profile-screen';
 import { GalleryScreen } from './components/gallery-screen';
@@ -176,6 +177,10 @@ const App = () => {
                   name="Invite Screen"
                   component={InviteScreen}
                   options={{ title: 'Invitation' }} />
+                <Stack.Screen
+                  name="Verification Screen"
+                  component={OptionScreen}
+                  options={{ title: 'Verification' }} />
               </Stack.Navigator>
               <ClubHosts/>
             </NavigationContainer>

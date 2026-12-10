@@ -100,7 +100,7 @@ import {
   startAgeCheck,
 } from '../verification/age-check';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { NavigationProp, ParamListBase, useNavigation } from '@react-navigation/native';
+import { NavigationProp, ParamListBase, useNavigation, useRoute } from '@react-navigation/native';
 import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -1390,6 +1390,15 @@ const InputElement = forwardRef((props: InputProps<OptionGroupInputs>, ref: Forw
   }
 });
 
+const exitWizard = (
+  navigation: NativeStackNavigationProp<ParamListBase>,
+  routeName: string,
+) => {
+  const routes = navigation.getState().routes;
+  const firstStep = routes.findLastIndex((route) => route.name !== routeName) + 1;
+  navigation.pop(routes.length - firstStep);
+};
+
 const OptionScreenHeader = ({
   title,
   description: Description,
@@ -1406,6 +1415,7 @@ const OptionScreenHeader = ({
   closeButtonSide?: 'left' | 'right'
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const route = useRoute();
   const { appTheme } = useAppTheme();
 
   return (
@@ -1426,7 +1436,7 @@ const OptionScreenHeader = ({
         {showCloseButton &&
           <IconButton
             label="Close"
-            onPress={() => navigation.popToTop()}
+            onPress={() => exitWizard(navigation, route.name)}
             padding={10}
             style={{
               position: 'absolute',
@@ -1585,7 +1595,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
     );
 
     if (nextOptionGroups.length === 0) {
-      navigation.popToTop();
+      exitWizard(navigation, route.name);
     } else {
       setOptionScreenPayload(route.name, {
         ...(payload as OptionScreenPayload),

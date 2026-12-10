@@ -52,6 +52,7 @@ import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootParamList } from '../../navigation/linking';
+import { openVerification } from '../../navigation/open-verification';
 import { assertNever, formatCount } from '../../util/util';
 import { isGifUrl } from '../../util/gif';
 import { useAppTheme } from '../../app-theme/app-theme';
@@ -258,8 +259,8 @@ const MessageStatusComponent = ({
       return;
     }
 
-    return navigation.navigate('Home', { screen: 'Profile' });
-  }, [isPressable]);
+    return openVerification(navigation);
+  }, [isPressable, navigation]);
 
   const verificationMessageText = ` Verification is free and takes just a few minutes. Press here to start.`;
 

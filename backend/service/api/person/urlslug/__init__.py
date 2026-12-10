@@ -21,7 +21,7 @@ RESERVED_SLUGS = {
     # Prefixes of multi-segment routes.
     'chat', 'gallery', 'in-depth', 'invite',
     # Nested routes under /profile and /search.
-    'settings', 'clubs', 'invites', 'filters', 'edit',
+    'settings', 'verification', 'clubs', 'invites', 'filters', 'edit',
     # Legacy URLs the web client rewrites to the root.
     'me', 'welcome',
     # Not routes: the Google OAuth redirect (`app.duolicious:/oauthredirect`)

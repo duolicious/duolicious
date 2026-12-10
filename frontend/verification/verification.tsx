@@ -3,6 +3,8 @@ import { listen, notify } from '../events/events';
 import { delay } from '../util/util';
 import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
 import { AgeCheckMethod } from './age-check';
+import { markSearchResultsStale } from '../events/stale-search-results';
+import { notifyVerificationSucceeded } from '../events/verification-succeeded';
 
 type VerificationStatus =
   | 'uploading-photo'
@@ -103,6 +105,8 @@ const verificationWatcher = async () => {
     });
 
     if (response.json.status === 'success') {
+      markSearchResultsStale();
+      notifyVerificationSucceeded();
       maybeShowSatisfactionSurvey('verification', 3000);
     }
 

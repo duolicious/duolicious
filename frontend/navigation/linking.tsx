@@ -60,11 +60,12 @@ type RootParamList = {
   'Prospect Profile Screen': NavigatorScreenParams<ProspectParamList> | undefined;
   'Gallery Screen': { photoUuid: string };
   'Invite Screen': { clubName: string };
+  'Verification Screen': undefined;
 };
 
 const SLUG_REGEX_SOURCE = '[a-z0-9_-]+';
 
-const PROFILE_SUBROUTES = ['settings', 'clubs', 'invites'];
+const PROFILE_SUBROUTES = ['settings', 'verification', 'clubs', 'invites'];
 
 const LEGACY_ROOT_PATHS = ['me', 'welcome'];
 
@@ -82,6 +83,7 @@ const UNRESTORABLE_ROUTE_NAMES = new Set([
   'Create Account Or Sign In Screen',
   'Profile Option Screen',
   'Search Filter Option Screen',
+  'Verification Screen',
   'Gallery Screen',
 ]);
 
@@ -210,6 +212,7 @@ const linkingConfig: LinkingOptions<RootParamList>['config'] = {
     'Prospect Profile Screen': prospectConfig,
     'Gallery Screen': 'gallery/:photoUuid',
     'Invite Screen': 'invite/:clubName',
+    'Verification Screen': 'profile/verification',
   },
 };
 
