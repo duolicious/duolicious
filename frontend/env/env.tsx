@@ -27,6 +27,10 @@ export const LIVENESS_PAGE_URL: string =
 export const KID_PUBLISHABLE_KEY: string =
   Constants.expoConfig?.extra?.kidPublishableKey ?? '';
 
+export const KID_FRONTEND_API_URL: string =
+  Constants.expoConfig?.extra?.kidFrontendApiUrl
+  ?? 'https://kai-api.test.k-id.com/fapi/v1';
+
 export const INVITE_URL = Constants.expoConfig?.extra?.inviteUrl
   ?? 'https://duolicious.gg';
 

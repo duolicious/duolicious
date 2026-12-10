@@ -1,4 +1,4 @@
-import type { AppThemeName } from '../app-theme/app-theme';
+import type { AppTheme } from '../app-theme/app-theme';
 
 type AgeCheckSession = {
   country_code: string
@@ -14,7 +14,7 @@ type AgeCheckMessage =
 
 type AgeCheckViewProps = {
   session: AgeCheckSession
-  themeName: AppThemeName
+  theme: AppTheme
   onMessage: (message: AgeCheckMessage) => void
 };
 

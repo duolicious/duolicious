@@ -1,16 +1,13 @@
-import { ComponentType, useEffect, useState } from 'react';
+import { Suspense, lazy } from 'react';
 import { AgeCheckViewProps } from './age-check-session';
 
-const AgeCheckView = (props: AgeCheckViewProps) => {
-  const [KidAgeCheck, setKidAgeCheck] =
-    useState<ComponentType<AgeCheckViewProps> | null>(null);
+const KidAgeCheck = lazy(() =>
+  import('./kid-age-check').then((module) => ({ default: module.KidAgeCheck })));
 
-  useEffect(() => {
-    import('./kid-age-check').then((module) =>
-      setKidAgeCheck(() => module.KidAgeCheck));
-  }, []);
-
-  return KidAgeCheck && <KidAgeCheck {...props} />;
-};
+const AgeCheckView = (props: AgeCheckViewProps) => (
+  <Suspense fallback={null}>
+    <KidAgeCheck {...props} />
+  </Suspense>
+);
 
 export { AgeCheckView };

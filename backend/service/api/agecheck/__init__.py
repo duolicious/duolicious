@@ -77,7 +77,7 @@ async def post_age_check(s: t.SessionInfo) -> Json | tuple[str, int]:
 async def post_age_check_claim(
     s: t.SessionInfo,
     req: t.PostAgeCheckClaim,
-) -> Json | tuple[str, int]:
+) -> tuple[str, int] | None:
     job = await _age_check_job(s.person_id)
 
     if not job:
@@ -94,7 +94,7 @@ async def post_age_check_claim(
             kid_verification_id=challenge_id,
         ))
 
-    return dict(status='age-check', message=V_AGE_CHECK)
+    return None
 
 
 async def post_age_check_finish(s: t.SessionInfo) -> Json | tuple[str, int]:

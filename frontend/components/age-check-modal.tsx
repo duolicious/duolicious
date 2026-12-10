@@ -14,7 +14,7 @@ import {
 
 const AgeCheckModal = () => {
   const [session, setSession] = useState<AgeCheckSession | null>(null);
-  const { appThemeName } = useAppTheme();
+  const { appTheme } = useAppTheme();
 
   useEffect(() => {
     return listenAgeCheckSession((s) => setSession(s ?? null));
@@ -43,7 +43,7 @@ const AgeCheckModal = () => {
     <VerificationModalFrame onPressClose={onClose}>
       <AgeCheckView
         session={session}
-        themeName={appThemeName}
+        theme={appTheme}
         onMessage={onMessage}
       />
     </VerificationModalFrame>

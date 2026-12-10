@@ -242,8 +242,7 @@ start_age_check () {
 
   [[ "$(jc POST /age-check | jq -S .)" == "$(age_check_props US US-TX)" ]]
 
-  [[ "$(claim_age_check | jq -S .)" == "$(jq -nS \
-    '{status: "age-check", message: "Confirm you’re 18 or older to finish getting verified."}')" ]]
+  claim_age_check
 
   local challenge_id
   challenge_id=$(q "select kid_verification_id from verification_job")
