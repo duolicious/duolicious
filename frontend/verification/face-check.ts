@@ -277,23 +277,35 @@ const startFaceCheck = (
     context.strokeStyle = theme.text;
     context.lineWidth = 3;
     context.stroke();
-    video.style.visibility = 'visible';
   };
 
   const run = async () => {
     showHint('Connecting…');
 
-    camera = await navigator.mediaDevices.getUserMedia({
+    const openCamera = (deviceId?: string) => navigator.mediaDevices.getUserMedia({
       video: {
         width: { min: 320, ideal: 640 },
         height: { min: 240, ideal: 480 },
         frameRate: { min: 15, ideal: 30, max: 60 },
         facingMode: 'user',
+        deviceId: deviceId && { exact: deviceId },
       },
       audio: false,
     }).catch(() => {
       throw new FaceCheckError('CAMERA_ACCESS_ERROR');
     });
+    const isVirtual = (label: string) => label.toLowerCase().includes('virtual');
+
+    camera = await openCamera();
+    if (camera.getVideoTracks().some((track) => isVirtual(track.label))) {
+      camera.getTracks().forEach((track) => track.stop());
+      const realCamera = (await navigator.mediaDevices.enumerateDevices())
+        .find((device) => device.kind === 'videoinput' && !isVirtual(device.label));
+      if (!realCamera) {
+        throw new FaceCheckError('CAMERA_ACCESS_ERROR');
+      }
+      camera = await openCamera(realCamera.deviceId);
+    }
     video.srcObject = camera;
     await video.play();
     const { videoWidth: width, videoHeight: height } = video;
@@ -355,6 +367,7 @@ const startFaceCheck = (
     };
 
     const faceDetector = await detector;
+    video.style.visibility = 'visible';
     const oneFace = async () => {
       const faces = await detectFaces(faceDetector, video);
       if (faces.length !== 1) {
