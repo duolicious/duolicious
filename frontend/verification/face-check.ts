@@ -178,9 +178,12 @@ const startFaceCheck = (
   Object.assign(hint.style, {
     position: 'absolute',
     top: '50%',
-    left: '0',
-    right: '0',
-    textAlign: 'center',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    padding: '6px 14px',
+    borderRadius: '999px',
+    whiteSpace: 'nowrap',
+    backgroundColor: theme.background,
     fontFamily: 'MontserratRegular, sans-serif',
     fontSize: '18px',
     color: theme.text,
@@ -193,6 +196,18 @@ const startFaceCheck = (
   const showHint = (text: string, top = '50%') => {
     hint.textContent = text;
     hint.style.top = top;
+  };
+
+  const videoLayout = () => {
+    const scale = Math.min(
+      root.clientWidth / video.videoWidth,
+      root.clientHeight / video.videoHeight,
+    );
+    return {
+      scale,
+      left: (root.clientWidth - video.videoWidth * scale) / 2,
+      top: (root.clientHeight - video.videoHeight * scale) / 2,
+    };
   };
 
   let stopped = false;
@@ -243,16 +258,13 @@ const startFaceCheck = (
     }
     canvas.width = canvas.clientWidth;
     canvas.height = canvas.clientHeight;
-    const scale = Math.min(
-      canvas.width / video.videoWidth,
-      canvas.height / video.videoHeight,
-    );
+    const { scale, left, top } = videoLayout();
     context.fillStyle = theme.background;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.beginPath();
     context.ellipse(
-      (canvas.width - video.videoWidth * scale) / 2 + oval.flippedCenterX * scale,
-      (canvas.height - video.videoHeight * scale) / 2 + oval.centerY * scale,
+      left + oval.flippedCenterX * scale,
+      top + oval.centerY * scale,
       oval.width * scale / 2,
       oval.height * scale / 2,
       0,
@@ -284,6 +296,8 @@ const startFaceCheck = (
     video.srcObject = camera;
     await video.play();
     const { videoWidth: width, videoHeight: height } = video;
+    video.width = width;
+    video.height = height;
 
     const detector = loadDetector();
 
@@ -333,7 +347,11 @@ const startFaceCheck = (
       width: need(parameters.Width),
       height: need(parameters.Height),
     };
-    const hintTop = `${(oval.centerY - oval.height / 2) / height * 100}%`;
+
+    const ovalHintTop = () => {
+      const { scale, top } = videoLayout();
+      return `${top + (oval.centerY - oval.height / 2) * scale + 24}px`;
+    };
 
     const faceDetector = await detector;
     const oneFace = async () => {
@@ -417,7 +435,7 @@ const startFaceCheck = (
         (target.left > box.left && target.right > box.right) ||
         (box.left > target.left && box.right > target.right)
       ) {
-        showHint('Center your face in the oval', hintTop);
+        showHint('Center your face in the oval', ovalHintTop());
         return null;
       }
       if (
@@ -427,11 +445,11 @@ const startFaceCheck = (
       ) {
         return face;
       }
-      showHint('Move closer', hintTop);
+      showHint('Move closer', ovalHintTop());
       return null;
     });
 
-    showHint('Hold still', hintTop);
+    showHint('Hold still', ovalHintTop());
     await delay(1000);
 
     const colors = need(challenge.ColorSequences).map((color) => ({
