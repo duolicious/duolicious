@@ -2,6 +2,8 @@ Q_AGE_CHECK_JOB = """
 SELECT
     verification_job.id,
     verification_job.kid_verification_id,
+    person.date_of_birth,
+    person.email,
     location.country_code,
     location.subdivision_code
 FROM

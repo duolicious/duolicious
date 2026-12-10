@@ -1,22 +1,31 @@
 import { startFaceCheck } from './face-check';
-import { LivenessViewProps } from './liveness-session';
+import { LivenessMessage, LivenessViewProps } from './liveness-session';
+import { AgeCheckMessage, AgeCheckViewProps } from './age-check-session';
 
 declare global {
   interface Window {
     duoLiveness?: Omit<LivenessViewProps, 'onMessage'>
+    duoAgeCheck?: Omit<AgeCheckViewProps, 'onMessage'>
     ReactNativeWebView?: { postMessage: (message: string) => void }
   }
 }
 
-const mountLivenessPage = (root: HTMLElement) => {
-  const props = window.duoLiveness;
+const postMessage = (message: LivenessMessage | AgeCheckMessage) =>
+  window.ReactNativeWebView?.postMessage(JSON.stringify(message));
 
-  if (!props) {
+const mountLivenessPage = async (root: HTMLElement) => {
+  const ageCheck = window.duoAgeCheck;
+  const liveness = window.duoLiveness;
+
+  if (ageCheck) {
+    const { mountAgeCheck } = await import('./age-check-page');
+    mountAgeCheck(root, { ...ageCheck, onMessage: postMessage });
     return;
   }
 
-  startFaceCheck(root, props, (message) =>
-    window.ReactNativeWebView?.postMessage(JSON.stringify(message)));
+  if (liveness) {
+    startFaceCheck(root, liveness, postMessage);
+  }
 };
 
 export { mountLivenessPage };

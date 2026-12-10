@@ -22,8 +22,8 @@ LOCATIONS = (
     Path(agerules.__file__).parents[2] / 'locations' / 'locations.json')
 
 
-COUNTRY = AgeRules(challenge_age=21, age_check_methods=('id', 'credit-card'))
-STATE = AgeRules(challenge_age=25, age_check_methods=('id',))
+COUNTRY = AgeRules(challenge_age=21)
+STATE = AgeRules(challenge_age=25)
 
 GB = '"challenge_age": 25'
 
@@ -55,16 +55,16 @@ class TestAgeRules(unittest.TestCase):
 
 class TestLoadAgeRules(unittest.TestCase):
     def test_loads_rules(self) -> None:
-        rules = load('{"GB": {%s, "age_check_methods": ["id"]}}' % GB)
-        self.assertEqual(rules['GB'].age_check_methods, ('id',))
+        rules = load('{"GB": {%s}}' % GB)
+        self.assertEqual(rules['GB'].challenge_age, 25)
 
-    def test_rejects_unknown_method(self) -> None:
+    def test_rejects_challenge_age_under_18(self) -> None:
         with self.assertRaises(ValidationError):
-            load('{"GB": {%s, "age_check_methods": ["selfie"]}}' % GB)
+            load('{"GB": {"challenge_age": 17}}')
 
     def test_rejects_bad_place_code(self) -> None:
         with self.assertRaises(ValidationError):
-            load('{"England": {%s, "age_check_methods": ["id"]}}' % GB)
+            load('{"England": {%s}}' % GB)
 
 
     def test_bundled_rules_load(self) -> None:

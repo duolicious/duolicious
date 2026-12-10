@@ -190,17 +190,37 @@ EOF
 }
 
 age_check_result () {
-  local methods=$1
-
   unverified_result \
-    age-check 'Confirm you’re 18 or older to finish getting verified.' \
-    | jq --argjson methods "$methods" '. + { age_check_methods: $methods }'
+    age-check 'Confirm you’re 18 or older to finish getting verified.'
 }
 
-age_check_url () {
-  local response
-  response=$(jc POST /age-check -d "{ \"method\": \"$1\" }") || return 1
-  jq -r .url <<< "$response"
+age_check_props () {
+  local country_code=$1
+  local subdivision_code=$2
+  local challenge_id=${3:-null}
+  local date_of_birth
+  local email
+
+  date_of_birth=$(q "select date_of_birth from person where name = 'user1'")
+  email=$(q "select email from person where name = 'user1'")
+
+  jq -nS \
+    --arg country_code "$country_code" \
+    --arg subdivision_code "$subdivision_code" \
+    --arg date_of_birth "$date_of_birth" \
+    --arg email "$email" \
+    --argjson challenge_id "$challenge_id" \
+    '{
+      country_code: $country_code,
+      subdivision_code: $subdivision_code,
+      date_of_birth: $date_of_birth,
+      email: $email,
+      challenge_id: $challenge_id
+    }'
+}
+
+claim_age_check () {
+  jc POST /age-check/claim -d '{ "claim_token": "kclm_test" }'
 }
 
 reach_age_check () {
@@ -216,19 +236,25 @@ start_age_check () {
 
   reach_age_check
 
-  wait_for_verification_result "$(age_check_result '["id", "credit-card"]')"
+  wait_for_verification_result "$(age_check_result)"
 
   ! jc POST /age-check/finish || exit 1
-  ! age_check_url selfie || exit 1
 
-  [[ "$(age_check_url credit-card)" == \
-    'http://localhost:3007/verify?id='*'&method=credit-card&jurisdiction=US-TX' ]]
-  [[ "$(age_check_url id)" == \
-    'http://localhost:3007/verify?id='*'&method=id&jurisdiction=US-TX' ]]
+  [[ "$(jc POST /age-check | jq -S .)" == "$(age_check_props US US-TX)" ]]
+
+  [[ "$(claim_age_check | jq -S .)" == "$(jq -nS \
+    '{status: "age-check", message: "Confirm you’re 18 or older to finish getting verified."}')" ]]
+
+  local challenge_id
+  challenge_id=$(q "select kid_verification_id from verification_job")
+
+  [[ "$(jc POST /age-check | jq -S .)" == \
+    "$(age_check_props US US-TX "\"$challenge_id\"")" ]]
 
   assume_role user2
 
-  ! age_check_url id || exit 1
+  ! jc POST /age-check || exit 1
+  ! claim_age_check || exit 1
   ! jc POST /age-check/finish || exit 1
 
   assume_role user1
@@ -259,7 +285,7 @@ EOF
 )"
 }
 
-test_age_check_methods_by_place () {
+test_age_check_jurisdiction_by_place () {
   setup
   assume_role user1
 
@@ -267,18 +293,15 @@ test_age_check_methods_by_place () {
 
   reach_age_check
 
-  wait_for_verification_result "$(age_check_result '["id"]')"
+  wait_for_verification_result "$(age_check_result)"
 
-  ! age_check_url credit-card || exit 1
-
-  [[ "$(age_check_url id)" == \
-    'http://localhost:3007/verify?id='*'&method=id&jurisdiction=BR-SP' ]]
+  [[ "$(jc POST /age-check | jq -S .)" == "$(age_check_props BR BR-SP)" ]]
 }
 
 test_age_check_pass () {
   start_age_check
 
-  echo '{ "status": "PASS", "method": "id-document" }' | set_kid_response
+  echo '{ "status": "PASS", "verifiedAge": 30 }' | set_kid_response
 
   [[ "$(jc POST /age-check/finish | jq -S .)" == "$(jq -nS \
     '{status: "queued", message: "Finishing your verification."}')" ]]
@@ -305,9 +328,9 @@ EOF
 test_age_check_pass_found_on_restart () {
   start_age_check
 
-  echo '{ "status": "PASS", "method": "id-document" }' | set_kid_response
+  echo '{ "status": "PASS", "verifiedAge": 30 }' | set_kid_response
 
-  [[ "$(jc POST /age-check -d '{ "method": "id" }' | jq -S .)" == "$(jq -nS \
+  [[ "$(jc POST /age-check | jq -S .)" == "$(jq -nS \
     '{status: "queued", message: "Finishing your verification."}')" ]]
 
   wait_for_verification_result "$(cat <<EOF
@@ -330,14 +353,24 @@ EOF
 test_age_check_fail () {
   start_age_check
 
-  echo '{ "status": "FAIL", "failureReason": "age-criteria-not-met" }' \
-    | set_kid_response
+  echo '{ "status": "FAIL" }' | set_kid_response
 
   [[ "$(jc POST /age-check/finish | jq -S .)" == "$(jq -nS \
     '{status: "failure", message: "Our AI couldn’t verify your age."}')" ]]
 
   wait_for_verification_result "$(unverified_result \
     failure 'Our AI couldn’t verify your age.')"
+}
+
+test_age_check_pass_under_18 () {
+  start_age_check
+
+  echo '{ "status": "PASS", "verifiedAge": 17 }' | set_kid_response
+
+  [[ "$(jc POST /age-check/finish | jq -S .)" == "$(jq -nS \
+    '{status: "failure", message: "Our AI couldn’t verify your age."}')" ]]
+
+  [[ "$(q "select age_checked from verification_job")" == f ]]
 }
 
 test_age_check_pending () {
@@ -348,7 +381,7 @@ test_age_check_pending () {
   [[ "$(jc POST /age-check/finish | jq -S .)" == "$(jq -nS \
     '{status: "age-check", message: "Confirm you’re 18 or older to finish getting verified."}')" ]]
 
-  wait_for_verification_result "$(age_check_result '["id", "credit-card"]')"
+  wait_for_verification_result "$(age_check_result)"
 }
 
 test_moving_during_age_check () {
@@ -386,10 +419,10 @@ test_underage_looking_adult_gets_age_check () {
 
   look_underage
 
-  wait_for_verification_result "$(age_check_result '["id", "credit-card"]')"
+  wait_for_verification_result "$(age_check_result)"
 
-  age_check_url id
-  echo '{ "status": "PASS", "method": "id-document" }' | set_kid_response
+  claim_age_check
+  echo '{ "status": "PASS", "verifiedAge": 30 }' | set_kid_response
 
   jc POST /age-check/finish
 
@@ -410,7 +443,7 @@ EOF
 )"
 }
 
-test_underage_looking_gets_id_check_where_not_required () {
+test_underage_looking_gets_age_check_where_not_required () {
   setup
   assume_role user1
 
@@ -418,12 +451,9 @@ test_underage_looking_gets_id_check_where_not_required () {
 
   look_underage
 
-  wait_for_verification_result "$(age_check_result '["id"]')"
+  wait_for_verification_result "$(age_check_result)"
 
-  ! age_check_url credit-card || exit 1
-
-  [[ "$(age_check_url id)" == \
-    'http://localhost:3007/verify?id='*'&method=id&jurisdiction=DE-BE' ]]
+  [[ "$(jc POST /age-check | jq -S .)" == "$(age_check_props DE DE-BE)" ]]
 }
 
 face () {
@@ -524,9 +554,10 @@ test_failure \
 test_age_check_pass
 test_age_check_pass_found_on_restart
 test_age_check_fail
+test_age_check_pass_under_18
 test_age_check_pending
-test_age_check_methods_by_place
+test_age_check_jurisdiction_by_place
 test_no_age_check_where_not_required
 test_underage_looking_adult_gets_age_check
-test_underage_looking_gets_id_check_where_not_required
+test_underage_looking_gets_age_check_where_not_required
 test_moving_during_age_check

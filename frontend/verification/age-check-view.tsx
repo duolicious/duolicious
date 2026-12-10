@@ -1,25 +1,16 @@
 import { WebView } from 'react-native-webview';
+import { LIVENESS_PAGE_URL } from '../env/env';
+import { AgeCheckViewProps } from './age-check-session';
 
-const DONE = 'age-check-done';
-
-const FORWARD_RESULT = `
-  window.addEventListener('message', (event) => {
-    if (event.data && event.data.eventType === 'Verification.Result') {
-      window.ReactNativeWebView.postMessage('${DONE}');
-    }
-  });
-  true;
-`;
-
-const AgeCheckView = ({ url, onDone }: { url: string, onDone: () => void }) => (
+const AgeCheckView = ({ onMessage, ...props }: AgeCheckViewProps) => (
   <WebView
-    source={{ uri: url }}
-    injectedJavaScriptBeforeContentLoaded={FORWARD_RESULT}
-    mediaCapturePermissionGrantType="grantIfSameHostElseDeny"
-    allowsInlineMediaPlayback
-    mediaPlaybackRequiresUserAction={false}
+    source={{ uri: LIVENESS_PAGE_URL }}
+    originWhitelist={[new URL(LIVENESS_PAGE_URL).origin]}
+    injectedJavaScriptBeforeContentLoaded={
+      `window.duoAgeCheck = ${JSON.stringify(props)}; true;`
+    }
     style={{ backgroundColor: 'transparent' }}
-    onMessage={(event) => event.nativeEvent.data === DONE && onDone()}
+    onMessage={(event) => onMessage(JSON.parse(event.nativeEvent.data))}
   />
 );
 

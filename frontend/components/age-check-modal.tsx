@@ -1,30 +1,51 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAppTheme } from '../app-theme/app-theme';
 import { VerificationModalFrame } from './verification-modal-frame';
 import { AgeCheckView } from '../verification/age-check-view';
 import {
-  listenAgeCheckUrl,
+  AgeCheckMessage,
+  AgeCheckSession,
+} from '../verification/age-check-session';
+import {
+  claimAgeCheck,
+  listenAgeCheckSession,
   notifyAgeCheckClosed,
 } from '../verification/age-check';
 
 const AgeCheckModal = () => {
-  const [url, setUrl] = useState<string | null>(null);
+  const [session, setSession] = useState<AgeCheckSession | null>(null);
+  const { appThemeName } = useAppTheme();
 
   useEffect(() => {
-    return listenAgeCheckUrl((u) => setUrl(u ?? null));
+    return listenAgeCheckSession((s) => setSession(s ?? null));
   }, []);
 
   const onClose = useCallback(() => {
-    setUrl(null);
+    setSession(null);
     notifyAgeCheckClosed();
   }, []);
 
-  if (!url) {
+  const onMessage = useCallback((message: AgeCheckMessage) => {
+    if (message.type === 'claim') {
+      claimAgeCheck(message.claimToken);
+    }
+
+    if (message.type === 'done') {
+      onClose();
+    }
+  }, [onClose]);
+
+  if (!session) {
     return null;
   }
 
   return (
     <VerificationModalFrame onPressClose={onClose}>
-      <AgeCheckView url={url} onDone={onClose} />
+      <AgeCheckView
+        session={session}
+        themeName={appThemeName}
+        onMessage={onMessage}
+      />
     </VerificationModalFrame>
   );
 };

@@ -56,7 +56,8 @@ Runtime configuration is provided to the app through Expo `extra` values (see `a
 - `DUO_IMAGES_URL` – images CDN/base URL
 - `DUO_AUDIO_URL` – audio CDN/base URL
 - `DUO_PARTNER_URL` – partner portal URL
-- `DUO_LIVENESS_PAGE_URL` – web page the native apps load for the verification face check
+- `DUO_LIVENESS_PAGE_URL` – web page the native apps load for the verification face check and age check
+- `DUO_KID_PUBLISHABLE_KEY` – k-ID Kai publishable key (`kgp_test_…` or `kgp_live_…`) for the verification age check
 - `DUO_INVITE_URL` – invite landing page URL
 - `DUO_WEB_VERSION` – web build/version identifier
 - `DUO_KLIPY_API_KEY` – Klipy API key for GIFs

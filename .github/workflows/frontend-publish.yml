@@ -75,6 +75,7 @@ jobs:
           DUO_APPLE_WEB_CLIENT_ID: app.duolicious.web
           DUO_APPLE_REDIRECT_URI: https://api.duolicious.app/auth/apple/callback
           DUO_WEB_PUSH_VAPID_PUBLIC_KEY: BJx_Sk1NPo2v0FLbd3QSrJHe0Q5xZxUEJGVvDMUVn4DKDRaTkDeZsfkDN_hxtLYWd2gbqYt0TD_gqVDwmODoO0E
+          DUO_KID_PUBLISHABLE_KEY: ${{ vars.DUO_KID_PUBLISHABLE_KEY }}
       # The app build serves duolicious.app: the duolicious-website
       # Pages project has the apex domain attached, and publishing the app
       # there is what replaced the old static website (see the website

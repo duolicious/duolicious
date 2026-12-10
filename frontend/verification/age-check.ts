@@ -1,24 +1,20 @@
 import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { SomethingWentWrongToast } from '../components/toast';
+import { AgeCheckSession } from './age-check-session';
 
-const EVENT_KEY_URL = 'age-check-url';
+const EVENT_KEY_SESSION = 'age-check-session';
 const EVENT_KEY_CLOSED = 'age-check-closed';
-
-type AgeCheckMethod = 'id' | 'credit-card';
 
 type AgeCheckResult = {
   status: 'queued' | 'failure' | 'age-check'
   message: string
 };
 
-const startAgeCheck = async (
-  method: AgeCheckMethod
-): Promise<AgeCheckResult | undefined> => {
-  const response = await japi<{ url: string } | AgeCheckResult>(
+const startAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
+  const response = await japi<AgeCheckSession | AgeCheckResult>(
     'post',
     '/age-check',
-    { method },
   );
 
   if (!response.ok || !response.json) {
@@ -26,12 +22,24 @@ const startAgeCheck = async (
     return undefined;
   }
 
-  if ('url' in response.json) {
-    notify<string>(EVENT_KEY_URL, response.json.url);
+  if ('country_code' in response.json) {
+    notify<AgeCheckSession>(EVENT_KEY_SESSION, response.json);
     return undefined;
   }
 
   return response.json;
+};
+
+const claimAgeCheck = async (claimToken: string) => {
+  const response = await japi(
+    'post',
+    '/age-check/claim',
+    { claim_token: claimToken },
+  );
+
+  if (!response.ok) {
+    notify('toast', SomethingWentWrongToast);
+  }
 };
 
 const finishAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
@@ -50,8 +58,10 @@ const finishAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
   return response.json;
 };
 
-const listenAgeCheckUrl = (f: (url: string | undefined) => void) => {
-  return listen<string>(EVENT_KEY_URL, f);
+const listenAgeCheckSession = (
+  f: (session: AgeCheckSession | undefined) => void
+) => {
+  return listen<AgeCheckSession>(EVENT_KEY_SESSION, f);
 };
 
 const notifyAgeCheckClosed = () => {
@@ -63,11 +73,11 @@ const listenAgeCheckClosed = (f: () => Promise<void>) => {
 };
 
 export {
-  AgeCheckMethod,
   AgeCheckResult,
+  claimAgeCheck,
   finishAgeCheck,
   listenAgeCheckClosed,
-  listenAgeCheckUrl,
+  listenAgeCheckSession,
   notifyAgeCheckClosed,
   startAgeCheck,
 };

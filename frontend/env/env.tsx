@@ -24,6 +24,9 @@ export const LIVENESS_PAGE_URL: string =
   Constants.expoConfig?.extra?.livenessPageUrl
   ?? 'http://localhost:8081/liveness';
 
+export const KID_PUBLISHABLE_KEY: string =
+  Constants.expoConfig?.extra?.kidPublishableKey ?? '';
+
 export const INVITE_URL = Constants.expoConfig?.extra?.inviteUrl
   ?? 'https://duolicious.gg';
 

@@ -4,51 +4,56 @@ from pydantic import BaseModel
 
 from serviceshared.duoenv.api import KID_API_KEY, KID_API_URL
 from serviceshared.httpxclient import make_http_client
-from serviceshared.verification.agerules import AgeCheckMethod
 
 
-class AgeCheck(BaseModel):
-    id: str
-    url: str
+class Claim(BaseModel):
+    challengeId: str
 
 
-class AgeCheckStatus(BaseModel):
+class ChallengeStatus(BaseModel):
     status: Literal['PENDING', 'IN_PROGRESS', 'PASS', 'FAIL']
-    method: str | None = None
-    failureReason: str | None = None
+    sessionId: str | None = None
+
+
+class AgeVerification(BaseModel):
+    verifiedAge: int
+
+
+class Session(BaseModel):
+    ageVerification: AgeVerification | None = None
 
 
 _HEADERS = {'Authorization': f'Bearer {KID_API_KEY}'}
 
-_ENDPOINTS: dict[AgeCheckMethod, str] = {
-    'id': 'perform-id-verification',
-    'credit-card': 'perform-credit-card-verification',
-}
 
-
-async def start_age_check(
-    jurisdiction: str,
-    method: AgeCheckMethod,
-) -> AgeCheck:
+async def claim(claim_token: str) -> Claim:
     async with make_http_client() as client:
         response = await client.post(
-            f'{KID_API_URL}/age-verification/{_ENDPOINTS[method]}',
+            f'{KID_API_URL}/client/claim',
             headers=_HEADERS,
-            json=dict(
-                jurisdiction=jurisdiction,
-                criteria=dict(ageCategory='ADULT'),
-            ),
+            json=dict(claimToken=claim_token),
         )
     response.raise_for_status()
-    return AgeCheck.model_validate(response.json())
+    return Claim.model_validate(response.json())
 
 
-async def get_age_check_status(verification_id: str) -> AgeCheckStatus:
+async def get_challenge_status(challenge_id: str) -> ChallengeStatus:
     async with make_http_client() as client:
         response = await client.get(
-            f'{KID_API_URL}/age-verification/get-status',
+            f'{KID_API_URL}/challenge/get-status',
             headers=_HEADERS,
-            params=dict(id=verification_id),
+            params=dict(challengeId=challenge_id),
         )
     response.raise_for_status()
-    return AgeCheckStatus.model_validate(response.json())
+    return ChallengeStatus.model_validate(response.json())
+
+
+async def get_session(session_id: str) -> Session:
+    async with make_http_client() as client:
+        response = await client.get(
+            f'{KID_API_URL}/session/get',
+            headers=_HEADERS,
+            params=dict(sessionId=session_id),
+        )
+    response.raise_for_status()
+    return Session.model_validate(response.json())
