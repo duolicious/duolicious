@@ -304,17 +304,24 @@ const startFaceCheck = (
       LivenessRequestStream: requests(),
     }));
     const events = need(response.LivenessResponseStream)[Symbol.asyncIterator]();
-    const nextEvent = async (): Promise<LivenessResponseStream> => {
-      const { done, value } = await events.next();
-      if (done) {
-        throw new FaceCheckError('SERVER_ERROR');
+    const waitFor = async <K extends 'ServerSessionInformationEvent' | 'DisconnectionEvent'>(
+      key: K,
+    ): Promise<NonNullable<LivenessResponseStream[K]>> => {
+      for (;;) {
+        const { done, value } = await events.next();
+        if (done) {
+          throw new FaceCheckError('SERVER_ERROR');
+        }
+        const event = value[key];
+        if (event) {
+          return event;
+        }
       }
-      return value;
     };
 
     const challenge = need(
-      (await nextEvent()).ServerSessionInformationEvent
-        ?.SessionInformation?.Challenge?.FaceMovementAndLightChallenge,
+      (await waitFor('ServerSessionInformationEvent'))
+        .SessionInformation?.Challenge?.FaceMovementAndLightChallenge,
     );
     const config = need(challenge.ChallengeConfig);
     const ratio = need(config.OvalHeightWidthRatio);
@@ -486,9 +493,7 @@ const startFaceCheck = (
     });
     send({ VideoEvent: { VideoChunk: new Uint8Array(), TimestampMillis: Date.now() } });
 
-    if (!(await nextEvent()).DisconnectionEvent) {
-      throw new FaceCheckError('SERVER_ERROR');
-    }
+    await waitFor('DisconnectionEvent');
   };
 
   const stop = () => {
