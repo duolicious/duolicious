@@ -88,10 +88,13 @@ const SatisfactionSurveyModal = () => {
   const { appTheme } = useAppTheme();
   const [visible, setVisible] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
+  const [hoveredStar, setHoveredStar] = useState<number | null>(null);
+  const filledStars = rating ?? hoveredStar ?? 0;
 
   useEffect(() => listen<boolean>(EVENT, (shown) => {
     setVisible(shown ?? false);
     setRating(null);
+    setHoveredStar(null);
   }), []);
 
   const dismiss = useCallback(() => {
@@ -161,6 +164,7 @@ const SatisfactionSurveyModal = () => {
               : 'That helps us make Duolicious better.'}
           </DefaultText>
           <View
+            onPointerLeave={() => setHoveredStar(null)}
             style={{
               flexDirection: 'row',
               justifyContent: 'center',
@@ -173,6 +177,11 @@ const SatisfactionSurveyModal = () => {
                 role="button"
                 aria-label={star === 1 ? '1 star' : `${star} stars`}
                 onPress={() => rate(star)}
+                onPointerEnter={(e) => {
+                  if (e.nativeEvent.pointerType !== 'touch') {
+                    setHoveredStar(star);
+                  }
+                }}
                 style={{
                   width: 48,
                   height: 48,
@@ -182,7 +191,7 @@ const SatisfactionSurveyModal = () => {
               >
                 <Star
                   stroke={appTheme.brandColor}
-                  fill={rating !== null && star <= rating ? appTheme.brandColor : 'none'}
+                  fill={star <= filledStars ? appTheme.brandColor : 'none'}
                   strokeWidth={2}
                   width={36}
                   height={36}
