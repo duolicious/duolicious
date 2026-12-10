@@ -11,6 +11,7 @@ import {
   EV_CHAT_WS_RECEIVE,
 } from '../../websocket-layer';
 import { awaitFocusedConversationFetch } from '../../conversation-priority';
+import { listenVerificationSucceeded } from '../../../events/verification-succeeded';
 
 // Event keys
 const EVENT_NUM_VISITORS = 'num-visitors';
@@ -383,12 +384,13 @@ listen(
 
 listen(EV_CHAT_WS_RECEIVE, onReceive);
 
+listenVerificationSucceeded(requestVisitorsSnapshot);
+
 export {
   DataItem,
   SectionKey,
   markVisitorChecked,
   markVisitorsChecked,
-  requestVisitorsSnapshot,
   suppressYouVisitedReorder,
   useLastVisitedAt,
   useNumVisitors,

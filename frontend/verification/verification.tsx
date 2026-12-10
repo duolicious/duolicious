@@ -4,7 +4,7 @@ import { delay } from '../util/util';
 import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
 import { AgeCheckMethod } from './age-check';
 import { markSearchResultsStale } from '../events/stale-search-results';
-import { requestVisitorsSnapshot } from '../chat/application-layer/hooks/visitors';
+import { notifyVerificationSucceeded } from '../events/verification-succeeded';
 
 type VerificationStatus =
   | 'uploading-photo'
@@ -106,7 +106,7 @@ const verificationWatcher = async () => {
 
     if (response.json.status === 'success') {
       markSearchResultsStale();
-      requestVisitorsSnapshot();
+      notifyVerificationSucceeded();
       maybeShowSatisfactionSurvey('verification', 3000);
     }
 

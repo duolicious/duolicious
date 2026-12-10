@@ -146,4 +146,16 @@ describe('visitor badge count', () => {
     });
     expect(lastEvent<DataItem>('visited_you-visitor-1')?.is_new).toBe(false);
   });
+
+  test('a successful verification asks for a fresh snapshot', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { send } = require('../../websocket-layer');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { notifyVerificationSucceeded } = require('../../../events/verification-succeeded');
+
+    notifyVerificationSucceeded();
+    await Promise.resolve();
+
+    expect(send).toHaveBeenCalledWith({ data: { duo_query_visitors: null } });
+  });
 });
