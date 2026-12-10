@@ -173,7 +173,7 @@ const startFaceCheck = (
       height: '100%',
     });
   }
-  Object.assign(video.style, { objectFit: 'contain', transform: 'scaleX(-1)' });
+  Object.assign(video.style, { objectFit: 'contain', transform: 'scaleX(-1)', visibility: 'hidden' });
   Object.assign(flash.style, { display: 'none', opacity: '0.9' });
   Object.assign(hint.style, {
     position: 'absolute',
@@ -277,6 +277,7 @@ const startFaceCheck = (
     context.strokeStyle = theme.text;
     context.lineWidth = 3;
     context.stroke();
+    video.style.visibility = 'visible';
   };
 
   const run = async () => {
