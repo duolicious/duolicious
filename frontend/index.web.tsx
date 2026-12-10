@@ -1,19 +1,13 @@
 import { registerRootComponent } from 'expo';
-import { lazy, Suspense } from 'react';
 import { loadFonts } from './app-startup/fonts';
 import { LIVENESS_PATH } from './verification/liveness-path';
 
-const LivenessPage = lazy(() => import('./verification/liveness-page'));
+const root = document.getElementById('root');
 
-const LivenessRoot = () => (
-  <Suspense>
-    <LivenessPage />
-  </Suspense>
-);
-
-if (window.location.pathname === `/${LIVENESS_PATH}`) {
+if (window.location.pathname === `/${LIVENESS_PATH}` && root) {
   loadFonts();
-  registerRootComponent(LivenessRoot);
+  import('./verification/liveness-page')
+    .then(({ mountLivenessPage }) => mountLivenessPage(root));
 } else {
   registerRootComponent(require('./App').default);
 }
