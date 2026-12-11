@@ -15,30 +15,30 @@ declare global {
   }
 }
 
-const isFramed = window.parent !== window;
+type PostMessage = (message: LivenessMessage | AgeCheckMessage) => void;
 
-const postMessage = (
-  message: LivenessMessage | AgeCheckMessage | LivenessPageReady
-) => isFramed
-  ? window.parent.postMessage(message, location.origin)
-  : window.ReactNativeWebView?.postMessage(JSON.stringify(message));
-
-const receiveProps = () => new Promise<LivenessPageProps>((resolve) => {
-  if (!isFramed) {
-    resolve(window);
+const connect = () => new Promise<[LivenessPageProps, PostMessage]>((resolve) => {
+  if (window.parent === window) {
+    resolve([
+      window,
+      (message) => window.ReactNativeWebView?.postMessage(JSON.stringify(message)),
+    ]);
     return;
   }
 
   window.addEventListener('message', (event: MessageEvent<LivenessPageProps>) => {
-    if (event.origin === location.origin && event.source === window.parent) {
-      resolve(event.data);
+    const port = event.ports[0];
+    if (event.origin === location.origin && port) {
+      resolve([event.data, (message) => port.postMessage(message)]);
     }
   });
-  postMessage({ type: 'ready' });
+
+  const ready: LivenessPageReady = { type: 'ready' };
+  window.parent.postMessage(ready, location.origin);
 });
 
 const mountLivenessPage = async (root: HTMLElement) => {
-  const { duoAgeCheck, duoLiveness } = await receiveProps();
+  const [{ duoAgeCheck, duoLiveness }, postMessage] = await connect();
 
   if (duoAgeCheck) {
     const { KidAgeCheck } = await import('./kid-age-check');
