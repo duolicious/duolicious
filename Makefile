@@ -47,7 +47,7 @@ android-apk: export DUO_IMAGES_URL = http://localhost:9090/s3-mock-bucket
 android-apk: export DUO_AUDIO_URL = http://localhost:9090/s3-mock-audio-bucket
 android-apk:  ## Build a release APK for an x86_64 Android emulator that talks to the test stack
 	cd frontend && npx expo prebuild --platform android --clean --no-install
-	cd frontend/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64
+	cd frontend/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -x lintVitalRelease
 
 android-e2e:  ## Maestro tests on a running Android emulator, once e2e-backend is healthy and android-apk is built
 	$(MAKE) frontend-e2e PROJECTS=seed

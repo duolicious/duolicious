@@ -22,10 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    - name: Free disk space
-      run: |
-        sudo rm -rf /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/dotnet /usr/share/swift
-        df -h /
     - name: Start backend
       run: make e2e-backend > /tmp/compose.log 2>&1 &
     - uses: actions/setup-node@v4
