@@ -938,7 +938,7 @@ const AboutDuolicious = () => {
         used to make Duolicious is available {}
         <LinkText
           href="https://github.com/duolicious/duolicious"
-          style={{fontWeight: '600', color: '#37f'}}
+          style={styles.aboutLink}
         >
           here
         </LinkText>
@@ -960,10 +960,7 @@ const AboutDuolicious = () => {
             <LinkText
               key={path}
               href={`https://duolicious.app${path}`}
-              style={{
-                fontSize: 13,
-                color: '#37f',
-              }}
+              style={styles.aboutLink}
             >
               {label}
             </LinkText>
@@ -989,7 +986,11 @@ const AboutDuolicious = () => {
 const styles = StyleSheet.create({
   safeAreaView: {
     flex: 1,
-  }
+  },
+  aboutLink: {
+    fontWeight: '600',
+    color: '#37f',
+  },
 });
 
 export {
