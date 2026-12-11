@@ -1,0 +1,78 @@
+name: Frontend Android Tests
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - frontend/**
+      - backend/**
+      - Makefile
+      - .github/workflows/frontend-android.yml
+  pull_request:
+    paths:
+      - frontend/**
+      - backend/**
+      - Makefile
+      - .github/workflows/frontend-android.yml
+
+jobs:
+  test:
+    name: android app
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Start backend
+      run: make e2e-backend > /tmp/compose.log 2>&1 &
+    - uses: actions/setup-node@v4
+      with:
+        node-version: lts/*
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 17
+    - uses: actions/cache@v4
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-${{ hashFiles('frontend/package-lock.json') }}
+        restore-keys: gradle-
+    - name: Install dependencies
+      working-directory: frontend
+      run: npm ci
+    - name: Install Maestro
+      run: |
+        curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.13.0/maestro.zip
+        echo 'ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff  /tmp/maestro.zip' | sha256sum -c
+        unzip -q /tmp/maestro.zip -d "$HOME"
+        echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+    - name: Build the APK
+      run: make android-apk
+    - name: Let the Android emulator use KVM
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - name: Run Maestro tests on an Android emulator
+      uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: 34
+        target: google_apis
+        arch: x86_64
+        profile: pixel_7
+        script: make android-e2e
+      env:
+        MAESTRO_CLI_NO_ANALYTICS: 1
+    - name: Show backend logs
+      if: failure()
+      working-directory: backend
+      run: |
+        cat /tmp/compose.log
+        docker compose -f docker-compose.test.yml logs api
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with:
+        name: maestro-tests
+        path: ~/.maestro/tests/
+        retention-days: 30

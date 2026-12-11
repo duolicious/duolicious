@@ -132,7 +132,15 @@ Record a new test:
 ```bash
 npx playwright codegen http://localhost:8081
 ```
-GitHub Actions will run Jest, Playwright, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
+
+### End‑to‑end tests (Android app)
+The flows in `maestro/` drive a release build of the Android app with [Maestro](https://docs.maestro.dev). You need Maestro and `adb` on your `PATH`, and one running x86_64 Android emulator. From the repository root, this starts the backend's test stack, builds an APK that talks to it, seeds it with Playwright's `seed` project, installs the APK on the emulator, then runs the flows:
+```bash
+make e2e-backend android-apk android-e2e
+```
+The APK reaches the test stack through `adb reverse`, so it only works on an emulator or device connected to the machine running the stack.
+
+GitHub Actions will run Jest, Playwright, Maestro, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
 
 ---
 

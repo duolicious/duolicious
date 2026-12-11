@@ -1,0 +1,30 @@
+appId: app.duolicious
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- tapOn: Use email
+- tapOn: you@example.com
+- inputText: avery@example.com
+- hideKeyboard
+- tapOn: Continue
+- assertVisible: 'One-time pass sent to:'
+- inputText: '000000'
+- assertVisible: Q&A
+- assertVisible: Search
+- assertVisible: Feed
+- assertVisible: Inbox
+- assertVisible: Visitors
+- assertVisible: Profile
+- tapOn: Inbox
+- tapOn: Chats.*
+- tapOn: Chats.*
+- tapOn: Emery
+- tapOn: Type a message...
+- evalScript: ${output.message = 'Sent from the Android app at ' + Date.now()}
+- inputText: ${output.message}
+- tapOn: Send
+- assertVisible:
+    text: Delivered.*
+    below: ${output.message}

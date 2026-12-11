@@ -144,6 +144,9 @@ const config: ExpoConfig = {
     [
       "expo-build-properties",
       {
+        android: {
+          usesCleartextTraffic: process.env.DUO_API_URL?.startsWith('http:'),
+        },
         ios: {
           enableSceneSupport: true,
         },
