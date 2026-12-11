@@ -11,7 +11,7 @@ import {
 import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
 import { resetUserScopedClientState } from '../navigation/reset-client-state';
-import { X } from "react-native-feather";
+import X from "react-native-feather/lib/X";
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
 import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette'
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'

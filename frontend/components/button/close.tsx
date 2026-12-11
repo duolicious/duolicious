@@ -1,6 +1,6 @@
 import { ReactNode } from 'react';
 import { View, ViewStyle } from 'react-native';
-import { X } from "react-native-feather";
+import X from "react-native-feather/lib/X";
 import { useAppTheme } from '../../app-theme/app-theme';
 import { IconButton } from './icon-button';
 

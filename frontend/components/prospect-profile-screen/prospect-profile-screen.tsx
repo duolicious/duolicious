@@ -70,7 +70,10 @@ import { faPaperPlane } from '@fortawesome/free-solid-svg-icons/faPaperPlane'
 import { faReply } from '@fortawesome/free-solid-svg-icons/faReply'
 import { faLocationDot } from '@fortawesome/free-solid-svg-icons/faLocationDot'
 import { faUser } from '@fortawesome/free-solid-svg-icons/faUser'
-import { RotateCcw, Flag, X, Share2 } from "react-native-feather";
+import RotateCcw from "react-native-feather/lib/RotateCcw";
+import Flag from "react-native-feather/lib/Flag";
+import X from "react-native-feather/lib/X";
+import Share2 from "react-native-feather/lib/Share2";
 import Reanimated, {
   Easing,
   FadeOut,

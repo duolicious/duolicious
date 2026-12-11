@@ -8,7 +8,7 @@ import {
   IMAGES_URL,
 } from '../env/env';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { X } from "react-native-feather";
+import X from "react-native-feather/lib/X";
 import { ImageBackground } from "expo-image";
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
 import { faLock } from '@fortawesome/free-solid-svg-icons/faLock'

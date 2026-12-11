@@ -55,7 +55,7 @@ import { uriToBase64 } from '../../api/api';
 import { notify } from '../../events/events';
 import { ValidationErrorToast } from '../toast';
 import { FormattedText } from './chat-message';
-import { X } from 'react-native-feather';
+import X from 'react-native-feather/lib/X';
 import {
   Quote as QuoteType,
   QuoteCard,

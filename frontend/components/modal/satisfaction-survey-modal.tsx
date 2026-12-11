@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Star } from 'react-native-feather';
+import Star from 'react-native-feather/lib/Star';
 import { DefaultModal } from './default-modal';
 import { backgroundColors } from './background-colors';
 import { DefaultText } from '../default-text';

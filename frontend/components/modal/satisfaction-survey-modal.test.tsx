@@ -1,6 +1,6 @@
 import { Platform, Text } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
-import { Star } from 'react-native-feather';
+import Star from 'react-native-feather/lib/Star';
 import { japi } from '../../api/api';
 import {
   SatisfactionSurveyModal,
