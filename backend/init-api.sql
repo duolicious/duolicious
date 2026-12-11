@@ -172,7 +172,6 @@ CREATE TABLE IF NOT EXISTS location (
     country_code TEXT,
     subdivision_code TEXT,
     coordinates GEOGRAPHY(Point, 4326) NOT NULL,
-    verification_required BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (short_friendly),
     UNIQUE (long_friendly)
 );
