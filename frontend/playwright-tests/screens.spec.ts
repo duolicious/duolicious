@@ -1,4 +1,4 @@
-import { test as base, expect, Page } from '@playwright/test';
+import { test as base, expect, FrameLocator, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
 import { patchResponse, prepare, snap } from './stable-page';
@@ -131,7 +131,6 @@ const startFaceCheck = async (page: Page, theme: string) => {
   await page.routeWebSocket(/amazonaws\.com/, () => {});
   await page.goto('/profile');
   await shown(page, 'Verification');
-  await page.evaluate(() => Reflect.deleteProperty(crypto, 'randomUUID'));
   await expect(async () => {
     await tap(page, 'Get Verified');
     await shown(page, 'By continuing, you agree');
@@ -143,7 +142,7 @@ const faceCheckTest = test.extend({
   channel: ['chromium', { scope: 'worker' }],
 });
 
-const shownAfterLoading = (page: Page, text: string) =>
+const shownAfterLoading = (page: Page | FrameLocator, text: string) =>
   expect(page.getByText(text).filter({ visible: true }).first())
     .toBeVisible({ timeout: 30_000 });
 
@@ -171,7 +170,7 @@ faceCheckTest.describe(() => {
   for (const theme of ['light', 'dark']) {
     faceCheckTest(`face check in the ${theme} theme`, async ({ page }) => {
       await startFaceCheck(page, theme);
-      await shownAfterLoading(page, 'Connecting…');
+      await shownAfterLoading(page.frameLocator('iframe[src="/liveness"]'), 'Connecting…');
       await snap(page, `${theme}-face-check`);
     });
   }
