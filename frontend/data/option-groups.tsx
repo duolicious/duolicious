@@ -64,7 +64,7 @@ import { FC } from 'react';
 import { onboardingQueue } from '../api/queue';
 import { startLivenessCheck } from '../verification/liveness';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { AppThemePreference, setAppThemePreference } from '../app-theme/app-theme';
+import { setAppThemePreference } from '../app-theme/app-theme';
 import { showPointOfSale } from '../components/modal/point-of-sale-modal';
 import { descriptionStyle, noneFontSize } from '../components/option-styles';
 import {
@@ -485,10 +485,10 @@ const verificationLevel = [
   'Photos',
 ];
 
-const darkModeOptions: { label: string, preference: AppThemePreference }[] = [
-  { label: 'Off', preference: 'light' },
-  { label: 'On', preference: 'dark' },
-  { label: 'Same as device', preference: 'system' },
+const offOn = [
+  'Off',
+  'On',
+  'Same as device',
 ];
 
 const VerificationDescription = () => (
@@ -1107,27 +1107,24 @@ const themePickerOptionGroups: OptionGroup<OptionGroupThemePicker | OptionGroupB
 
       return (
         <DefaultText style={descriptionStyle.style}>
-          Customize your app’s appearance, or match your device’s setting.
-          (Other users’ profile themes might appear darker than they intended
-          when you’re in dark mode.)
+          Customize your app’s appearance. (Other users’ profile themes might
+          appear darker than they intended when you’re in dark mode.)
           {!signedInUser?.hasGold && ' Unlock this feature with Gold.'}
         </DefaultText>
       )
     },
     input: {
       buttons: {
-        values: darkModeOptions.map((option) => option.label),
-        submit: async (input: string) => {
+        values: offOn,
+        submit: async (input: 'On' | 'Off' | 'Same as device') => {
           const { hasGold = false } = getSignedInUser() ?? {};
           if (!hasGold) {
             showPointOfSale('dark-mode');
             return false;
           }
 
-          const option = darkModeOptions.find((o) => o.label === input);
-          if (!option) return false;
-
-          setAppThemePreference(option.preference);
+          setAppThemePreference(
+            input === 'On' ? 'dark' : input === 'Off' ? 'light' : 'system');
           return true;
         },
       }
@@ -2326,7 +2323,6 @@ export {
   basicsOptionGroups,
   createAccountOptionGroups,
   cancelGoldOptionGroups,
-  darkModeOptions,
   deactivationOptionGroups,
   deletionOptionGroups,
   defaultSearchFilters,

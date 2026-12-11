@@ -49,7 +49,6 @@ import {
   OptionGroupPhotos,
   basicsOptionGroups,
   cancelGoldOptionGroups,
-  darkModeOptions,
   deactivationOptionGroups,
   deletionOptionGroups,
   generalSettingsOptionGroups,
@@ -573,8 +572,11 @@ const Options = ({ navigation, data }: {
     }
     if (og.title === 'Dark Mode' && isOptionGroupButtons(og.input)) {
       return _.merge({}, og, { input: { buttons: {
-        currentValue: darkModeOptions.find(
-          (o) => o.preference === appThemePreference)?.label,
+        currentValue: {
+          dark: 'On',
+          light: 'Off',
+          system: 'Same as device',
+        }[appThemePreference],
       } } });
     }
     if (og.title === 'Height' && isOptionGroupSlider(og.input)) {
