@@ -20,6 +20,7 @@ let mockPersonUuid = 'me';
 
 jest.mock('../../events/signed-in-user', () => ({
   getSignedInUser: () => ({ personUuid: mockPersonUuid }),
+  useHasGold: () => false,
 }));
 
 jest.mock('../../store-review/store-review', () => ({

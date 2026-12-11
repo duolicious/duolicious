@@ -2,7 +2,7 @@ import { ColorSchemeName, StatusBar, useColorScheme } from 'react-native';
 import { useEffect } from 'react';
 import { notify, useDerivedEvent } from '../events/events';
 import { appThemePreference as kvAppThemePreference } from '../kv-storage/app-theme';
-import { useSignedInUser } from '../events/signed-in-user';
+import { useHasGold } from '../events/signed-in-user';
 import { assertNever } from '../util/util';
 
 type AppThemeName = 'light' | 'dark';
@@ -115,8 +115,6 @@ const APP_THEME: AppThemes = {
   }
 };
 
-const EVENT_KEY = 'updated-theme';
-
 const PREFERENCE_EVENT_KEY = 'updated-theme-preference';
 
 const setAppBarStyle = (appThemeName: AppThemeName) => {
@@ -141,19 +139,8 @@ const resolveAppThemeName = (
   return colorScheme === 'dark' ? 'dark' : 'light';
 };
 
-// React hook for components to subscribe to changes
-const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
-  const appThemeName = useDerivedEvent<AppThemeName, AppThemeName>(
-    EVENT_KEY,
-    (v) => v ?? 'light',
-    [],
-  );
-
-  return { appThemeName, appTheme: APP_THEME[appThemeName] };
-};
-
 const useAppThemePreference = (): AppThemePreference => {
-  const [signedInUser] = useSignedInUser();
+  const hasGold = useHasGold();
 
   const preference = useDerivedEvent<AppThemePreference, AppThemePreference>(
     PREFERENCE_EVENT_KEY,
@@ -161,7 +148,17 @@ const useAppThemePreference = (): AppThemePreference => {
     [],
   );
 
-  return signedInUser?.hasGold ? preference : 'light';
+  return hasGold ? preference : 'light';
+};
+
+const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
+  const preference = useAppThemePreference();
+
+  const colorScheme = useColorScheme();
+
+  const appThemeName = resolveAppThemeName(preference, colorScheme);
+
+  return { appThemeName, appTheme: APP_THEME[appThemeName] };
 };
 
 const setAppThemePreference = (preference: AppThemePreference) => {
@@ -171,9 +168,7 @@ const setAppThemePreference = (preference: AppThemePreference) => {
 };
 
 const useAppThemeLoader = () => {
-  const preference = useAppThemePreference();
-
-  const colorScheme = useColorScheme();
+  const { appThemeName } = useAppTheme();
 
   useEffect(() => {
     kvAppThemePreference().then((p) =>
@@ -181,14 +176,9 @@ const useAppThemeLoader = () => {
   }, []);
 
   useEffect(() => {
-    const appThemeName = resolveAppThemeName(preference, colorScheme);
-
-    notify<AppThemeName>(EVENT_KEY, appThemeName);
-
     setAppBarStyle(appThemeName);
-  }, [preference, colorScheme]);
+  }, [appThemeName]);
 };
-
 
 export {
   AppTheme,

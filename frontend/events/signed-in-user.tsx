@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { listen, notify, lastEvent } from './events';
+import { listen, notify, lastEvent, useDerivedEvent } from './events';
 import type { ClubItem } from '../club/club';
 import { markWebVisitorAsMember } from '../api/experiments';
 
@@ -45,6 +45,13 @@ const useSignedInUser = () => {
   return [value, setSignedInUser] as const;
 };
 
+const useHasGold = (): boolean =>
+  useDerivedEvent<SignedInUser | undefined, boolean>(
+    EVENT_KEY,
+    (signedInUser) => signedInUser?.hasGold ?? false,
+    [],
+  );
+
 const isWebLoggedOut = (): boolean =>
   Platform.OS === 'web' && !getSignedInUser();
 
@@ -58,6 +65,7 @@ export {
   getSignedInUser,
   setSignedInUser,
   useSignedInUser,
+  useHasGold,
   isWebLoggedOut,
   useIsWebLoggedOut,
 };
