@@ -339,6 +339,8 @@ const ClubCardTitle = ({
         </IconButton>
       }
       <DefaultText
+        role="heading"
+        aria-level={2}
         style={{
           fontFamily: 'TruenoBold',
           fontSize: 28,

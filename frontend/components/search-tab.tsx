@@ -35,6 +35,7 @@ import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { encodedAnonymousAnswers } from '../events/anonymous-answers';
 import { getPublicSearchFilters } from '../events/public-search-filters';
 import { genders } from '../data/option-groups';
+import { HiddenTitle } from './title';
 import {
   areSearchResultsRecent,
   consumeStaleSearchResults,
@@ -284,6 +285,7 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
 
   return (
     <View style={styles.safeAreaView} onLayout={onLayoutScreen}>
+      <HiddenTitle level={1}>Search</HiddenTitle>
       {!hasFilterPanel &&
         <DuoliciousTopNavBar>
           {Platform.OS === 'web' &&

@@ -26,6 +26,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { VerificationEvent } from '../../verification/verification';
 import { VerificationBadge } from '../verification-badge';
 import { DefaultText } from '../default-text';
+import { HiddenTitle } from '../title';
 import * as Haptics from 'expo-haptics';
 import
   Animated,
@@ -949,6 +950,8 @@ const FirstSlotRow = ({
         }}
       >
         <DefaultText
+          role="heading"
+          aria-level={1}
           style={{
             fontSize: 28,
             fontWeight: '700',
@@ -1113,6 +1116,7 @@ const Images = ({
       }}
     >
       <FirstSlotRow firstFileNumber={1} />
+      <HiddenTitle level={2}>Photos</HiddenTitle>
       <SlotRow      firstFileNumber={2} />
       <SlotRow      firstFileNumber={5} />
 

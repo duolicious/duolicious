@@ -1,6 +1,10 @@
 import 'react-native';
 
 declare module 'react-native' {
+  interface TextProps {
+    'aria-level'?: number;
+  }
+
   interface TextStyle {
     textWrap?: 'wrap' | 'nowrap' | 'balance' | 'pretty' | 'stable';
     whiteSpace?: 'normal' | 'nowrap';
