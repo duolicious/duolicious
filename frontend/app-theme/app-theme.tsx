@@ -1,4 +1,4 @@
-import { ColorSchemeName, StatusBar, useColorScheme } from 'react-native';
+import { Appearance, StatusBar } from 'react-native';
 import { useEffect } from 'react';
 import { notify, useDerivedEvent } from '../events/events';
 import { appThemePreference as kvAppThemePreference } from '../kv-storage/app-theme';
@@ -117,6 +117,8 @@ const APP_THEME: AppThemes = {
 
 const PREFERENCE_EVENT_KEY = 'updated-theme-preference';
 
+const DEVICE_THEME_EVENT_KEY = 'updated-device-theme';
+
 const setAppBarStyle = (appThemeName: AppThemeName) => {
   if (appThemeName === 'dark') {
     StatusBar.setBarStyle('light-content');
@@ -131,13 +133,8 @@ const setAppBarStyle = (appThemeName: AppThemeName) => {
   StatusBar.setBackgroundColor('transparent');
 };
 
-const resolveAppThemeName = (
-  preference: AppThemePreference,
-  colorScheme: ColorSchemeName,
-): AppThemeName => {
-  if (preference !== 'system') return preference;
-  return colorScheme === 'dark' ? 'dark' : 'light';
-};
+const deviceAppThemeName = (): AppThemeName =>
+  Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
 
 const useAppThemePreference = (): AppThemePreference => {
   const hasGold = useHasGold();
@@ -154,9 +151,13 @@ const useAppThemePreference = (): AppThemePreference => {
 const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
   const preference = useAppThemePreference();
 
-  const colorScheme = useColorScheme();
+  const deviceThemeName = useDerivedEvent<AppThemeName, AppThemeName>(
+    DEVICE_THEME_EVENT_KEY,
+    (v) => v ?? deviceAppThemeName(),
+    [],
+  );
 
-  const appThemeName = resolveAppThemeName(preference, colorScheme);
+  const appThemeName = preference === 'system' ? deviceThemeName : preference;
 
   return { appThemeName, appTheme: APP_THEME[appThemeName] };
 };
@@ -173,6 +174,13 @@ const useAppThemeLoader = () => {
   useEffect(() => {
     kvAppThemePreference().then((p) =>
       notify<AppThemePreference>(PREFERENCE_EVENT_KEY, p));
+  }, []);
+
+  useEffect(() => {
+    const subscription = Appearance.addChangeListener(() =>
+      notify<AppThemeName>(DEVICE_THEME_EVENT_KEY, deviceAppThemeName()));
+
+    return () => subscription.remove();
   }, []);
 
   useEffect(() => {
