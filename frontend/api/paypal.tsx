@@ -1,23 +1,24 @@
 import { japi } from './api';
 import { takeWebReturnParams } from './oauth-return';
 import { refreshProfileInfo } from '../events/profile-info';
-import { Logo14 } from '../components/logo';
-import { SomethingWentWrongToast, notifyIconToast } from '../components/toast';
+import { SomethingWentWrongToast } from '../components/toast';
+import { notifyGoldToast } from '../components/gold-toast';
 import { notify } from '../events/events';
+import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
 
 const GOLD_TOAST_LABELS = new Map([
   ['subscribed', 'You now have Gold'],
   ['pending', 'Your PayPal subscription is being processed'],
 ]);
 
-const notifyGoldToast = (label: string) =>
-  notifyIconToast(label, (color) => <Logo14 size={24} color={color} />, 6000);
-
 const showPendingPayPalResultToast = (): void => {
-  const label = GOLD_TOAST_LABELS.get(
-    takeWebReturnParams(['paypal'])?.get('paypal') ?? '');
+  const result = takeWebReturnParams(['paypal'])?.get('paypal') ?? '';
+  const label = GOLD_TOAST_LABELS.get(result);
   if (label) {
     notifyGoldToast(label);
+  }
+  if (result === 'subscribed') {
+    maybeShowSatisfactionSurvey('gold purchase', 3000);
   }
 };
 

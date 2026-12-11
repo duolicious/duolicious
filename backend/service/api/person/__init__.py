@@ -1,3 +1,4 @@
+from contextlib import suppress
 from serviceshared.database import (
     Row,
     Tx,
@@ -19,6 +20,7 @@ from service.api.person.clubsuggestions import (
 )
 from service.api.person.bestdistance import (
     CANDIDATE_LIMIT,
+    NO_CANDIDATES,
     best_country_and_distance,
     distance_preference,
 )
@@ -36,20 +38,26 @@ from serviceshared.spotify.sql import (
 )
 from service.api.duohash import sha512
 from service.api.person.sql import *
+from serviceshared.antiabuse.networkactivity.count import (
+    count_network_activity,
+)
+from serviceshared.antiabuse.lodgereport import shadow_ban
 from service.api.search.sql import Q_SET_SEARCH_PREFERENCE_CLUB
 from service.api.search.sql.search import (
     CLUB_CARD_MEMBERS,
     Q_CLUB_MEMBERS,
     Q_CLUB_MEMBERS_FIRST_RANK,
     Q_SEARCHER,
+    build_prospect_count,
 )
 from service.api.search import similar_profiles
-from service.api.searchfilters import TWO_WAY_FILTER_KEYS
+from service.api.searchfilters import Q_SEARCH_PARAMETERS, TWO_WAY_FILTER_KEYS
 from serviceshared.commonsql import *
 from service.api.qanda import _flush_session_answers
 from serviceshared.constants import VISITOR_ONLINE_TIMEOUT_SECONDS
 from service.api.person.visitornotification import notify_of_visit
 from service.api.person.visitorspush import publish_visit
+from service.api.notificationdue import enqueue_notification_due
 from service.api.person.images import load_image, put_image_in_object_store
 from service.api.person.rudecheck import reject_rude_or_banned
 from service.api.person.template import otp_template
@@ -60,6 +68,8 @@ from serviceshared.unsubscribe import person_uuid_from_token
 from starlette.responses import Response
 from starlette.concurrency import run_in_threadpool
 from dataclasses import dataclass
+from typing import Literal
+from uuid import UUID
 import psycopg
 from serviceshared.antiabuse.antispam.signupemail import (
     get_email_info,
@@ -96,13 +106,14 @@ async def _send_otp(email: str, otp: str) -> None:
         return
 
     # smtp.send is blocking; keep it off the event loop.
-    await run_in_threadpool(
-        aws_smtp.send,
-        subject=f"{otp} is your Duolicious sign-in code",
-        body=otp_template(otp),
-        to_addr=email,
-        from_addr='noreply-otp@duolicious.app',
-    )
+    with suppress(Exception):
+        await run_in_threadpool(
+            aws_smtp.send,
+            subject=f"{otp} is your Duolicious sign-in code",
+            body=otp_template(otp),
+            to_addr=email,
+            from_addr='noreply-otp@duolicious.app',
+        )
 
 @dataclass(frozen=True)
 class _SignupGate:
@@ -164,21 +175,31 @@ async def _update_best_search_preferences(tx: Tx, person_id: int) -> None:
         'age',
     )
     bounds = best_age(age)
+    prefs = await tx.require_one(
+        Q_SEARCH_PARAMETERS,
+        params=dict(searcher_person_id=person_id),
+    )
 
     async def count_within(distance_km: float, same_country_only: bool) -> int:
-        counted = await tx.require_one(Q_COUNT_NEARBY_CANDIDATES, params=dict(
-            person_id=person_id,
-            distance_metres=distance_km * 1000,
-            same_country_only=same_country_only,
-            min_age=0 if bounds.min_age is None else bounds.min_age,
-            max_age=999 if bounds.max_age is None else bounds.max_age,
-            candidate_limit=CANDIDATE_LIMIT,
-        ))
-        return row_int(counted, 'candidates')
+        query, params = build_prospect_count(
+            searcher_person_id=person_id,
+            prefs=prefs | dict(
+                distance_meters=round(distance_km * 1000),
+                same_country_only=same_country_only,
+                min_age=bounds.min_age,
+                max_age=bounds.max_age,
+            ),
+            limit=CANDIDATE_LIMIT,
+        )
+        return row_int(await tx.require_one(query, params=params), 'candidates')
 
-    same_country_only, candidates = await best_country_and_distance(
-        count_within
-    )
+    try:
+        async with tx.connection.transaction():
+            same_country_only, candidates = await best_country_and_distance(
+                count_within
+            )
+    except psycopg.errors.QueryCanceled:
+        same_country_only, candidates = False, NO_CANDIDATES
 
     is_joining_club = row_bool(
         await tx.require_one(Q_IS_JOINING_CLUB, params=dict(person_id=person_id)),
@@ -348,6 +369,16 @@ async def post_check_otp(
         **clubs,
     )
 
+async def post_experiment_exposure(
+    req: t.PostExperimentExposure,
+    remote_addr: str | None,
+) -> None:
+    async with api_tx() as tx:
+        await tx.execute(Q_INSERT_EXPERIMENT_EXPOSURE, dict(
+            **req.model_dump(),
+            ip_address=remote_addr,
+        ))
+
 async def post_sign_out(s: t.SessionInfo) -> None:
     await sign_out([s.session_token_hash])
 
@@ -451,7 +482,6 @@ async def _sign_in_with_social(
                 person_uuid=None,
                 has_gold=False,
                 units=None,
-                estimated_end_date=None,
                 name=None,
             )
 
@@ -658,7 +688,10 @@ async def patch_onboardee_info(req: t.PatchOnboardeeInfo, s: t.SessionInfo) -> o
 
     return None
 
-async def post_finish_onboarding(s: t.SessionInfo) -> object:
+async def post_finish_onboarding(
+    s: t.SessionInfo,
+    req: t.PostFinishOnboarding,
+) -> object:
     async with api_tx() as tx:
         await tx.execute('SET LOCAL statement_timeout = 15000') # 15 seconds
 
@@ -694,6 +727,11 @@ async def post_finish_onboarding(s: t.SessionInfo) -> object:
             person_id=person_id,
         ))
 
+        if req.web_visitor_id:
+            await tx.execute(Q_INSERT_WEB_VISITOR_SIGN_UP, dict(
+                web_visitor_id=req.web_visitor_id,
+            ))
+
         clubs = await _handle_pending_club(
             tx,
             person_id,
@@ -705,6 +743,8 @@ async def post_finish_onboarding(s: t.SessionInfo) -> object:
             s.session_token_hash,
             person_id,
         )
+
+    await count_network_activity('sign_ups', [person_id])
 
     await sessioncache.delete_session(s.session_token_hash)
 
@@ -722,18 +762,23 @@ async def get_prospect_profile(
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_SELECT_PROSPECT_PROFILE, params)
-        api_row = await row_tx.fetchone()
-        if not api_row:
-            return '', 404
+        profile = await row_tx.fetchone()
 
-        profile = api_row.get('j')
-        if not isinstance(profile, dict) or not profile:
-            return '', 404
+    if not profile:
+        return '', 404
 
-        # The handle may have been a url_slug; resolve to the real uuid so the
-        # visit events below carry a valid one.
-        prospect_uuid = api_row.get('prospect_uuid')
-        prospect_id = row_int(api_row, 'prospect_id')
+    profile['theme'] = {
+        key: profile.pop(key)
+        for key in ('title_color', 'body_color', 'background_color')
+    }
+
+    # The handle may have been a url_slug; resolve to the real uuid so the
+    # visit events below carry a valid one.
+    prospect_uuid = profile['person_uuid']
+    prospect_id = row_int(profile, 'person_id')
+
+    if profile.pop('is_visible_visit'):
+        enqueue_notification_due(prospect_id, 'visitor')
 
     if q.similar_profiles is not False:
         profile['similar_profiles'] = await similar_profiles(
@@ -749,8 +794,7 @@ async def get_prospect_profile(
     if s is None:
         return profile
 
-    if s.person_id is not None and s.person_uuid is not None and \
-            prospect_uuid is not None:
+    if s.person_id is not None and s.person_uuid is not None:
         seconds_since_last_online = profile.get('seconds_since_last_online')
         prospect_online = (
             isinstance(seconds_since_last_online, (int, float)) and
@@ -821,8 +865,7 @@ async def get_compare_personalities(
     db_topic = url_topic_to_db_topic[topic]
 
     params = dict(
-        person_id_as_int=s.person_id,
-        person_id_as_str=None,
+        person_id=s.person_id,
         prospect_person_id=prospect_person_id,
         topic=db_topic,
     )
@@ -1176,43 +1219,46 @@ async def post_disconnect_spotify(s: t.SessionInfo) -> None:
         await tx.execute(Q_DISCONNECT_SPOTIFY, params)
 
 async def get_update_notifications(
-    email: str,
+    token: str,
     type: str,
     frequency: str,
 ) -> object:
     params = dict(
-        email=email,
+        person_uuid=person_uuid_from_token(token),
         frequency=frequency,
     )
 
+    queries: list[tuple[str, Literal['intro', 'chat', 'visitor']]]
     if type == 'Intros':
-        queries = [Q_UPDATE_INTROS_NOTIFICATIONS]
+        queries = [(Q_UPDATE_INTROS_NOTIFICATIONS, 'intro')]
     elif type == 'Chats':
-        queries = [Q_UPDATE_CHATS_NOTIFICATIONS]
+        queries = [(Q_UPDATE_CHATS_NOTIFICATIONS, 'chat')]
     elif type == 'Visitors':
-        queries = [Q_UPDATE_VISITORS_NOTIFICATIONS]
+        queries = [(Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor')]
     elif type == 'Every':
         queries = [
-            Q_UPDATE_INTROS_NOTIFICATIONS,
-            Q_UPDATE_CHATS_NOTIFICATIONS,
-            Q_UPDATE_VISITORS_NOTIFICATIONS,
+            (Q_UPDATE_INTROS_NOTIFICATIONS, 'intro'),
+            (Q_UPDATE_CHATS_NOTIFICATIONS, 'chat'),
+            (Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor'),
         ]
     else:
         return 'Invalid type', 400
 
     async with api_tx('READ COMMITTED') as tx:
         query_results = []
-        for q in queries:
+        for q, kind in queries:
             query_results.append((await tx.require_one(q, params))['ok'])
+            await tx.execute(reschedule_notification_sql(
+                kind, '(SELECT id FROM person WHERE uuid = %(person_uuid)s)'),
+                params)
 
     if all(query_results):
         return (
             f"✅ "
             f"<b>{type}</b> notification frequency set to "
-            f"<b>{frequency}</b> for "
-            f"<b>{email}</b>")
+            f"<b>{frequency}</b>")
     else:
-        return 'Invalid email address or notification frequency', 400
+        return 'Invalid token or notification frequency', 400
 
 async def post_unsubscribe(token: str) -> object:
     person_uuid = person_uuid_from_token(token)
@@ -1244,6 +1290,7 @@ async def post_verification_selfie(
         person_id=s.person_id,
         photo_uuid=photo_uuid,
         photo_hash=hash,
+        liveness_confidence=None,
         expected_previous_status=None,
     )
 
@@ -1287,9 +1334,10 @@ async def get_check_verification(s: t.SessionInfo) -> object:
         await tx.execute(Q_CHECK_VERIFICATION, dict(person_id=s.person_id))
         row = await tx.fetchone()
 
-    if row:
-        return row
-    return '', 400
+    if not row:
+        return '', 400
+
+    return row
 
 @redis_cache(ttl=60 * 60)
 async def _related_clubs(club_name: str) -> Json:
@@ -1411,6 +1459,47 @@ async def get_admin_ban(token: str) -> object:
     else:
         return 'Ban failed; User already banned or token invalid', 401
 
+async def get_admin_confirmation_link(
+    token: UUID,
+    action: Literal['shadow-ban', 'mark-safe'],
+) -> object:
+    async with api_tx('READ COMMITTED') as tx:
+        row_tx = await tx.execute(Q_ADMIN_TOKEN_TO_UUID, dict(token=token))
+        row = await row_tx.fetchone()
+
+    if row is None:
+        return 'Invalid token', 401
+
+    link = f'https://api.duolicious.app/admin/{action}/{token}'
+    return f'<a href="{link}">Click to confirm. Token: {token}</a>'
+
+async def get_admin_shadow_ban(token: UUID) -> object:
+    async with api_tx('READ COMMITTED') as tx:
+        row_tx = await tx.execute(Q_ADMIN_TOKEN_TO_UUID, dict(token=token))
+        row = await row_tx.fetchone()
+
+        if row is None:
+            return 'Invalid token', 401
+
+        banned_ids = await shadow_ban(tx, row['person_uuid'], 'human')
+
+    await count_network_activity('shadow_bans', banned_ids)
+
+    if not banned_ids:
+        return 'Shadow ban failed; User already shadow-banned', 409
+
+    return f'Shadow-banned {row["person_uuid"]}'
+
+async def get_admin_mark_safe(token: UUID) -> object:
+    async with api_tx('READ COMMITTED') as tx:
+        row_tx = await tx.execute(Q_MARK_SAFE, dict(token=token))
+        row = await row_tx.fetchone()
+
+    if row is None:
+        return 'Invalid token', 401
+
+    return f'Marked {row["person_uuid"]} as safe'
+
 async def get_admin_delete_photo_link(token: str) -> object:
     params = dict(token=token)
 
@@ -1480,7 +1569,7 @@ async def get_export_data(token: str) -> object:
     # text itself is exported verbatim via the `body` column.
     for row in raw_data['mam_message'] or []:
         row['timestamp'] = datetime.fromtimestamp(
-            timestamp=(row['id'] >> 8) / 1_000_000,
+            (row['id'] >> 8) / 1_000_000,
             tz=timezone.utc,
         ).isoformat()
 

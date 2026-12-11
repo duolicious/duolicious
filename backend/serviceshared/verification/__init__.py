@@ -19,6 +19,7 @@ from serviceshared.httpxclient import make_http_client
 from serviceshared.verification.messages import *
 
 from serviceshared.duoenv.shared import (
+    DEFAULT_VERIFICATION_IMAGE_BASE_URL,
     VERIFICATION_IMAGE_BASE_URL,
     VERIFICATION_MOCK_RESPONSE_FILE,
 )
@@ -30,22 +31,46 @@ _mock_response_file = (
      if VERIFICATION_MOCK_RESPONSE_FILE else None)
 
 
+GENDER_TRUTHINESS_THRESHOLD = 0.5
+ETHNICITY_TRUTHINESS_THRESHOLD = 0.4
+
+PROMPT_PREAMBLE = (
+    'You have been given one or more image(s) by a user attempting to '
+    'verify their identity on a social media website. The user provides '
+    'Image #1 as proof of their identity. The user makes some claims about '
+    'the image(s). Provide a JSON object in the following format which '
+    'assigns a probability from 0.0 to 1.0 to each claim being true:'
+)
+
+
+def gender_lines(claimed_gender: str) -> list[str]:
+    return [
+        f'  // Image #1 contains a person whose gender is: {claimed_gender}.',
+        f'  // When checking this claim, note that the user chose this gender from these options: Man, Woman, Agender, Femboy, Intersex, Non-binary, Transgender, Trans woman, Trans man, and Other.',
+        f'  // In equivocal cases, prefer probabilities near 1.0.',
+        '  image_1_has_claimed_gender: number',
+        '',
+    ]
+
+
+def ethnicity_lines(claimed_ethnicity: str | None) -> list[str]:
+    if not claimed_ethnicity:
+        return []
+
+    return [
+        f'  // Image #1 contains a person whose primary or only ethnicity is: {claimed_ethnicity}.\n'
+        f'  // When checking this claim, note the user chose this ethnicity from these options: Black/African Descent, East Asian, Hispanic/Latino, Middle Eastern, Native American, Pacific Islander, South Asian, Southeast Asian, White/Caucasian, and Other.\n'
+        f'  // In equivocal cases, prefer probabilities near 1.0.',
+        f'  image_1_has_claimed_ethnicity: number\n'
+    ]
+
+
 def get_system_content(
     num_claimed_uuids: int,
     claimed_age: int,
     claimed_gender: str,
     claimed_ethnicity: str | None
 ) -> str:
-    ethnicity_lines = (
-        [
-            f'  // Image #1 contains a person whose primary or only ethnicity is: {claimed_ethnicity}.\n'
-            f'  // When checking this claim, note the user chose this ethnicity from these options: Black/African Descent, East Asian, Hispanic/Latino, Middle Eastern, Native American, Pacific Islander, South Asian, Southeast Asian, White/Caucasian, and Other.\n'
-            f'  // In equivocal cases, prefer probabilities near 1.0.',
-            f'  image_1_has_claimed_ethnicity: number\n'
-        ]
-        if claimed_ethnicity
-        else [])
-
     image_lines = [
         f'  // Image #1 contains a person who is in Image #{i + 2}\n'
         f'  image_1_has_person_from_image_{i + 2}: number\n'
@@ -53,11 +78,7 @@ def get_system_content(
     ]
 
     content = '\n'.join([
-        'You have been given one or more image(s) by a user attempting to '
-        'verify their identity on a social media website. The user provides '
-        'Image #1 as proof of their identity. The user makes some claims about '
-        'the image(s). Provide a JSON object in the following format which '
-        'assigns a probability from 0.0 to 1.0 to each claim being true:',
+        PROMPT_PREAMBLE,
         '',
         '```typescript',
         '{',
@@ -76,18 +97,14 @@ def get_system_content(
         '  // Image #1 contains exactly one person',
         '  image_1_has_exactly_one_person: number',
         '',
-        f'  // Image #1 contains a person whose gender is: {claimed_gender}.',
-        f'  // When checking this claim, note that the user chose this gender from these options: Man, Woman, Agender, Femboy, Intersex, Non-binary, Transgender, Trans woman, Trans man, and Other.',
-        f'  // In equivocal cases, prefer probabilities near 1.0.',
-        '  image_1_has_claimed_gender: number',
-        '',
+        *gender_lines(claimed_gender),
         f'  // Image #1 contains a person whose age is: {claimed_age}',
         '  image_1_has_claimed_age: number',
         '',
         f'  // Image #1 contains a person whose age is 18 or older',
         '  image_1_has_claimed_minimum_age: number',
         '',
-        *ethnicity_lines,
+        *ethnicity_lines(claimed_ethnicity),
         '  // Image #1 contains a person who is smiling',
         '  image_1_has_smiling_person: number',
         '',
@@ -270,10 +287,8 @@ def process_response(
     general_truthiness_threshold = 0.7
 
     edit_truthiness_threshold = 0.8
-    gender_truthiness_threshold = 0.5
     age_truthiness_threshold = 0.5
     minimum_age_truthiness_threshold = 0.8
-    ethnicity_truthiness_threshold = 0.4
 
     if image_1_is_photograph < general_truthiness_threshold:
         return failure(V_NOT_REAL, response_str)
@@ -290,12 +305,12 @@ def process_response(
     if image_1_has_exactly_one_person < general_truthiness_threshold:
         return failure(V_MANY_PEOPLE, response_str)
 
-    if image_1_has_claimed_gender < gender_truthiness_threshold:
+    if image_1_has_claimed_gender < GENDER_TRUTHINESS_THRESHOLD:
         return failure(V_GENDER, response_str)
 
     if (
             image_1_has_claimed_ethnicity is not None and
-            image_1_has_claimed_ethnicity < ethnicity_truthiness_threshold):
+            image_1_has_claimed_ethnicity < ETHNICITY_TRUTHINESS_THRESHOLD):
         return failure(V_ETHNCITY, response_str)
 
     if image_1_has_claimed_age < age_truthiness_threshold:
@@ -322,19 +337,24 @@ def process_response(
     )
 
 
+def image_url(uuid: str) -> str:
+    return f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg"
+
+
+async def get_image_bytes(uuid: str) -> bytes:
+    async with make_http_client() as client:
+        response = await client.get(image_url(uuid))
+        response.raise_for_status()
+        return response.content
+
+
 async def get_image_url(uuid: str) -> str:
-    if not VERIFICATION_IMAGE_BASE_URL:
-        return f"https://user-images.duolicious.app/450-{uuid}.jpg"
+    if VERIFICATION_IMAGE_BASE_URL == DEFAULT_VERIFICATION_IMAGE_BASE_URL:
+        return image_url(uuid)
 
     # Everything after this point is only intended for use in development.
     # This shouldn't be used in production.
-    intermediate_image_url = f"{VERIFICATION_IMAGE_BASE_URL}/450-{uuid}.jpg"
-    logger.info(f'Fetching for verification: {intermediate_image_url}')
-
-    async with make_http_client() as client:
-        response = await client.get(intermediate_image_url)
-        response.raise_for_status()
-        data = response.content
+    data = await get_image_bytes(uuid)
 
     base64_encoded_str = base64.b64encode(data).decode('utf-8')
 
@@ -391,6 +411,16 @@ async def real_verification_response(
     claimed_gender: str,
     claimed_ethnicity: str | None,
 ) -> str | None:
+    return await completion(await get_messages(
+        proof_uuid=proof_uuid,
+        claimed_uuids=claimed_uuids,
+        claimed_age=claimed_age,
+        claimed_gender=claimed_gender,
+        claimed_ethnicity=claimed_ethnicity,
+    ))
+
+
+async def completion(messages: list[ChatCompletionMessageParam]) -> str | None:
     response_format: ResponseFormatJSONObject = {"type": "json_object"}
     try:
         return (await AsyncOpenAI().chat.completions.create(
@@ -399,17 +429,11 @@ async def real_verification_response(
             temperature=0.0,
             frequency_penalty=0.0,
             presence_penalty=0.0,
-            messages=await get_messages(
-                proof_uuid=proof_uuid,
-                claimed_uuids=claimed_uuids,
-                claimed_age=claimed_age,
-                claimed_gender=claimed_gender,
-                claimed_ethnicity=claimed_ethnicity,
-            ),
+            messages=messages,
             max_tokens=500,
             timeout=45,
         )).choices[0].message.content
-    except:
+    except Exception:
         logger.exception('Verification completion failed')
 
     return None

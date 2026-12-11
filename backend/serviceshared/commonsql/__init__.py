@@ -1,4 +1,5 @@
 from serviceshared.gold.sql import has_gold_sql
+from typing import Literal
 
 # Whether a person already exists with this normalized email. Shared so the
 # sign-up OTP flow (`_OTP_CTE`) and the email-info lookup (`Q_EMAIL_INFO`) can
@@ -72,8 +73,7 @@ CLUB_VECTOR_ASSIGNMENT = """
             WHERE person_club.person_id = person.id
         ),
         array_full(64, 0)::VECTOR(64)
-    ),
-    club_vector_computed_at = NOW()
+    )
 """
 
 
@@ -125,6 +125,53 @@ SET
 WHERE
     uuid = uuid_or_null(%(username)s)
 """
+
+def notification_due_sql(
+    kind: Literal['intro', 'chat', 'visitor'],
+    events: str,
+) -> str:
+    return f"""
+    INSERT INTO notification_due (person_id, kind, event_at, due_at)
+    SELECT
+        person.id,
+        '{kind}'::notification_kind,
+        event.at,
+        GREATEST(
+            event.at + INTERVAL '10 minutes',
+            to_timestamp(person.{kind}_seconds + CASE immediacy.name
+                WHEN 'Daily'        THEN 86400
+                WHEN 'Every 3 days' THEN 259200
+                WHEN 'Weekly'       THEN 604800
+                ELSE                     0
+            END)
+        )
+    FROM (
+        SELECT person_id, MAX(at) AS at
+        FROM ({events}) AS event(person_id, at)
+        GROUP BY person_id
+    ) AS event
+    JOIN person
+    ON person.id = event.person_id
+    JOIN immediacy
+    ON immediacy.id = person.{kind}s_notification
+    WHERE immediacy.name <> 'Never'
+    ORDER BY person.id
+    ON CONFLICT (person_id, kind) DO UPDATE SET
+        event_at = EXCLUDED.event_at,
+        due_at = EXCLUDED.due_at
+    WHERE EXCLUDED.event_at >= notification_due.event_at
+    """
+
+def reschedule_notification_sql(
+    kind: Literal['intro', 'chat', 'visitor'],
+    person_id: str,
+) -> str:
+    return notification_due_sql(kind, f"""
+        SELECT person_id, event_at
+        FROM notification_due
+        WHERE kind = '{kind}' AND person_id = {person_id}
+        FOR UPDATE
+    """)
 
 Q_IS_ALLOWED_CLUB_NAME = """
 WITH similar_banned_club AS (
@@ -207,4 +254,71 @@ def computed_flair_sql(person: str) -> str:
     ) t
     WHERE
         e IS NOT NULL
+"""
+
+def visitors_tab_shows_sql(prospect: str, checker_id: str) -> str:
+    return f"""
+        {prospect}.activated
+    AND
+        {prospect}.shadow_banned_at IS NULL
+    AND
+        {prospect}.id <> {checker_id}
+    AND
+        -- The prospect did not skip the checker
+        NOT EXISTS (
+            SELECT
+                1
+            FROM
+                skipped
+            WHERE
+                subject_person_id = {prospect}.id
+            AND
+                object_person_id = {checker_id}
+        )
+    AND
+        -- The checker did not skip the prospect, or wishes to view skipped prospects
+        (
+            NOT EXISTS (
+                SELECT
+                    1
+                FROM
+                    skipped
+                WHERE
+                    subject_person_id = {checker_id}
+                AND
+                    object_person_id = {prospect}.id
+            )
+        OR
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    search_preference
+                WHERE
+                    person_id = {checker_id}
+                AND
+                    show_skipped
+            )
+        )
+    AND
+        -- The prospect wants to be shown to strangers or isn't a stranger
+        (
+            EXISTS (
+                SELECT
+                    subject_person_id
+                FROM
+                    messaged
+                WHERE
+                    subject_person_id = {prospect}.id
+                AND
+                    object_person_id = {checker_id}
+            )
+        OR
+            NOT {prospect}.hide_me_from_strangers
+        OR
+            {prospect}.public_profile
+        )
+    AND
+        {prospect}.verification_level_id >=
+            {prospect}.required_verification_level_id
 """

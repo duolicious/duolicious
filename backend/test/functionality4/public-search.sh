@@ -45,7 +45,7 @@ excludes_deactivated_and_shadow_banned () {
   setup
 
   q "update person set activated = false where email = 'user1@example.com'"
-  q "update person set shadow_banned_at = now() where email = 'user2@example.com'"
+  q "update person set shadow_banned_at = now(), shadow_banned_by = 'human' where email = 'user2@example.com'"
 
   j_assert_length "$(public_search)" 1
 }
@@ -58,6 +58,20 @@ excludes_long_offline () {
     set last_online_time = now() - interval '8 days'
     where email = 'user1@example.com'"
 
+  j_assert_length "$(public_search)" 2
+}
+
+excludes_nsfw_photos () {
+  setup
+
+  q "delete from person where email = 'user1@example.com'"
+  ../util/create-user.sh user1 0 1
+  q "update person set public_profile = true"
+
+  q "update photo set nsfw_score_v2 = 0.5"
+  j_assert_length "$(public_search)" 3
+
+  q "update photo set nsfw_score_v2 = 0.51"
   j_assert_length "$(public_search)" 2
 }
 
@@ -98,6 +112,7 @@ returns_public_profiles
 excludes_non_public_profiles
 excludes_deactivated_and_shadow_banned
 excludes_long_offline
+excludes_nsfw_photos
 pagination_limits_and_offsets
 defaults_to_first_page
 rejects_n_above_fifty

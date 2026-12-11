@@ -36,7 +36,8 @@ services:
   api:
     build:
       context: .
-      dockerfile: api.Dockerfile
+      dockerfile: Dockerfile
+      target: api
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,6 +59,8 @@ services:
       # Unreachable, so ASN lookups fail open instantly rather than hitting
       # the real RIPEstat on every dev sign-up.
       DUO_RIPE_URL: http://127.0.0.1:1
+
+      DUO_NOTIFICATION_DUE_FLUSH_SECONDS: '0'
 
       DUO_SMTP_HOST: smtp
       DUO_SMTP_PORT: 1025
@@ -84,6 +87,15 @@ services:
       DUO_R2_ACCESS_KEY_SECRET: s3-mock-secret-access-key-secret
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
+
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: ${DUO_LIVENESS_AWS_ACCESS_KEY_ID:-rekognition-mock-access-key-id}
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: ${DUO_LIVENESS_AWS_SECRET_ACCESS_KEY:-rekognition-mock-secret-access-key}
+      DUO_LIVENESS_REGION: ${DUO_LIVENESS_REGION:-us-east-1}
+      DUO_LIVENESS_ENDPOINT_URL: ${DUO_LIVENESS_ENDPOINT_URL-http://rekognitionmock:3006}
+      DUO_LIVENESS_ROLE_ARN: ${DUO_LIVENESS_ROLE_ARN:-arn:aws:iam::000000000000:role/rekognition-mock}
+      DUO_KID_API_URL: ${DUO_KID_API_URL:-http://kidmock:3007/api/v1}
+      DUO_KID_API_KEY: ${DUO_KID_API_KEY:-kid-mock-api-key}
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.json
 
       # Social-login OAuth audiences. Real values come from Google Cloud
       # Console / Apple Developer Portal in production; dummy values let
@@ -132,7 +144,8 @@ services:
   cron:
     build:
       context: .
-      dockerfile: cron.Dockerfile
+      dockerfile: Dockerfile
+      target: cron
     ports:
       - "8082:8080"
     depends_on:
@@ -159,7 +172,6 @@ services:
       DUO_DB_PORT: 5432
       DUO_DB_USER: postgres
       DUO_DB_PASS: password
-      DUO_DB_API_NAME: duo_api
 
       DUO_R2_BUCKET_NAME: s3-mock-bucket
       DUO_R2_AUDIO_BUCKET_NAME: s3-mock-audio-bucket
@@ -169,9 +181,14 @@ services:
 
       DUO_BOTO_ENDPOINT_URL: http://s3mock:9090
 
+      DUO_LIVENESS_AWS_ACCESS_KEY_ID: ${DUO_LIVENESS_AWS_ACCESS_KEY_ID:-rekognition-mock-access-key-id}
+      DUO_LIVENESS_AWS_SECRET_ACCESS_KEY: ${DUO_LIVENESS_AWS_SECRET_ACCESS_KEY:-rekognition-mock-secret-access-key}
+      DUO_LIVENESS_REGION: ${DUO_LIVENESS_REGION:-us-east-1}
+      DUO_LIVENESS_ENDPOINT_URL: ${DUO_LIVENESS_ENDPOINT_URL-http://rekognitionmock:3006}
+      DUO_AGE_RULES_FILE: test/fixtures/age-rules.json
+
       DUO_CRON_EMAIL_POLL_SECONDS: '1'
 
-      DUO_CRON_INSERT_LAST_POLL_SECONDS: '1'
 
       DUO_CRON_PHOTO_CLEANER_DRY_RUN: ${DUO_CRON_PHOTO_CLEANER_DRY_RUN:-false}
       DUO_CRON_PHOTO_CLEANER_POLL_SECONDS: '1'
@@ -179,7 +196,8 @@ services:
       DUO_CRON_AUDIO_CLEANER_DRY_RUN: ${DUO_CRON_AUDIO_CLEANER_DRY_RUN:-false}
       DUO_CRON_AUDIO_CLEANER_POLL_SECONDS: '1'
 
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-unused-in-dev-env}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://openaimock:3006/v1}
       DUO_VERIFICATION_IMAGE_BASE_URL: http://s3mock:9090/s3-mock-bucket
       DUO_VERIFICATION_MOCK_RESPONSE_FILE: test/input/verification-mock-response-file
       DUO_CRON_CLUB_SEO_MOCK_DESCRIPTION: 'A friendly description for this club.'
@@ -234,6 +252,13 @@ services:
     ports:
       - "3002:3002"
 
+  openaimock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: openaimock
+
   spotifymock:
     build:
       context: .
@@ -268,6 +293,40 @@ services:
     ports:
       - "3004:3004"
 
+  rekognitionmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: rekognitionmock
+
+    volumes:
+      - ./test/rekognitionmock/index.js:/usr/src/app/index.js
+      - ./test:/test:ro
+
+    environment:
+      REKOGNITION_MOCK_RESPONSE_FILE: /test/input/rekognition-mock-response-file
+
+    ports:
+      - "3006:3006"
+
+  kidmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: kidmock
+
+    volumes:
+      - ./test/kidmock/index.js:/usr/src/app/index.js
+      - ./test:/test:ro
+
+    environment:
+      KID_MOCK_RESPONSE_FILE: /test/input/kid-mock-response-file
+
+    ports:
+      - "3007:3007"
+
   discordmock:
     build:
       context: .
@@ -288,7 +347,8 @@ services:
   firehol:
     build:
       context: .
-      dockerfile: firehol.Dockerfile
+      dockerfile: Dockerfile
+      target: firehol
     ports:
       - "5070:5070"
     volumes:

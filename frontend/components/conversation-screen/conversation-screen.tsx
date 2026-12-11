@@ -29,6 +29,7 @@ import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
 import { DefaultText } from '../default-text';
 import {
+  MESSAGES_PER_PAGE,
   Message,
   markDisplayed,
 } from '../../chat/application-layer';
@@ -38,18 +39,21 @@ import {
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message'
+import { useConversation } from '../../chat/application-layer/hooks/conversation';
+import { offerNotificationsOnce } from '../modal/notification-offer-modal';
 import {
   IMAGES_URL,
 } from '../../env/env';
 import { api } from '../../api/api';
 import { TopNavBarButton } from '../top-nav-bar-button';
 import { RotateCcw, Flag, X } from "react-native-feather";
-import { postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
+import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
 import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { listen, notify } from '../../events/events';
 import { ImageBackground } from 'expo-image';
-import { maybeRequestReview } from '../../store-review/store-review';
+import { isMutualConversation, maybeRequestReview } from '../../store-review/store-review';
+import { maybeShowSatisfactionSurvey } from '../modal/satisfaction-survey-modal';
 import { MessageDivider }  from './message-divider';
 import * as _ from 'lodash';
 import { Input } from './input';
@@ -216,7 +220,7 @@ const Menu = ({
         maxWidth: 350,
       }}
     >
-      <Pressable style={pressableStyle} onPress={isLoading ? undefined : onPressSkip}>
+      <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressSkip}>
         {isSkipped &&
           <View style={iconContainerStyle}>
             <RotateCcw
@@ -253,7 +257,7 @@ const Menu = ({
         </View>
       </Pressable>
       {!isSkipped &&
-        <Pressable style={pressableStyle} onPress={isLoading ? undefined : onPressReport}>
+        <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressReport}>
           <View style={iconContainerStyle}>
             <Flag
               style={iconStyle}
@@ -351,6 +355,7 @@ const ConversationScreenNavBar = ({
       <TopNavBarButton
         onPress={() => navigation.goBack()}
         iconName="arrow-back"
+        accessibilityLabel="Back"
         position="left"
         secondary={true}
       />
@@ -430,6 +435,7 @@ const ConversationScreenNavBar = ({
         <TopNavBarButton
           onPress={toggleMenu}
           iconName="ellipsis-vertical"
+          accessibilityLabel="More options"
           position="right"
           secondary={true}
         />
@@ -457,6 +463,39 @@ const useOpenedFromInboxOrUrl = (routeKey: string): boolean =>
 
 const hintedPersonUuid = (handle: string): string | undefined =>
   isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
+
+const offerNotificationsAfterSending = (name: string | undefined) =>
+  offerNotificationsOnce({
+    title: name ? `Know when ${name} replies` : 'Know when they reply',
+    message: `${name ?? 'They'} might reply while you’re away.`,
+  });
+
+const useOfferNotificationsOnReceivedMessage = (
+  personUuid: string | undefined,
+  messageIds: string[] | null,
+) => {
+  const isFocused = useIsFocused();
+  const conversation = useConversation(personUuid ?? '');
+  const name = conversation && !conversation.hidden ? conversation.name : null;
+
+  const hasReceivedMessage = (messageIds ?? []).some((id) => {
+    const message = getMessage(id)?.message;
+    return message !== undefined &&
+      message.type !== 'typing' &&
+      !message.fromCurrentUser;
+  });
+
+  useEffect(() => {
+    if (isFocused && hasReceivedMessage && name) {
+      offerNotificationsOnce({
+        title: `Don’t miss ${possessive(name)} next message`,
+        message: `${name} might message you again while you’re away.`,
+      });
+    }
+  }, [isFocused, hasReceivedMessage, name]);
+};
+
+const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
 
 const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootParamList, 'Conversation Screen'>) => {
   const { appTheme } = useAppTheme();
@@ -587,22 +626,56 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
-  const onPressSend = useCallback((messageBody: string, card?: QuoteCard): void => {
-    if (!personUuid) return;
+  const onPressSend = useCallback(async (
+    text: string,
+    questionCard?: QuoteCard,
+  ): Promise<boolean> => {
+    if (!personUuid) return false;
 
-    const messageId = sendMessageAndNotify(
+    const { id, status } = sendMessageAndNotify(
       personUuid,
-      { type: 'chat-text', text: messageBody, questionCard: card }
+      { type: 'chat-text', text, questionCard }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
 
-    if (messageIds && messageIds.length > 45) {
+    offerNotificationsAfterSending(name);
+
+    return await status === 'sent';
+  }, [personUuid, name]);
+
+  const messageIdsRef = useRef(messageIds);
+
+  useEffect(() => {
+    messageIdsRef.current = messageIds;
+  }, [messageIds]);
+
+  useEffect(() => () => {
+    if (getIsSkipped(personUuid)) return;
+
+    const messages = (messageIdsRef.current ?? []).flatMap((id) => {
+      const m = getMessage(id);
+      return m?.status === 'sent' && m.message.type !== 'typing'
+        ? [m.message]
+        : [];
+    });
+
+    const firstReply = messages.find((m) => !m.fromCurrentUser);
+
+    const isIntroReply =
+      messages.length < MESSAGES_PER_PAGE &&
+      messages[0]?.fromCurrentUser &&
+      firstReply !== undefined &&
+      Date.now() - firstReply.timestamp.getTime() < MAX_MS_SINCE_INTRO_REPLY;
+
+    if (isMutualConversation(messages)) {
       maybeRequestReview(1000);
+      maybeShowSatisfactionSurvey('mutual conversation');
+    } else if (isIntroReply) {
+      maybeRequestReview(1000);
+      maybeShowSatisfactionSurvey('intro reply');
     }
-
-    saveDraft('');
-  }, [personUuid, messageIds, saveDraft]);
+  }, [personUuid]);
 
   const sendTypingMessage = useMemo(
     () => _.debounce(
@@ -617,16 +690,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     [personUuid]
   );
 
-  const onChange = useCallback((s: string) => {
-    sendTypingMessage();
-    saveDraft(s);
-  }, [sendTypingMessage, saveDraft]);
-
   const onPressGif = useCallback(() => {
     notify('show-gif-picker');
   }, []);
 
   const isScreenFocused = useIsFocused();
+
+  useOfferNotificationsOnReceivedMessage(personUuid, messageIds);
 
   useEffect(() => {
     if (!isScreenFocused) return;
@@ -637,14 +707,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const onAudioComplete = useCallback((audioBase64: string) => {
     if (!personUuid) return;
 
-    const messageId = sendMessageAndNotify(
+    const { id } = sendMessageAndNotify(
       personUuid,
       { type: 'chat-audio', audioBase64 },
       { timeoutMs: 2 * 60 * 1000 }
     );
 
-    setMessageIds(messageIds => [...(messageIds ?? []), messageId]);
-  }, [personUuid]);
+    setMessageIds(messageIds => [...(messageIds ?? []), id]);
+
+    offerNotificationsAfterSending(name);
+  }, [personUuid, name]);
 
   const onFocus = useCallback(async () => {
     if (listRef.current && (messageIds ?? []).length !== 0) {
@@ -1048,7 +1120,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <Input
             initialValue={draft}
             onPressSend={onPressSend}
-            onChange={onChange}
+            onType={sendTypingMessage}
+            saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
             onFocus={onFocus}
@@ -1080,6 +1153,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               <TopNavBarButton
                 onPress={() => navigation.goBack()}
                 iconName="arrow-back"
+                accessibilityLabel="Back"
                 position="left"
                 secondary={true}
               />

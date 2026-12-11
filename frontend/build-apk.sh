@@ -9,6 +9,7 @@ export DUO_IMAGES_URL=${DUO_IMAGES_URL:-https://user-images.duolicious.app}
 export DUO_AUDIO_URL=${DUO_AUDIO_URL:-https://user-audio.duolicious.app}
 export DUO_INVITE_URL=${DUO_INVITE_URL:-https://duolicious.gg}
 export DUO_PARTNER_URL=${DUO_AD_URL:-https://partner.duolicious.app}
+export DUO_LIVENESS_PAGE_URL=${DUO_LIVENESS_PAGE_URL:-https://duolicious.app/liveness}
 export DUO_GOOGLE_ANDROID_CLIENT_ID=${DUO_GOOGLE_ANDROID_CLIENT_ID:-443037492722-p7h1kdi7ssk33b2n7d7reonnnv3gdtv1.apps.googleusercontent.com}
 
 rm -rf android ios

@@ -60,11 +60,16 @@ type RootParamList = {
   'Prospect Profile Screen': NavigatorScreenParams<ProspectParamList> | undefined;
   'Gallery Screen': { photoUuid: string };
   'Invite Screen': { clubName: string };
+  'Verification Screen': undefined;
 };
 
 const SLUG_REGEX_SOURCE = '[a-z0-9_-]+';
 
-const PROFILE_SUBROUTES = ['settings', 'clubs', 'invites'];
+const PROFILE_SUBROUTES = ['settings', 'verification', 'clubs', 'invites'];
+
+const LEGACY_ROOT_PATHS = ['me', 'welcome'];
+
+const IGNORED_DEEP_LINK_PATHS = ['oauthredirect', 'spotify'];
 
 // Routes that must never be restored on a cold start.
 //
@@ -78,6 +83,7 @@ const UNRESTORABLE_ROUTE_NAMES = new Set([
   'Create Account Or Sign In Screen',
   'Profile Option Screen',
   'Search Filter Option Screen',
+  'Verification Screen',
   'Gallery Screen',
 ]);
 
@@ -206,6 +212,7 @@ const linkingConfig: LinkingOptions<RootParamList>['config'] = {
     'Prospect Profile Screen': prospectConfig,
     'Gallery Screen': 'gallery/:photoUuid',
     'Invite Screen': 'invite/:clubName',
+    'Verification Screen': 'profile/verification',
   },
 };
 
@@ -219,6 +226,7 @@ const createLinking = () => {
 
   const getStateFromPath: typeof rnGetStateFromPath = (path, options) => {
     let normalized = path.replace(/\/{2,}/g, '/');
+    const firstSegment = normalized.replace(/^\//, '').split(/[/?#]/)[0];
 
     // The Google sign-in flow returns to `app.duolicious:/oauthredirect` and
     // the Spotify connect flow to `app.duolicious://spotify`. On Android those
@@ -230,11 +238,10 @@ const createLinking = () => {
     // because the custom scheme has no host.)
     if (
       Platform.OS !== 'web' &&
-      /^\/?(oauthredirect|spotify)(?=$|[/?#])/.test(normalized)
+      IGNORED_DEEP_LINK_PATHS.includes(firstSegment)
     ) return undefined;
 
-    if (normalized === '/me' || normalized.startsWith('/me/')) normalized = '/';
-    if (normalized === '/welcome' || normalized.startsWith('/welcome/')) normalized = '/';
+    if (LEGACY_ROOT_PATHS.includes(firstSegment)) normalized = '/';
 
     const legacyProfile = normalized.match(/^\/profile\/([^/?]+)(\?.*)?$/);
     if (legacyProfile &&
@@ -266,7 +273,7 @@ const createLinking = () => {
 
 type Linking = ReturnType<typeof createLinking>;
 
-export { createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationHandle, focusedRouteIsUnrestorable, getTopRouteName };
+export { IGNORED_DEEP_LINK_PATHS, LEGACY_ROOT_PATHS, PROFILE_SUBROUTES, createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationHandle, focusedRouteIsUnrestorable, getTopRouteName };
 export type {
   Linking,
   RootParamList,

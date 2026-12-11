@@ -11,16 +11,17 @@ const KEYS = [
   'inbox_order',
   'inbox_section',
   'last_path',
+  'last_review_request_time',
   'navigation_state',
   'draft_messages',
   'person_uuid',
   'prospect_profiles',
   'public_search_filters',
   'seen_inbox_filter_hint',
+  'seen_notification_offer',
   'seen_reply_hint',
   'seen_search_filters_hint',
   'session_token',
-  'was_review_requested',
   'web_session_bridge_answered',
 ] as const;
 

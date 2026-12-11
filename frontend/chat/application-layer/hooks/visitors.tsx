@@ -11,6 +11,7 @@ import {
   EV_CHAT_WS_RECEIVE,
 } from '../../websocket-layer';
 import { awaitFocusedConversationFetch } from '../../conversation-priority';
+import { listenVerificationSucceeded } from '../../../events/verification-succeeded';
 
 // Event keys
 const EVENT_NUM_VISITORS = 'num-visitors';
@@ -158,10 +159,15 @@ const setVisitorDataItem = (
     return;
   }
 
-  // ISO 8601 UTC timestamps sort lexicographically; '' is older than any.
-  const lastVisitTime = lastEvent<DataItem>(key)?.time ?? '';
+  const lastVisit = lastEvent<DataItem>(key);
 
-  if (dataItem.time > lastVisitTime) {
+  if (lastVisit && dataItem.time === lastVisit.time) {
+    notify<DataItem>(key, { ...dataItem, is_new: dataItem.is_new && lastVisit.is_new });
+    return;
+  }
+
+  // ISO 8601 UTC timestamps sort lexicographically; '' is older than any.
+  if (dataItem.time > (lastVisit?.time ?? '')) {
     notify<DataItem>(key, dataItem);
   }
 };
@@ -377,6 +383,8 @@ listen(
 );
 
 listen(EV_CHAT_WS_RECEIVE, onReceive);
+
+listenVerificationSucceeded(requestVisitorsSnapshot);
 
 export {
   DataItem,

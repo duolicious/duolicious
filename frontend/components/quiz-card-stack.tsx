@@ -33,6 +33,7 @@ import { useSkipped } from '../hide-and-block/hide-and-block';
 import { useAppTheme } from '../app-theme/app-theme';
 import { useIsWebLoggedOut } from '../events/signed-in-user';
 import { showSignUp } from './modal/sign-up-modal';
+import { countQaAnswerForFeedbackPrompts } from './modal/satisfaction-survey-modal';
 import {
   AnonymousAnswer,
   addAnonymousAnswer,
@@ -41,6 +42,7 @@ import {
 } from '../events/anonymous-answers';
 import { saveAnswer, deleteAnswer } from '../api/answer';
 import { markSearchResultsStale } from '../events/stale-search-results';
+import { listenVerificationSucceeded } from '../events/verification-succeeded';
 
 // How many questions an unauthenticated web user may answer before we ask them
 // to sign up.
@@ -413,6 +415,21 @@ const addNextProspectsInPlace = async (
   callback && callback();
 };
 
+const replaceBestProspectsInPlace = async (
+  state: StackState,
+  callback?: () => void,
+) => {
+  const prospects = await fetchNBestProspects(3, true);
+
+  if (prospects.length === 0) {
+    return;
+  }
+
+  state.prospects.splice(-3, 3, ...prospects);
+
+  callback && callback();
+};
+
 const removeNextProspectInPlace = async (
   state: StackState,
   callback?: () => void,
@@ -477,6 +494,10 @@ const addAnswerInPlace = async (
       directionToAnswer(direction),
       swipedCard.answerPublicly,
     );
+  }
+
+  if (!isPublic && (direction === 'left' || direction === 'right')) {
+    countQaAnswerForFeedbackPrompts();
   }
 
   if (direction === 'left' || direction === 'right') {
@@ -755,6 +776,7 @@ const QuizCardStack_ = ({
           if (card.isFetched) {
             return <QuizCardMemo
               key={`${card.questionNumber}-quiz-card`}
+              aria-hidden={card !== card2}
               initialPosition={card.swipeDirection}
               preventSwipe={
                 locked && card === card2
@@ -962,6 +984,13 @@ const QuizCardStack = (props: {
       triggerRender,
       onTopCardChanged
     ));
+  }, []);
+
+  useEffect(() => {
+    return listenVerificationSucceeded(() => {
+      prospectUpdateQueue.addTask(() =>
+        replaceBestProspectsInPlace(stateRef, triggerRender));
+    });
   }, []);
 
   return (

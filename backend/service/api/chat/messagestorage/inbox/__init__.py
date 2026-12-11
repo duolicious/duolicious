@@ -2,8 +2,7 @@ import logging
 
 from serviceshared.batcher import Batcher
 from serviceshared.constants import LAST_ONLINE_DEFAULT_SECONDS
-from serviceshared.database import Row, Tx, api_tx, row_int, row_str
-from service.api.trials import sent_messages_in_chats
+from serviceshared.database import Row, Tx, api_tx, row_str
 from service.api.searchfilters import (
     Q_SEARCH_PARAMETERS_BY_UUID,
     SearchParam,
@@ -70,7 +69,8 @@ WITH viewer AS (
         reaction_body,
         COALESCE(unread_count, 0) AS unread_count,
         timestamp,
-        hidden
+        hidden,
+        intro_score
     FROM
         inbox
     WHERE
@@ -85,6 +85,7 @@ WITH viewer AS (
         entry.unread_count,
         entry.timestamp,
         entry.hidden,
+        entry.intro_score,
         prospect.url_slug AS url_slug,
         prospect.name AS name,
         COALESCE(prospect.verification_level_id > 1, FALSE) AS verified,
@@ -180,8 +181,6 @@ WITH viewer AS (
                     NOT is_prospect_deleted
                 AND
                     NOT prospect_messaged_person
-                AND
-                    NOT %(sent_messages_in_chats)s
             THEN 'nowhere'
             WHEN
                     is_prospect_activated
@@ -192,7 +191,7 @@ WITH viewer AS (
                 AND
                     NOT person_skipped_prospect
                 AND
-                    (prospect_messaged_person OR %(sent_messages_in_chats)s)
+                    prospect_messaged_person
                 AND
                     person_messaged_prospect
             THEN 'chats'
@@ -226,7 +225,7 @@ SELECT
     is_available,
     location,
     hidden,
-    NOT prospect_messaged_person AS awaiting_reply,
+    intro_score,
     body AS last_message,
     reaction,
     reaction_body,
@@ -313,7 +312,8 @@ WITH upsert_sender AS (
         direction,
         timestamp,
         unread_count,
-        hidden
+        hidden,
+        intro_score
     )
     SELECT
         %(to_username)s,
@@ -326,7 +326,8 @@ WITH upsert_sender AS (
         'I'::mam_direction,
         %(timestamp)s,
         CASE WHEN %(hidden)s::BOOLEAN THEN 0 ELSE 1 END,
-        %(hidden)s::BOOLEAN
+        %(hidden)s::BOOLEAN,
+        %(intro_score)s::REAL
     WHERE
         %(deliver_to_recipient)s::BOOLEAN
     ON CONFLICT (luser, remote_bare_jid)
@@ -341,6 +342,7 @@ WITH upsert_sender AS (
             ELSE COALESCE(inbox.unread_count, 0) + 1
         END,
         hidden = inbox.hidden OR EXCLUDED.hidden,
+        intro_score = COALESCE(inbox.intro_score, EXCLUDED.intro_score),
         reaction = NULL,
         reaction_target_mam_id = NULL,
         reaction_body = NULL
@@ -471,6 +473,7 @@ class UpsertConversationJob:
     timestamp: int
     deliver_to_recipient: bool = True
     hidden: bool = False
+    intro_score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -516,7 +519,7 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         is_available=row['is_available'],
         location=row['location'],
         hidden=row['hidden'],
-        awaiting_reply=row['awaiting_reply'],
+        intro_score=row['intro_score'],
         matches_search_filters=row['matches_search_filters'],
         last_message=_composed_body(
             row['last_message'], row['reaction'], row['reaction_body']),
@@ -538,8 +541,6 @@ def build_inbox_snapshot_query(
     params: dict[str, SearchParam] = dict(
         username=username,
         recently_online_seconds=LAST_ONLINE_DEFAULT_SECONDS,
-        sent_messages_in_chats=sent_messages_in_chats(
-            row_int(prefs, 'searcher_person_id')),
     )
     params.update(filters.params)
     params.update(reverse.params)
@@ -702,6 +703,7 @@ async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversati
             timestamp=job.timestamp,
             deliver_to_recipient=job.deliver_to_recipient,
             hidden=job.hidden,
+            intro_score=job.intro_score,
         )
         for job in batch
     ]
@@ -789,7 +791,5 @@ async def _process_mark_displayed_batch(batch: list[MarkDisplayedJob]) -> None:
 _mark_displayed_batcher = Batcher[MarkDisplayedJob](
     process_fn=_process_mark_displayed_batch,
     flush_interval=0.1,
-    min_batch_size=1,
     max_batch_size=1000,
-    retry=False,
 )

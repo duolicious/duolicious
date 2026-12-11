@@ -22,6 +22,7 @@ const VerticalButtonGroup: React.FC<VerticalButtonGroupProps> = ({
 
   return (
     <View
+      role="radiogroup"
       style={[
         styles.baseContainer,
         containerStyle,
@@ -36,6 +37,9 @@ const VerticalButtonGroup: React.FC<VerticalButtonGroupProps> = ({
         return (
           <Pressable
             key={i}
+            role="radio"
+            aria-checked={isSelected}
+            disabled={disabled}
             onPress={() => onPress(i)}
             style={[
               styles.button,
@@ -66,12 +70,6 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     overflow: 'hidden',
     borderWidth: 1,
-  },
-  baseIndicator: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    backgroundColor: '#70f',
   },
   button: {
     height: 40,

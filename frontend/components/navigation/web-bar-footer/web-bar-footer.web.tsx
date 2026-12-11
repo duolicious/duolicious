@@ -1,47 +1,18 @@
 import { useState } from 'react';
+import { View } from 'react-native';
 import { AppStoreBadges } from '../../badges/app-store/app-store';
 import { LEGAL_LINKS } from '../../../constants/constants';
-const twitterIcon = require('../../../assets/social/twitter-white.svg');
-const redditIcon = require('../../../assets/social/reddit-white.svg');
-const githubIcon = require('../../../assets/social/github-white.svg');
+import type { WebBarFooterProps } from './web-bar-footer';
 
-const SocialBadges = () => {
-  return (
-    <ul
-      style={{
-        boxSizing: 'border-box',
-        flexWrap: 'wrap',
-        listStyleType: 'none',
-        width: '100%',
-        justifyContent: 'center',
-        display: 'flex',
-        gap: '24px',
-        border: 'none',
-        padding: '0',
-        marginTop: 8,
-        marginBottom: 8,
-      }}
-    >
-      <li>
-        <a target="_blank" href="https://twitter.com/duoliciousapp">
-          <img src={twitterIcon.uri} style={{ height: '20px' }} />
-        </a>
-      </li>
-      <li>
-        <a target="_blank" href="https://www.reddit.com/r/duolicious">
-          <img src={redditIcon.uri} style={{ height: '20px' }} />
-        </a>
-      </li>
-      <li>
-        <a target="_blank" href="https://github.com/duolicious/duolicious">
-          <img src={githubIcon.uri} style={{ height: '20px' }} />
-        </a>
-      </li>
-    </ul>
-  );
-};
+const SOCIAL_LINKS = [
+  ['X', 'https://twitter.com/duoliciousapp'],
+  ['Reddit', 'https://www.reddit.com/r/duolicious'],
+  ['GitHub', 'https://github.com/duolicious/duolicious'],
+] as const;
 
-const LegalLinks = () => {
+const LINKS = [...LEGAL_LINKS, ...SOCIAL_LINKS];
+
+const Links = () => {
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
 
   return (
@@ -57,9 +28,12 @@ const LegalLinks = () => {
         border: 'none',
         padding: '0',
         margin: '0',
+        fontFamily: 'MontserratRegular',
+        fontSize: '12px',
+        lineHeight: '18px',
       }}
     >
-      {LEGAL_LINKS.map(([label, href]) =>
+      {LINKS.map(([label, href]) =>
         <li key={href}>
           <a
             target="_blank"
@@ -68,8 +42,6 @@ const LegalLinks = () => {
             onMouseLeave={() => setHoveredHref(null)}
             style={{
               color: 'white',
-              fontFamily: 'MontserratRegular',
-              fontSize: '12px',
               textDecoration: hoveredHref === href ? 'underline' : 'none',
             }}
           >
@@ -81,7 +53,10 @@ const LegalLinks = () => {
   );
 };
 
-const WebBarFooter = () => {
+const WebBarFooter = ({
+  showStoreBadges = true,
+  onStoreBadgesHeight,
+}: WebBarFooterProps) => {
   return (
     <div
       style={{
@@ -94,9 +69,14 @@ const WebBarFooter = () => {
         flexDirection: 'column',
       }}
     >
-      <AppStoreBadges/>
-      <SocialBadges/>
-      <LegalLinks/>
+      {showStoreBadges &&
+        <View
+          onLayout={(e) => onStoreBadgesHeight?.(e.nativeEvent.layout.height)}
+        >
+          <AppStoreBadges/>
+        </View>
+      }
+      <Links/>
     </div>
   );
 };

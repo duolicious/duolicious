@@ -22,6 +22,7 @@ import {
 } from './linking';
 import { setActiveConversation } from '../chat/conversation-priority';
 import { setSignUpBanner } from '../events/sign-up-banner';
+import { maybeShowSatisfactionSurveyOnAppOpen } from '../components/modal/satisfaction-survey-modal';
 import {
   getSignedInUser,
   isWebLoggedOut,
@@ -123,6 +124,7 @@ const useAppNavigation = (
 
     recomputeSignUpBanner(state);
     publishActiveConversation(state);
+    maybeShowSatisfactionSurveyOnAppOpen();
 
     // URL-bar sync is left entirely to React Navigation's linking integration.
     // Doing a `window.history.replaceState` here in addition to RN's own

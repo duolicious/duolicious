@@ -1,0 +1,19 @@
+diff --git a/node_modules/@fortawesome/react-native-fontawesome/dist/converter.js b/node_modules/@fortawesome/react-native-fontawesome/dist/converter.js
+index ce4a238..fe7aaf2 100644
+--- a/node_modules/@fortawesome/react-native-fontawesome/dist/converter.js
++++ b/node_modules/@fortawesome/react-native-fontawesome/dist/converter.js
+@@ -61,6 +61,14 @@ function convert(createElement, element) {
+         acc.attrs[key] = val === 'true';
+         break;
+ 
++      case 'aria-hidden':
++        if (require("react-native").Platform.OS === 'web') {
++          acc.attrs[key] = val === 'true';
++        } else {
++          delete element.attributes[key];
++        }
++        break;
++
+       default:
+         if (key.indexOf('aria-') === 0 || key.indexOf('data-') === 0 || key === 'fill' && val === 'currentColor') {
+           delete element.attributes[key];

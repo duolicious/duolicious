@@ -1,8 +1,12 @@
 import unittest
 from serviceshared.antiabuse.lodgereport import (
+    ReportSource,
+    Violation,
+    claimed_violations,
     is_bot_report,
     is_underage_report,
     report_subject,
+    report_template,
 )
 
 class TestIsOffensive(unittest.TestCase):
@@ -65,25 +69,131 @@ class TestIsOffensive(unittest.TestCase):
         self.assertFalse(is_underage_report("she is 15 minutes away"))
         self.assertFalse(is_underage_report("this is 10 times worse"))
 
+    def test_claimed_violations(self) -> None:
+        self.assertEqual(claimed_violations('rude'), [])
+        self.assertEqual(claimed_violations('a scammer'), ['fake'])
+        self.assertEqual(claimed_violations('not 18'), ['underage'])
+        self.assertEqual(
+            claimed_violations('a 16 year old catfish'), ['underage', 'fake'])
+
     def test_report_subject(self) -> None:
-        report_obj = [
-            dict(id=12, times_reported=0),
-            dict(id=34, times_reported=5),
-        ]
+        def subject(
+            source: ReportSource,
+            violations: list[Violation],
+            moderation: str | None,
+        ) -> str:
+            return report_subject(
+                report_obj=[
+                    dict(id=12, times_reported=0, moderation=None),
+                    dict(id=56, times_reported=7, moderation='shadow banned'),
+                    dict(id=34, times_reported=5, moderation=moderation),
+                ],
+                source=source,
+                violations=violations,
+            )
 
         self.assertEqual(
-            report_subject(report_obj, False, False, False),
+            subject('member report', [], None),
             "Report: (5) 12 - 34",
         )
         self.assertEqual(
-            report_subject(report_obj, True, False, False),
-            "Report: (5) 12 - 34 [automoded]",
+            subject('member report', [], 'shadow banned'),
+            "Report: (5) 12 - 34 [member report] [shadow banned]",
         )
         self.assertEqual(
-            report_subject(report_obj, True, True, True),
-            "Report: (5) 12 - 34 [automoded - shadow banned] [underage]",
+            subject('member report', ['fake'], 'verification required'),
+            "Report: (5) 12 - 34 [member report] [verification required]",
         )
         self.assertEqual(
-            report_subject(report_obj, False, False, True),
-            "Report: (5) 12 - 34 [underage]",
+            subject('member report', ['underage'], None),
+            "Report: (5) 12 - 34 [member report] [underage]",
         )
+        self.assertEqual(
+            subject('chat model', ['underage'], None),
+            "Report: (5) 12 - 34 [chat model] [underage]",
+        )
+        self.assertEqual(
+            subject(
+                'profile reporter',
+                ['underage', 'asking for money'],
+                'shadow banned'),
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned] [underage]",
+        )
+        self.assertEqual(
+            subject('profile reporter', ['offering money'], 'shadow banned'),
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned]",
+        )
+        self.assertEqual(
+            subject('profile reporter', ['asking for money'], None),
+            "Report: (5) 12 - 34 [profile reporter]",
+        )
+        self.assertEqual(
+            subject('high-risk model', ['fake'], 'verification required'),
+            "Report: (5) 12 - 34 [high-risk model] [verification required]",
+        )
+        self.assertEqual(
+            subject('high-risk model', ['fake'], None),
+            "Report: (5) 12 - 34 [high-risk model]",
+        )
+
+    def test_report_template_sections(self) -> None:
+        def person(role: str, name: str) -> dict[str, object]:
+            return dict(
+                id=1,
+                role=role,
+                name=name,
+                token=f'{name}-token',
+                photo_links=[f'https://example.com/{name}.jpg'],
+            )
+
+        def sections(people: list[dict[str, object]]) -> list[str]:
+            template = report_template(
+                report_obj=people,
+                reason='Automatically lodged report: Child safety (chat)',
+                last_messages=[],
+                source='chat model',
+                violations=['underage'],
+            )
+
+            self.assertLess(
+                template.rindex('</div>'), template.index('Messages:'))
+            self.assertLess(
+                template.index('Messages:'),
+                template.index("Reporter's reason:"))
+
+            return template.split('<div ')[1:]
+
+        self.assertEqual(
+            len(sections([person('Reporter', 'bot'), person('Accused', 'sam')])),
+            2,
+        )
+
+        reporter, other, accused = sections([
+            person('Reporter', 'bot'),
+            person('Other person', '<alex>'),
+            person('Accused', 'sam'),
+        ])
+
+        self.assertIn('REPORTER (bot)', reporter)
+        self.assertIn('/admin/ban-link/bot-token', reporter)
+        self.assertIn('/admin/shadow-ban-link/bot-token', reporter)
+        self.assertNotIn('mark-safe-link', reporter)
+        self.assertNotIn('sam', reporter)
+
+        self.assertIn('ACCUSED (sam)', accused)
+        self.assertIn('https://example.com/sam.jpg', accused)
+        self.assertIn('/admin/ban-link/sam-token', accused)
+        self.assertIn('/admin/shadow-ban-link/sam-token', accused)
+        self.assertIn('/admin/mark-safe-link/sam-token', accused)
+        self.assertIn(
+            'Mark ACCUSED (sam) as safe: lift any shadow ban, undo automod '
+            'and stop automod for future [chat model] claims of: underage',
+            accused)
+        self.assertNotIn('bot-token', accused)
+        self.assertNotIn('alex', accused)
+
+        self.assertIn('OTHER PERSON (&lt;alex&gt;)', other)
+        self.assertIn('/admin/ban-link/<alex>-token', other)
+        self.assertIn('/admin/shadow-ban-link/<alex>-token', other)
+        self.assertNotIn('mark-safe-link', other)
+        self.assertNotIn('sam', other)

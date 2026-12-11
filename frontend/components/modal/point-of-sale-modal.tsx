@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { Pressable } from '../pressable';
 import { IconButton } from '../button/icon-button';
@@ -19,7 +19,7 @@ import { backgroundColors } from './background-colors';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { listen, notify } from '../../events/events';
-import { setSignedInUser } from '../../events/signed-in-user';
+import { setSignedInUser, useSignedInUser } from '../../events/signed-in-user';
 import { getOffering } from '../../purchases/purchases';
 import {
   Offering,
@@ -35,6 +35,7 @@ import {
   brandColor,
   goldColor,
 } from './point-of-sale-features';
+import { Arm, armOf } from './point-of-sale-arms';
 import { pluralize } from '../../util/util';
 
 const fadedWhite = 'rgba(255, 255, 255, 0.85)';
@@ -141,6 +142,8 @@ const PlanCard = ({
 
   return (
     <Pressable
+      role="radio"
+      aria-checked={isSelected}
       onPress={onPress}
       style={{ flex: 1, zIndex: trial ? 2 : 1 }}
     >
@@ -252,130 +255,14 @@ const PlanCard = ({
   );
 };
 
-const FeatureCarousel = ({
-  active,
-  setActive,
-  width,
-  compact,
-}: {
-  active: number
-  setActive: (active: number) => void
-  width: number
-  compact: boolean
-}) => {
-  const ref = useRef<ScrollView>(null);
-
-  useLayoutEffect(() => {
-    ref.current?.scrollTo({ x: active * width, animated: false });
-  }, [width]);
-
-  const goTo = (i: number) => ref.current?.scrollTo({ x: i * width });
-
-  return (
-    <>
-      <ScrollView
-        key={width}
-        ref={ref}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={(e) => setActive(Math.round(e.nativeEvent.contentOffset.x / width))}
-        style={{ flexGrow: 0 }}
-      >
-        {FEATURES.map(({ key, headline, subtitle, Illustration }, i) =>
-          <Pressable
-            key={key}
-            onPress={() => goTo((i + 1) % FEATURES.length)}
-            style={{ width }}
-          >
-            <View
-              style={{
-                marginTop: compact ? 8 : 16,
-                height: compact ? 96 : 150,
-                alignItems: 'center',
-              }}
-            >
-              <View
-                style={{
-                  width: 240,
-                  height: 150,
-                  transform: [{ scale: compact ? 0.64 : 1 }],
-                  transformOrigin: 'top',
-                }}
-              >
-                <Illustration />
-              </View>
-            </View>
-            <View style={{ marginTop: compact ? 12 : 20, paddingHorizontal: 24 }}>
-              {headline.map((line, j) =>
-                <DefaultText
-                  key={line}
-                  disableTheme
-                  style={{
-                    fontSize: compact ? 28 : 34,
-                    lineHeight: compact ? 32 : 38,
-                    fontWeight: 900,
-                    color: j === 0 ? 'white' : goldColor,
-                  }}
-                >
-                  {line}
-                </DefaultText>
-              )}
-            </View>
-            <DefaultText
-              disableTheme
-              style={{
-                marginTop: compact ? 8 : 10,
-                paddingHorizontal: 24,
-                fontSize: compact ? 15 : 16,
-                lineHeight: compact ? 21 : 22,
-                color: 'white',
-              }}
-            >
-              {subtitle}
-            </DefaultText>
-          </Pressable>
-        )}
-      </ScrollView>
-      <View
-        style={{
-          marginTop: 12,
-          flexDirection: 'row',
-          justifyContent: 'center',
-          gap: 8,
-        }}
-      >
-        {FEATURES.map(({ key, headline }, i) =>
-          <Pressable
-            key={key}
-            accessibilityLabel={headline.join(' ')}
-            hitSlop={4}
-            onPress={() => goTo(i)}
-            style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 4,
-                backgroundColor: i === active ? 'white' : 'rgba(255, 255, 255, 0.35)',
-                transform: [{ scale: i === active ? 1.3 : 1 }],
-              }}
-            />
-          </Pressable>
-        )}
-      </View>
-    </>
-  );
-};
-
 const OfferingCard = ({
   feature,
+  arm,
   width,
   compact,
 }: {
   feature: PointOfSaleFeature
+  arm: Arm
   width: number
   compact: boolean
 }) => {
@@ -442,15 +329,16 @@ const OfferingCard = ({
   return (
     <>
       <ScrollView>
-        <FeatureCarousel
+        <arm.Above
           active={active}
           setActive={setActive}
           width={width}
           compact={compact}
         />
         <View
+          role="radiogroup"
           style={{
-            marginTop: compact ? 34 : 36,
+            marginTop: arm.plansMarginTop(compact),
             height: compact ? 120 : 144,
             paddingHorizontal: 24,
             flexDirection: 'row',
@@ -516,7 +404,7 @@ const OfferingCard = ({
           </DefaultText>
         }
         <PurchaseButton
-          label={trial ? `Try ${intervalText(trial)} free` : FEATURES[active].cta}
+          label={trial ? `Try ${intervalText(trial)} free` : arm.cta(FEATURES[active])}
           compact={compact}
           onPress={onPress}
         />
@@ -545,6 +433,8 @@ const OfferingCard = ({
 
 const PointOfSaleModal = () => {
   const { feature, openings, isVisible } = usePointOfSale();
+  const [signedInUser] = useSignedInUser();
+  const arm = armOf(signedInUser?.personId);
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isFullScreen = width < 600;
@@ -619,6 +509,7 @@ const PointOfSaleModal = () => {
           <OfferingCard
             key={openings}
             feature={feature}
+            arm={arm}
             width={cardWidth - cardInsets.left - cardInsets.right}
             compact={compact}
           />

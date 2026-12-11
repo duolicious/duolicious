@@ -14,65 +14,82 @@ Body: <!DOCTYPE html>
     <title>Report</title>
 </head>
 <body>
+<div style="border: 2px solid #555555; border-left-width: 12px;
+    padding: 0 12px 12px 12px; margin: 24px 0;">
+<h2 style="color: #555555;">REPORTER (reporterbot)</h2>
 <pre>
-- about: &#x27;&#x27;
-  account_age_in_days: 0
-  age: 26
-  all_report_reasons: []
-  clubs: []
-  count_answers: 0
-  education: null
-  email_domain: example.com
-  gender: Other
-  ip_addresses:
-    172.18.0.1: null
-  location: New York, New York, United States
-  name: reporterbot
-  occupation: null
-  photo_deletion_links: []
-  photo_links: []
-  role: Reporter
-  times_reported: 0
-  times_reported_in_the_past_24_hours: 0
-  url_slug: reporterbot
-  verification_level: No verification
-- about: 17. just looking for friends
-  account_age_in_days: 0
-  age: 26
-  all_report_reasons:
-    - &#x27;Automatically lodged report: Child safety&#x27;
-  clubs: []
-  count_answers: 0
-  education: null
-  email_domain: example.com
-  gender: Other
-  ip_addresses:
-    172.18.0.1: null
-  location: New York, New York, United States
-  name: user2
-  occupation: null
-  photo_deletion_links: []
-  photo_links: []
-  role: Accused
-  times_reported: 1
-  times_reported_in_the_past_24_hours: 1
-  url_slug: user2
-  verification_level: No verification
+about: &#x27;&#x27;
+account_age_in_days: 0
+age: 26
+all_report_reasons: []
+clubs: []
+count_answers: 0
+education: null
+email_domain: example.com
+gender: Other
+ip_addresses:
+  172.18.0.1: null
+location: New York, New York, United States
+moderation: null
+name: reporterbot
+occupation: null
+photo_deletion_links: []
+photo_links: []
+role: Reporter
+times_reported: 0
+times_reported_in_the_past_24_hours: 0
+url_slug: reporterbot
+verification_level: No verification
 </pre>
-<p><b>Accused person's images:</b></p>
-<p><b>Last messages between reporter and accused:</b></p>
+<p><b>Images of REPORTER (reporterbot):</b></p>
+<p><b>Ban REPORTER (reporterbot) for one month:</b></p>
+</a>
+<p><b>Shadow-ban REPORTER (reporterbot):</b></p>
+</a>
+</div>
+<div style="border: 2px solid #b00020; border-left-width: 12px;
+    padding: 0 12px 12px 12px; margin: 24px 0;">
+<h2 style="color: #b00020;">ACCUSED (user2)</h2>
+<pre>
+about: 17. just looking for friends
+account_age_in_days: 0
+age: 26
+all_report_reasons:
+  - &#x27;Automatically lodged report: underage&#x27;
+clubs: []
+count_answers: 0
+education: null
+email_domain: example.com
+gender: Other
+ip_addresses:
+  172.18.0.1: null
+location: New York, New York, United States
+moderation: shadow banned
+name: user2
+occupation: null
+photo_deletion_links: []
+photo_links: []
+role: Accused
+times_reported: 1
+times_reported_in_the_past_24_hours: 1
+url_slug: user2
+verification_level: No verification
+</pre>
+<p><b>Images of ACCUSED (user2):</b></p>
+<p><b>Ban ACCUSED (user2) for one month:</b></p>
+</a>
+<p><b>Shadow-ban ACCUSED (user2):</b></p>
+</a>
+<p><b>Mark ACCUSED (user2) as safe: lift any shadow ban, undo automod and stop automod for future [profile reporter] claims of: underage:</b></p>
+</a>
+</div>
+<p><b>Messages:</b></p>
 <pre>
 []
 </pre>
 <p><b>Reporter's reason:</b></p>
 <pre>
-Automatically lodged report: Child safety
+Automatically lodged report: underage
 </pre>
-<p><b>Ban REPORTING user for one month:</b></p>
-</a>
-<br/>
-<br/>
-<p><b>Ban ACCUSED user for one month:</b></p>
-</a>
 </body>
 </html>

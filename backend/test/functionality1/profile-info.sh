@@ -164,12 +164,12 @@ test_photo_scanned_once_stored () {
 
   local uuid=$(q "select uuid from photo where position = 1")
 
-  [[ "$(q "select nsfw_score from photo where uuid = '$uuid'")" = -1 ]] \
+  [[ "$(q "select nsfw_score_v2 from photo where uuid = '$uuid'")" = -1 ]] \
     || assert_photos_downloadable_by_uuid "$uuid"
 
   wait "$large_photo_upload"
 
-  [[ "$(q "select nsfw_score from photo where uuid = '$uuid'")" != -1 ]]
+  [[ "$(q "select nsfw_score_v2 from photo where uuid = '$uuid'")" != -1 ]]
 
   jc DELETE /profile-info -d '{ "files": [1] }'
 }
@@ -440,11 +440,11 @@ test_verification_loss_photo_removed () {
 }
 
 test_verification_required () {
-  [[ "$(q "select COUNT(*) from person where verification_required")" -eq 0 ]]
+  [[ "$(q "select COUNT(*) from person where required_verification_level_id = 2")" -eq 0 ]]
   test_set location "London, England, United Kingdom"
-  [[ "$(q "select COUNT(*) from person where verification_required")" -eq 1 ]]
+  [[ "$(q "select COUNT(*) from person where required_verification_level_id = 2")" -eq 1 ]]
   test_set location "New York, New York, United States"
-  [[ "$(q "select COUNT(*) from person where verification_required")" -eq 1 ]]
+  [[ "$(q "select COUNT(*) from person where required_verification_level_id = 2")" -eq 1 ]]
 }
 
 test_coordinates () {

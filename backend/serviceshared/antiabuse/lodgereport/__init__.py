@@ -1,9 +1,11 @@
 from serviceshared.database import (
+    Tx,
     api_tx,
     row_bool,
     row_int,
     row_str,
     row_str_list,
+    row_str_or_none,
     row_value,
 )
 from serviceshared.antiabuse.sql import (
@@ -12,6 +14,11 @@ from serviceshared.antiabuse.sql import (
     Q_INSERT_SKIPPED,
     Q_TRUSTWORTHY_REPORTS,
     Q_SHADOW_BAN,
+    ReportSource,
+    Violation,
+)
+from serviceshared.antiabuse.networkactivity.count import (
+    count_network_activity,
 )
 from serviceshared.antiabuse.lodgereport.constants import (
     PRIMARY_REPORT_EMAIL,
@@ -31,6 +38,7 @@ from io import StringIO
 import re
 import random
 from collections.abc import Mapping, Sequence
+from typing import Literal
 from serviceshared.antiabuse.lodgereport.constants import EmailEntry
 
 logger = logging.getLogger(__name__)
@@ -73,28 +81,86 @@ def _photo_links_to_html(photo_links: Sequence[str]) -> str:
     )
 
 
+_ROLE_COLORS = {
+    'Reporter': '#555555',
+    'Accused': '#b00020',
+    'Other person': '#0b57d0',
+}
+
+
+def _admin_link_html(label: str, link: str, token: str) -> str:
+    return f"""
+<p><b>{label}:</b></p>
+<a href="https://api.duolicious.app/admin/{link}/{token}">
+         https://api.duolicious.app/admin/{link}/{token}
+</a>
+"""
+
+
+def _mark_safe_label(
+    who: str,
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> str:
+    silenced = (
+        f" and stop automod for future [{source}] claims of: "
+        f"{', '.join(violations)}"
+        if violations else '')
+
+    return f'Mark {who} as safe: lift any shadow ban, undo automod{silenced}'
+
+
+def _person_html(
+    person: Mapping[str, object],
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> str:
+    role = row_str(person, 'role')
+    token = row_str(person, 'token')
+    color = _ROLE_COLORS[role]
+    who = f"{role.upper()} ({html.escape(row_str(person, 'name'))})"
+
+    links = [
+        _admin_link_html(f'Ban {who} for one month', 'ban-link', token),
+        _admin_link_html(f'Shadow-ban {who}', 'shadow-ban-link', token),
+        *([_admin_link_html(
+            _mark_safe_label(who, source, violations),
+            'mark-safe-link',
+            token,
+        )] if role == 'Accused' else []),
+    ]
+
+    return f"""
+<div style="border: 2px solid {color}; border-left-width: 12px;
+    padding: 0 12px 12px 12px; margin: 24px 0;">
+
+<h2 style="color: {color};">{who}</h2>
+
+<pre>
+{html.escape(_obj_to_yaml_string(person))}
+</pre>
+
+<p><b>Images of {who}:</b></p>
+{_photo_links_to_html(row_str_list(person, 'photo_links'))}
+{''.join(links)}
+</div>
+"""
+
+
 def report_template(
     report_obj: Sequence[Mapping[str, object]],
     reason: str,
     last_messages: list[dict[str, object]],
+    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> str:
-    reporter_token = row_str(report_obj[0], 'token')
-    accused_token = row_str(report_obj[1], 'token')
-
-    accused_photo_links = row_str_list(report_obj[1], 'photo_links')
-
-    object_person_id = row_value(report_obj[1], 'id')
-
     _repack_last_messages_in_place(last_messages)
 
-    report_str = _obj_to_yaml_string(report_obj)
-    last_messages_str = _obj_to_yaml_string(last_messages)
-
-    safe_report_str = html.escape(report_str)
     safe_reason = html.escape(reason)
-    safe_last_messages = html.escape(last_messages_str)
+    safe_last_messages = html.escape(_obj_to_yaml_string(last_messages))
 
-    accused_img_html = _photo_links_to_html(accused_photo_links)
+    people_html = ''.join(
+        _person_html(person, source, violations) for person in report_obj)
 
     return f"""
 <!DOCTYPE html>
@@ -106,16 +172,9 @@ def report_template(
 </head>
 <body>
 
-<pre>
-{safe_report_str}
-</pre>
+{people_html}
 
-
-<p><b>Accused person's images:</b></p>
-{accused_img_html}
-
-
-<p><b>Last messages between reporter and accused:</b></p>
+<p><b>Messages:</b></p>
 <pre>
 {safe_last_messages}
 </pre>
@@ -125,20 +184,6 @@ def report_template(
 <pre>
 {safe_reason}
 </pre>
-
-
-<p><b>Ban REPORTING user for one month:</b></p>
-<a href="https://api.duolicious.app/admin/ban-link/{reporter_token}">
-         https://api.duolicious.app/admin/ban-link/{reporter_token}
-</a>
-
-<br/>
-<br/>
-
-<p><b>Ban ACCUSED user for one month:</b></p>
-<a href="https://api.duolicious.app/admin/ban-link/{accused_token}">
-         https://api.duolicious.app/admin/ban-link/{accused_token}
-</a>
 
 </body>
 </html>
@@ -158,34 +203,30 @@ def _sample_email_addresses(email_entries: Sequence[EmailEntry]) -> str:
 
 def report_subject(
     report_obj: Sequence[Mapping[str, object]],
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
+    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> str:
-    subject_person_id = row_int(report_obj[0], 'id')
-    object_person_id = row_int(report_obj[1], 'id')
-    times_reported = row_int(report_obj[1], 'times_reported')
+    reporter, *_, accused = report_obj
 
-    subject = f"Report: ({times_reported}) {subject_person_id} - {object_person_id}"
+    state = row_str_or_none(accused, 'moderation')
+    is_underage = 'underage' in violations
+    is_ordinary = source == 'member report' and not state and not is_underage
 
-    if is_shadow_banned:
-        subject += ' [automoded - shadow banned]'
-    elif is_automoded:
-        subject += ' [automoded]'
-
-    if is_underage:
-        subject += ' [underage]'
-
-    return subject
+    return ''.join([
+        f"Report: ({row_int(accused, 'times_reported')})",
+        f" {row_int(reporter, 'id')} - {row_int(accused, 'id')}",
+        '' if is_ordinary else f' [{source}]',
+        f' [{state}]' if state else '',
+        ' [underage]' if is_underage else '',
+    ])
 
 
 def _send_report_email(
     reason: str,
     report_obj: Sequence[Mapping[str, object]],
     last_messages: list[dict[str, object]],
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
+    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> None:
     report_email = _sample_email_addresses(REPORT_EMAILS)
 
@@ -193,14 +234,15 @@ def _send_report_email(
         aws_smtp.send(
             subject=report_subject(
                 report_obj=report_obj,
-                is_automoded=is_automoded,
-                is_shadow_banned=is_shadow_banned,
-                is_underage=is_underage,
+                source=source,
+                violations=violations,
             ),
             body=report_template(
                 report_obj=report_obj,
                 reason=reason,
                 last_messages=last_messages,
+                source=source,
+                violations=violations,
             ),
             to_addr=report_email,
             from_addr=PRIMARY_REPORT_EMAIL,
@@ -213,18 +255,22 @@ async def lodge_report(
     subject_uuid: str,
     object_uuid: str,
     reason: str,
-    is_automoded: bool,
-    is_shadow_banned: bool,
-    is_underage: bool,
+    source: ReportSource,
+    violations: Sequence[Violation],
+    messages: list[dict[str, object]] | None,
+    other_uuid: str | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
+        other_uuid=other_uuid,
         reason=reason,
+        source=source,
+        violations=list(violations),
     )
 
     async with api_tx() as tx:
-        last_messages = await (await tx.execute(Q_LAST_MESSAGES, params=params)).fetchall()
+        last_messages = messages or await (await tx.execute(Q_LAST_MESSAGES, params=params)).fetchall()
 
         report_obj = await (await tx.execute(Q_MAKE_REPORT, params=params)).fetchall()
 
@@ -236,9 +282,8 @@ async def lodge_report(
             report_obj=report_obj,
             reason=reason,
             last_messages=last_messages,
-            is_automoded=is_automoded,
-            is_shadow_banned=is_shadow_banned,
-            is_underage=is_underage,
+            source=source,
+            violations=violations,
         )
     ).start()
 
@@ -270,6 +315,15 @@ def is_underage_report(reason: str) -> bool:
     )
 
 
+def claimed_violations(reason: str) -> list[Violation]:
+    claims: dict[Violation, bool] = {
+        'underage': is_underage_report(reason),
+        'fake': is_bot_report(reason),
+    }
+
+    return [violation for violation, is_claimed in claims.items() if is_claimed]
+
+
 def _should_shadow_ban(
     has_gold: bool,
     trustworthy_report_reasons: list[str],
@@ -284,59 +338,87 @@ def _should_shadow_ban(
     return bot_report_count >= SHADOW_BAN_REPORT_THRESHOLD
 
 
+async def shadow_ban(
+    tx: Tx,
+    object_uuid: str,
+    shadow_banned_by: Literal['human', 'model'],
+) -> list[int]:
+    cur = await tx.execute(
+        Q_SHADOW_BAN,
+        params=dict(object_uuid=object_uuid, shadow_banned_by=shadow_banned_by))
+
+    return [row['id'] for row in await cur.fetchall()]
+
+
+async def _automod_shadow_ban(
+    tx: Tx,
+    object_uuid: str,
+    reason: str,
+    source: ReportSource,
+) -> list[int]:
+    if source == 'profile reporter':
+        return await shadow_ban(tx, object_uuid, 'model')
+
+    if not reason:
+        return []
+
+    row = await tx.require_one(
+        Q_TRUSTWORTHY_REPORTS,
+        params=dict(
+            object_uuid=object_uuid,
+            min_account_age_days=TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS,
+            min_bio_length=TRUSTWORTHY_MIN_BIO_LENGTH,
+            min_people_messaged=TRUSTWORTHY_MIN_PEOPLE_MESSAGED,
+            min_questions_answered=TRUSTWORTHY_MIN_QUESTIONS_ANSWERED,
+        ),
+    )
+
+    has_enough_bot_reports = _should_shadow_ban(
+        has_gold=row_bool(row, 'has_gold'),
+        trustworthy_report_reasons=row_str_list(
+            row,
+            'trustworthy_report_reasons',
+        ),
+    )
+
+    if not has_enough_bot_reports:
+        return []
+
+    return await shadow_ban(tx, object_uuid, 'human')
+
+
 async def skip_by_uuid(
     subject_uuid: str,
     object_uuid: str,
     reason: str,
-    is_automatic: bool,
+    source: ReportSource,
+    violations: Sequence[Violation],
+    messages: list[dict[str, object]] | None = None,
+    other_uuid: str | None = None,
 ) -> None:
-    is_underage = not is_automatic and is_underage_report(reason)
-
     params = dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
         reported=bool(reason),
         report_reason=reason or '',
-        requires_verification=is_bot_report(reason) or is_underage,
+        verification_violations=(
+            list(violations) if source == 'member report' else []),
     )
 
-    is_shadow_banned = False
+    async with api_tx('READ COMMITTED') as tx:
+        await tx.execute(Q_INSERT_SKIPPED, params=params)
 
-    async with api_tx() as tx:
-        is_automoded = row_bool(
-            await tx.require_one(Q_INSERT_SKIPPED, params=params),
-            'is_automoded',
-        )
+        banned_ids = await _automod_shadow_ban(tx, object_uuid, reason, source)
 
-        if reason:
-            row = await tx.require_one(
-                Q_TRUSTWORTHY_REPORTS,
-                params=dict(
-                    object_uuid=object_uuid,
-                    min_account_age_days=TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS,
-                    min_bio_length=TRUSTWORTHY_MIN_BIO_LENGTH,
-                    min_people_messaged=TRUSTWORTHY_MIN_PEOPLE_MESSAGED,
-                    min_questions_answered=TRUSTWORTHY_MIN_QUESTIONS_ANSWERED,
-                ),
-            )
-
-            is_shadow_banned = _should_shadow_ban(
-                has_gold=row_bool(row, 'has_gold'),
-                trustworthy_report_reasons=row_str_list(
-                    row,
-                    'trustworthy_report_reasons',
-                ),
-            )
-
-            if is_shadow_banned:
-                await tx.execute(Q_SHADOW_BAN, params=params)
+    await count_network_activity('shadow_bans', banned_ids)
 
     if reason:
         await lodge_report(
             subject_uuid=subject_uuid,
             object_uuid=object_uuid,
             reason=reason,
-            is_automoded=is_automoded,
-            is_shadow_banned=is_shadow_banned,
-            is_underage=is_underage,
+            source=source,
+            violations=violations,
+            messages=messages,
+            other_uuid=other_uuid,
         )

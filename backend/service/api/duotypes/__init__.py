@@ -25,6 +25,7 @@ from pydantic import (
 )
 from datetime import datetime, date
 from decimal import Decimal
+from uuid import UUID
 from dateutil.relativedelta import relativedelta
 from PIL import Image
 from pillow_heif import register_heif_opener
@@ -50,6 +51,17 @@ SortBy: TypeAlias = Literal[
     'Similar clubs',
     'Longer conversations',
     'Distance',
+]
+
+SatisfactionSurveyMoment: TypeAlias = Literal[
+    'mutual conversation',
+    'intro reply',
+    'club invite',
+    'relationship',
+    'qa answers',
+    'verification',
+    'gold purchase',
+    'app open',
 ]
 
 LookingFor: TypeAlias = Literal[
@@ -401,6 +413,19 @@ class SignInRequest(BaseModel):
         max_length=CLUB_MAX_LEN,
     )
     ref: SignUpRef = None
+
+
+ExperimentLabel = Annotated[str, StringConstraints(pattern=r'^[a-z0-9-]{1,64}$')]
+
+
+class PostFinishOnboarding(BaseModel):
+    web_visitor_id: UUID | None = None
+
+
+class PostExperimentExposure(BaseModel):
+    web_visitor_id: UUID
+    experiment: ExperimentLabel
+    variant: ExperimentLabel
 
 
 class PostRequestOtp(SignInRequest):
@@ -777,6 +802,25 @@ class PostJoinClub(BaseModel):
 
 class PostLeaveClub(BaseModel):
     name: ClubName
+
+
+class PostAgeCheckClaim(BaseModel):
+    claim_token: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+
+
+class PostFeedback(BaseModel):
+    message: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=10000),
+    ]
+
+
+class PostSatisfactionSurvey(BaseModel):
+    moment: SatisfactionSurveyMoment
+
+
+class PostSatisfactionSurveyAnswer(BaseModel):
+    rating: int | None = Field(ge=1, le=5)
 
 
 class PostSkip(BaseModel):

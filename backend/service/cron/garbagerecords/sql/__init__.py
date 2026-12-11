@@ -23,10 +23,14 @@ WITH q1 AS (
     RETURNING
         1
 ), q4 AS (
-    DELETE FROM
+    UPDATE
         duo_session
+    SET
+        signed_in = FALSE
     WHERE
         session_expiry < NOW()
+    AND
+        signed_in
     RETURNING
         1
 ), q5 AS (
@@ -47,7 +51,9 @@ WITH q1 AS (
     DELETE FROM
         photo
     WHERE
-        nsfw_score > 0.8
+        uuid IN (
+            SELECT uuid FROM photo WHERE nsfw_score_v2 > 0.95 LIMIT 50
+        )
     RETURNING
         uuid, person_id
 ), each_deleted_photo AS (

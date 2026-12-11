@@ -1,5 +1,18 @@
 import { expect, Page } from '@playwright/test';
 
+const patchResponse = (
+  page: Page,
+  pathname: string,
+  patch: () => Record<string, boolean | number | string>,
+) =>
+  page.route((url) => url.pathname === pathname, async (route) => {
+    const response = await route.fetch({ maxRetries: 3 });
+    await route.fulfill({
+      response,
+      json: { ...await response.json(), ...patch() },
+    });
+  });
+
 const prepare = async (
   page: Page,
   time: number,
@@ -10,13 +23,7 @@ const prepare = async (
     (route) => route.abort(),
   );
 
-  await page.route((url) => url.pathname === '/stats', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({
-      response,
-      json: { ...await response.json(), num_active_users: 1234 },
-    });
-  });
+  await patchResponse(page, '/stats', () => ({ num_active_users: 1234 }));
 
   await page.addInitScript((storage) => {
     const callCounts = new Map<string, number>();
@@ -34,6 +41,10 @@ const prepare = async (
         hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
       }
       return (hash >>> 0) / 4294967296;
+    };
+
+    crypto.randomUUID = () => {
+      throw new Error('Screenshots show each experiment’s control');
     };
 
     for (const [key, value] of Object.entries(storage)) {
@@ -68,6 +79,7 @@ const snap = async (page: Page, name: string) => {
 };
 
 export {
+  patchResponse,
   prepare,
   snap,
 };

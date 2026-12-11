@@ -1,13 +1,18 @@
 import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { delay } from '../util/util';
+import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
+import { maybeRequestReview } from '../store-review/store-review';
+import { markSearchResultsStale } from '../events/stale-search-results';
+import { notifyVerificationSucceeded } from '../events/verification-succeeded';
 
 type VerificationStatus =
   | 'uploading-photo'
   | 'enqueued'
   | 'running'
   | 'success'
-  | 'failure';
+  | 'failure'
+  | 'age-check';
 
 type VerificationEvent = {
   photos?: {
@@ -61,7 +66,7 @@ const verificationWatcher = async () => {
     }
 
     const isTimeReached = new Date() > checkUntil;
-    const isDone = ['success', 'failure'].includes(lastStatus);
+    const isDone = ['success', 'failure', 'age-check'].includes(lastStatus);
 
     if (isTimeReached && !isDone) {
       notifyUpdatedVerification({
@@ -95,6 +100,13 @@ const verificationWatcher = async () => {
       age: response.json.verified_age,
       ethnicity: response.json.verified_ethnicity,
     });
+
+    if (response.json.status === 'success') {
+      markSearchResultsStale();
+      notifyVerificationSucceeded();
+      maybeRequestReview(3000);
+      maybeShowSatisfactionSurvey('verification', 3000);
+    }
 
     lastStatus = response.json.status ?? '';
   }

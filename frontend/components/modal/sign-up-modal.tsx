@@ -15,6 +15,13 @@ const showSignUp = (isVisible: boolean, message?: string) => {
   notify<boolean>('show-sign-up', isVisible);
 };
 
+const JOIN_FREE_LABEL = 'Join\xa0free';
+
+const showSignUpFor = (intent: 'join' | 'signIn', purpose = '') =>
+  showSignUp(true, intent === 'join'
+    ? `Create your free account${purpose}`
+    : `Sign in${purpose || ' to Duolicious'}`);
+
 const useShowSignUp = () => {
   const [isVisible, setIsVisible] = useState<boolean>(
     () => lastEvent<boolean>('show-sign-up') ?? false);
@@ -90,7 +97,9 @@ const SignUpModal = () => {
 };
 
 export {
+  JOIN_FREE_LABEL,
   showSignUp,
+  showSignUpFor,
   useShowSignUp,
   SignUpModal,
 };

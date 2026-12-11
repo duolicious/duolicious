@@ -31,6 +31,8 @@ import {
 
 const AUDIO_MESSAGE = 'Audio message';
 
+const MESSAGES_PER_PAGE = 50;
+
 const messageTimeout = 10000;
 const fetchConversationTimeout = 15000;
 const fetchInboxTimeout = 30000;
@@ -109,6 +111,7 @@ type MessageStatus =
   | 'server-error'
   | 'spam'
   | 'age-verification'
+  | 'age-verification-photos'
   | 'blocked'
   | 'not unique'
   | 'too long'
@@ -164,7 +167,7 @@ type Conversation = {
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
   hidden: boolean
-  awaitingReply: boolean
+  introScore: number | null
   matchesSearchFilters: boolean
 };
 
@@ -327,7 +330,7 @@ const conversationFromWire = (
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
     hidden: !!c.hidden,
-    awaitingReply: !!c.awaiting_reply,
+    introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
 
@@ -359,7 +362,7 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     location: 'archive',
     photoBlurhash: '',
     isVerified: false,
-    awaitingReply: false,
+    introScore: null,
     matchesSearchFilters: true,
     ...chatsConversation,
     ...introsConversation,
@@ -661,7 +664,12 @@ const sendMessage = async (
         { status: 'spam' },
       () => doc.duo_message_blocked?.['@id'] === id &&
         doc.duo_message_blocked?.['@reason'] === 'age-verification' &&
+        !doc.duo_message_blocked?.['@subreason'] &&
         { status: 'age-verification' },
+      () => doc.duo_message_blocked?.['@id'] === id &&
+        doc.duo_message_blocked?.['@reason'] === 'age-verification' &&
+        doc.duo_message_blocked?.['@subreason'] === 'unverified-photos' &&
+        { status: 'age-verification-photos' },
       () =>
         // Fallback for any blocked case not caught above.
         doc.duo_message_blocked?.['@id'] === id &&
@@ -758,23 +766,21 @@ const sendMessage = async (
   // multiple times, we fetch the conversation history and see if the message
   // we're trying to send is already there. If not, we try to send it again.
   const conversation = await fetchConversation(recipientPersonUuid);
+  const lastMessage = conversation === 'timeout' ? undefined : _.last(conversation);
 
-  if (
-    conversation === 'timeout' ||
-    conversation[conversation.length - 1]?.id !== id
-  ) {
-    return sendMessage(
-      recipientPersonUuid,
-      content,
-      id,
-      {
-        numTries: numTries - 1,
-        timeoutMs,
-      }
-    );
-  } else {
-    return { message: null, status: 'timeout' };
+  if (lastMessage?.id === id) {
+    return { message: lastMessage, status: 'sent' };
   }
+
+  return sendMessage(
+    recipientPersonUuid,
+    content,
+    id,
+    {
+      numTries: numTries - 1,
+      timeoutMs,
+    }
+  );
 };
 
 const conversationsToInbox = (conversations: Conversation[]): Inbox => {
@@ -987,7 +993,7 @@ const fetchConversation = async (
         },
         set: {
           '@xmlns': 'http://jabber.org/protocol/rsm',
-          'max': '50',
+          'max': String(MESSAGES_PER_PAGE),
           'before': beforeId
         }
       }
@@ -1188,6 +1194,7 @@ listen(EV_CHAT_WS_OPEN, onWebsocketOpen);
 listen(EV_CHAT_WS_CLOSE, onWebsocketClose);
 
 export {
+  MESSAGES_PER_PAGE,
   Conversation,
   Conversations,
   Inbox,

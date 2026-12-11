@@ -35,6 +35,7 @@ from service.api.chat.messagestorage import (
     store_reaction,
 )
 from service.api.chat.messagestorage.reaction import fetch_reaction_target
+from service.api.notificationdue import enqueue_notification_due
 from service.api.chat.session import (
     Session,
     handle_auth,
@@ -46,8 +47,8 @@ from service.api.chat.online import (
     update_online_once,
     update_online_forever,
 )
-from service.api.chat.ratelimit import (
-    maybe_fetch_rate_limit,
+from service.api.chat.dailyintrolimit import (
+    fetch_intro_limit_block,
 )
 from service.api.chat.chatutil import (
     fetch_is_skipped,
@@ -122,10 +123,10 @@ from service.api.ratelimit import (
     client_ip,
 )
 import json
-from service.api.trials import sent_messages_in_chats
 from serviceshared.antiabuse.antirude.chat import is_rude
+from serviceshared.introscore import Q_PEOPLE, Person, score
 from service.api.chat.verification import (
-    verification_required,
+    missing_verification_level,
 )
 
 Q_HAS_MESSAGE = """
@@ -266,6 +267,14 @@ async def fetch_is_intro(from_id: int, to_id: int) -> bool:
 
     return not bool(row)
 
+async def fetch_intro_score(from_id: int, to_id: int, body: str) -> float:
+    async with api_tx('read committed') as tx:
+        await tx.execute(Q_PEOPLE, dict(person_ids=[from_id, to_id]))
+        people = {row['id']: Person(**row) for row in await tx.fetchall()}
+
+    return await asyncio.to_thread(
+        score, body, people[from_id], people[to_id], datetime.now(timezone.utc))
+
 @AsyncLruCache(ttl=5)  # 5 seconds
 async def fetch_is_trusted_account(from_id: int) -> bool:
     async with api_tx('read committed') as tx:
@@ -279,21 +288,27 @@ async def fetch_is_trusted_account(from_id: int) -> bool:
 async def _chat_interaction_blocked(
     from_id: int,
     to_id: int,
-) -> tuple[bool, str | None]:
+) -> tuple[bool, str | None, str | None]:
     """
     Whether `from_id` may not currently interact with `to_id` (whether sending a
-    message or reacting to one), as `(blocked, reason)`. `reason` is the
-    client-facing `MessageBlocked` reason (None for a generic block) and is only
-    meaningful when `blocked` is True. Each caller renders its own stanza
-    (`MessageBlocked` or `ReactionBlocked`); only the gating rules are shared.
+    message or reacting to one), as `(blocked, reason, subreason)`. `reason`
+    and `subreason` are the client-facing `MessageBlocked` ones (None for a
+    generic block) and are only meaningful when `blocked` is True. Each caller
+    renders its own stanza (`MessageBlocked` or `ReactionBlocked`); only the
+    gating rules are shared.
     """
-    if await verification_required(person_id=from_id):
-        return True, 'age-verification'
+    missing_level = await missing_verification_level(person_id=from_id)
+    if missing_level is not None:
+        return (
+            True,
+            'age-verification',
+            'unverified-photos' if missing_level == 3 else None,
+        )
 
     if await fetch_is_skipped(from_id=from_id, to_id=to_id):
-        return True, None
+        return True, None, None
 
-    return False, None
+    return False, None, None
 
 
 async def _publish_inbox_entry(
@@ -341,7 +356,7 @@ async def _handle_reaction(
     if partner_id is None:
         return await reject()
 
-    is_blocked, _ = await _chat_interaction_blocked(
+    is_blocked, _, _ = await _chat_interaction_blocked(
         from_id=from_id,
         to_id=partner_id,
     )
@@ -396,6 +411,7 @@ async def _handle_reaction(
         ])
 
     if deliver_to_partner and stored.is_new_visible_reaction:
+        enqueue_notification_due(partner_id, 'chat')
         await send_reaction_notifications(
             from_id=from_id,
             partner_id=partner_id,
@@ -551,13 +567,17 @@ async def process_text(
     # so their conversation history persists when they navigate back to it.
     is_shadow_banned = await fetch_is_shadow_banned(from_id)
 
-    is_blocked, block_reason = await _chat_interaction_blocked(
+    is_blocked, block_reason, block_subreason = await _chat_interaction_blocked(
         from_id=from_id,
         to_id=to_id,
     )
     if is_blocked:
         return await redis_publish_many(connection_uuid, [
-            MessageBlocked(stanza_id=stanza_id, reason=block_reason)
+            MessageBlocked(
+                stanza_id=stanza_id,
+                reason=block_reason,
+                subreason=block_subreason,
+            )
         ])
 
     if isinstance(maybe_message, TypingMessage):
@@ -588,13 +608,13 @@ async def process_text(
             MessageBlocked(stanza_id=stanza_id, reason='spam')
         ])
 
-    if is_intro:
-        maybe_rate_limit = await maybe_fetch_rate_limit(
-                from_id=from_id,
-                stanza_id=stanza_id)
+    intro_limit_block = (
+        await fetch_intro_limit_block(from_id=from_id, stanza_id=stanza_id)
+        if is_intro else None
+    )
 
-        if maybe_rate_limit:
-            return await redis_publish_many(connection_uuid, maybe_rate_limit)
+    if intro_limit_block is not None:
+        return await redis_publish_many(connection_uuid, [intro_limit_block])
 
     used_count = await intro_use_count(maybe_message) if is_intro else 0
     if is_intro and used_count > 0:
@@ -617,6 +637,11 @@ async def process_text(
             viewer_username=to_username,
             prospect_username=from_username) or
         await asyncio.to_thread(is_rude, maybe_message.body))
+
+    intro_score = (
+        await fetch_intro_score(from_id, to_id, maybe_message.body)
+        if is_intro and not hidden
+        else None)
 
     async def store_audio_and_notify() -> None:
         if \
@@ -698,6 +723,7 @@ async def process_text(
             await redis_publish_many(to_username, [delivery_message])
 
         if not is_shadow_banned and not hidden:
+            enqueue_notification_due(to_id, 'intro' if is_intro else 'chat')
             await send_notifications(
                 from_id=from_id,
                 to_username=to_username,
@@ -706,11 +732,6 @@ async def process_text(
                 immediate_data=immediate_data,
                 has_subscribers=to_has_subscribers,
             )
-
-        if is_intro and sent_messages_in_chats(from_id):
-            await _publish_inbox_entry(
-                viewer_username=from_username,
-                prospect_username=to_username)
 
         await redis_publish_many(connection_uuid, [response])
 
@@ -724,6 +745,7 @@ async def process_text(
         is_intro=is_intro,
         deliver_to_recipient=not is_shadow_banned,
         hidden=hidden,
+        intro_score=intro_score,
         callback=store_audio_and_notify,
         timestamp_microseconds=sent_at_microseconds)
     return None
@@ -809,7 +831,6 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
                     update_online_forever(
                         redis_client=REDIS_WORKER_CLIENT,
                         session=session,
-                        online=True
                     )
                 )
 

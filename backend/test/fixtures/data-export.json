@@ -9,7 +9,6 @@
         "email": "user1@example.com",
         "flair": [],
         "roles": [],
-        "tiny_id": "NORx",
         "unit_id": 1,
         "drugs_id": 1,
         "url_slug": "user1",
@@ -2238,14 +2237,12 @@
         "show_my_location_name": "Yes",
         "show_my_online_status": true,
         "verification_level_id": 1,
-        "verification_required": false,
         "visitors_notification": 4,
         "has_profile_picture_id": 1,
         "hide_me_from_strangers": false,
         "location_long_friendly": "New York, New York, United States",
         "relationship_status_id": 1,
         "chats_notification_name": "Immediately",
-        "club_vector_computed_at": "1970-01-01T00:00:00",
         "count_messages_received": 0,
         "last_visitor_check_time": "2026-09-22T04:23:46.51833",
         "location_short_friendly": "New York, New York, United States",
@@ -2257,40 +2254,41 @@
         "visitors_notification_name": "Weekly",
         "count_intros_sent_with_reply": 0,
         "privacy_verification_level_id": 1,
+        "required_verification_level_id": 1,
         "privacy_verification_level_name": "No verification",
         "count_intros_received_with_reply": 0
       }
     ],
     "photo": [
       {
-        "person_id": 11,
-        "position": 1,
-        "uuid": "a4f0d4832db8165c8a09abed85a958702276406988eca0aa208a0bc6d33fb2e1",
-        "blurhash": "U2E:3t~pbw}_~qnonOrwXSxoz@xJ_NXStLs=",
-        "verified": false,
-        "nsfw_score": 0.052295003,
-        "extra_exts": [],
         "hash": "d40e083bec9b33744279352d928465bf",
+        "uuid": "a4f0d4832db8165c8a09abed85a958702276406988eca0aa208a0bc6d33fb2e1",
         "width": 100,
         "height": 100,
+        "blurhash": "U2E:3t~pbw}_~qnonOrwXSxoz@xJ_NXStLs=",
         "crop_top": 0,
+        "position": 1,
+        "verified": false,
         "crop_left": 0,
-        "photo_url": "https://user-images.duolicious.app/original-a4f0d4832db8165c8a09abed85a958702276406988eca0aa208a0bc6d33fb2e1.jpg"
+        "person_id": 11,
+        "photo_url": "https://user-images.duolicious.app/original-a4f0d4832db8165c8a09abed85a958702276406988eca0aa208a0bc6d33fb2e1.jpg",
+        "extra_exts": [],
+        "nsfw_score_v2": 0.008941
       },
       {
-        "person_id": 11,
-        "position": 2,
-        "uuid": "da00679ee501955f098b2915ddd8cfdc3ec225be80f8c061c90a645a399d7457",
-        "blurhash": "U2E{kM.PEx_M^lb-s$ngX2Xmf|i*~WN^RObV",
-        "verified": false,
-        "nsfw_score": 0.05200314,
-        "extra_exts": [],
         "hash": "c4ea67afcdc095abb0856e48560aa98c",
+        "uuid": "da00679ee501955f098b2915ddd8cfdc3ec225be80f8c061c90a645a399d7457",
         "width": 100,
         "height": 100,
+        "blurhash": "U2E{kM.PEx_M^lb-s$ngX2Xmf|i*~WN^RObV",
         "crop_top": 0,
+        "position": 2,
+        "verified": false,
         "crop_left": 0,
-        "photo_url": "https://user-images.duolicious.app/original-da00679ee501955f098b2915ddd8cfdc3ec225be80f8c061c90a645a399d7457.jpg"
+        "person_id": 11,
+        "photo_url": "https://user-images.duolicious.app/original-da00679ee501955f098b2915ddd8cfdc3ec225be80f8c061c90a645a399d7457.jpg",
+        "extra_exts": [],
+        "nsfw_score_v2": 0.017634
       }
     ],
     "answer": [
@@ -2320,7 +2318,7 @@
     "skipped": null,
     "messaged": null,
     "mam_message": null,
-    "presence_histogram": null
+    "satisfaction_survey": null
   },
   "search_filters": {
     "answer": [],

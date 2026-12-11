@@ -95,15 +95,13 @@ async def send_notifications(
             online=online,
         )
 
-    if not online:
-        return
-
-    await _send_web_push(
-        to_username=to_username,
-        title=title,
-        body=body,
-        routing=routing,
-    )
+    if online or immediate_data is not None:
+        await _send_web_push(
+            to_username=to_username,
+            title=title,
+            body=body,
+            routing=routing,
+        )
 
 
 async def send_reaction_notifications(

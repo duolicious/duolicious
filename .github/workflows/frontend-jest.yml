@@ -5,15 +5,15 @@ on:
       - main
     paths:
       - frontend/**
+      - backend/service/api/person/urlslug/**
+      - Makefile
       - .github/workflows/frontend-jest.yml
   pull_request:
     paths:
       - frontend/**
+      - backend/service/api/person/urlslug/**
+      - Makefile
       - .github/workflows/frontend-jest.yml
-
-defaults:
-  run:
-    working-directory: frontend
 
 jobs:
   test:
@@ -25,7 +25,7 @@ jobs:
       with:
         node-version: lts/*
     - name: Install dependencies
+      working-directory: frontend
       run: npm ci
     - name: Run Jest tests
-      run: |
-        npm test
+      run: make frontend-test

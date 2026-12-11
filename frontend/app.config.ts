@@ -31,6 +31,9 @@ const config: ExpoConfig = {
     imagesUrl: process.env.DUO_IMAGES_URL,
     audioUrl: process.env.DUO_AUDIO_URL,
     statusUrl: process.env.DUO_STATUS_URL,
+    livenessPageUrl: process.env.DUO_LIVENESS_PAGE_URL,
+    kidPublishableKey: process.env.DUO_KID_PUBLISHABLE_KEY,
+    kidFrontendApiUrl: process.env.DUO_KID_FRONTEND_API_URL,
     inviteUrl: process.env.DUO_INVITE_URL,
     partnerUrl: process.env.DUO_PARTNER_URL,
     webVersion: process.env.DUO_WEB_VERSION,
@@ -60,7 +63,7 @@ const config: ExpoConfig = {
     appStoreUrl: "https://apps.apple.com/us/app/duolicious-dating-app/id6499066647",
     infoPlist: {
       NSMicrophoneUsageDescription: "This app uses the microphone to capture audio for updating and sharing on your profile.",
-      NSCameraUsageDescription: "This app uses the camera to capture images for verifying your profile.",
+      NSCameraUsageDescription: "This app uses the camera to do a face check for verifying your profile.",
       ITSAppUsesNonExemptEncryption: false
     },
   },
@@ -85,6 +88,9 @@ const config: ExpoConfig = {
       }
     ],
     playStoreUrl: "https://play.google.com/store/apps/details?id=app.duolicious",
+    permissions: [
+      'android.permission.CAMERA',
+    ],
     blockedPermissions: [
       'android.permission.READ_MEDIA_IMAGES',
       'android.permission.READ_MEDIA_VIDEO',

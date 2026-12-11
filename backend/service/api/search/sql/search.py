@@ -9,6 +9,7 @@ from serviceshared.database import (
     row_int,
     row_int_or_none,
     row_str,
+    row_str_list,
     row_str_or_none,
     row_vector,
 )
@@ -48,6 +49,8 @@ WITH set_pending_club_name_to_null AS (
         pending_club_name = NULL
     WHERE
         person_id = %(person_id)s
+    AND
+        pending_club_name IS NOT NULL
 )
 UPDATE
     search_preference
@@ -109,11 +112,7 @@ _SEARCHER_DIDNT_MESSAGE_PROSPECT = sql_fragment("""
 
 _VERIFICATION_SATISFIED = sql_fragment("""
     -- Exclude users who should be verified but aren't
-    (
-        prospect.verification_level_id > 1
-    OR
-        NOT prospect.verification_required
-    )
+    prospect.verification_level_id >= prospect.required_verification_level_id
 """)
 
 _REPLY_RATE_PRIOR_REPLIES = 0.5
@@ -329,7 +328,39 @@ def _prospect_select(sort_expression: str) -> str:
 
         {sort_expression} AS sort_distance"""
 
-_RANKED_PROSPECT_IDS = """), do_promote_verified AS (
+_MUTUAL_CLUB_COUNT = """(
+            SELECT
+                count(*)
+            FROM
+                person_club
+            WHERE
+                person_id = nearest.prospect_person_id
+            AND
+                club_name = ANY(%(searcher_club_names)s::TEXT[])
+        )"""
+
+
+def _mutual_club_count(sort_by: SortBy, prefs: Row) -> _Sort:
+    if sort_by == SORT_CLUBS:
+        return _MUTUAL_CLUB_COUNT, dict(
+            searcher_club_names=row_str_list(prefs, 'searcher_club_names'))
+    return '0', {}
+
+
+def _ranked_prospect_ids(by_messages_received: bool) -> str:
+    messages_received = """(
+        SELECT
+            count(*)
+        FROM
+            messaged
+        WHERE
+            object_person_id = prospect_person_id
+        AND
+            created_at > now() - interval '30 days'
+    ) DESC,
+    """ if by_messages_received else ''
+
+    return f"""), do_promote_verified AS (
     SELECT
         count(*) >= 250 AS x
     FROM
@@ -355,15 +386,18 @@ ORDER BY
             has_photo
     END DESC,
 
+    {messages_received}
+    mutual_club_count DESC,
     sort_distance
 LIMIT
     500
 """
 
 
-def _from_clause(club_preference: str | None) -> str:
+def _search_from(prefs: Row) -> tuple[str, dict[str, SearchParam]]:
+    club_preference = row_str_or_none(prefs, 'club_preference')
     if club_preference is None:
-        return "        person AS prospect"
+        return "        person AS prospect", {}
     return """        person AS prospect
     JOIN
         person_club
@@ -372,7 +406,7 @@ def _from_clause(club_preference: str | None) -> str:
     AND
         person_club.club_name = %(club_preference)s
     AND
-        person_club.activated"""
+        person_club.activated""", dict(club_preference=club_preference)
 
 
 def search_only_filters(prefs: Row) -> ProspectFilters:
@@ -392,54 +426,85 @@ def search_only_filters(prefs: Row) -> ProspectFilters:
     return ProspectFilters(clauses=clauses, params=params)
 
 
+def _search_from_where(prefs: Row) -> tuple[str, dict[str, SearchParam]]:
+    clauses: list[str] = []
+    from_clause, params = _search_from(prefs)
+
+    for filters in [
+        search_only_filters(prefs),
+        two_way_filters(prefs),
+        prospect_filters(prefs),
+    ]:
+        clauses.extend(filters.clauses)
+        params.update(filters.params)
+
+    return f"""    FROM
+{from_clause}
+    WHERE
+        {and_clauses(clauses)}""", params
+
+
+def build_prospect_count(
+    searcher_person_id: int,
+    prefs: Row,
+    limit: int,
+) -> tuple[str, dict[str, SearchParam]]:
+    from_where, params = _search_from_where(prefs)
+
+    sql = f"""
+SELECT
+    count(*) AS candidates
+FROM (
+    SELECT
+        1
+{from_where}
+    LIMIT
+        {limit}
+) AS candidate
+"""
+
+    return sql, params | dict(searcher_person_id=searcher_person_id)
+
+
 def build_uncached_search(
     searcher_person_id: int,
     prefs: Row,
     ignore_sort_preference: bool,
 ) -> tuple[str, dict[str, SearchParam]]:
+    searcher_count_answers = row_int(prefs, 'searcher_count_answers')
     params: dict[str, SearchParam] = dict(
         searcher_person_id=searcher_person_id,
-        searcher_count_answers=row_int(prefs, 'searcher_count_answers'),
+        searcher_count_answers=searcher_count_answers,
     )
-
-    club_preference = row_str_or_none(prefs, 'club_preference')
-    if club_preference is not None:
-        params['club_preference'] = club_preference
 
     sort_by = (SORT_MATCH_PERCENTAGE if ignore_sort_preference
                else _saved_sort_by(prefs))
     sort_expression, sort_params = _sort(sort_by, prefs)
     params.update(sort_params)
 
-    search_only = search_only_filters(prefs)
-    params.update(search_only.params)
+    from_where, from_where_params = _search_from_where(prefs)
+    params.update(from_where_params)
 
-    reverse = two_way_filters(prefs)
-    params.update(reverse.params)
-
-    filters = prospect_filters(prefs)
-    params.update(filters.params)
-
-    where = and_clauses([
-        *search_only.clauses,
-        *reverse.clauses,
-        *filters.clauses,
-    ])
+    mutual_club_count, mutual_club_params = _mutual_club_count(sort_by, prefs)
+    params.update(mutual_club_params)
 
     sql = f"""
-WITH candidates AS (
+WITH nearest AS (
 {_prospect_select(sort_expression)}
-    FROM
-{_from_clause(club_preference)}
-    WHERE
-        {where}
+{from_where}
 
     ORDER BY
         sort_distance
 
     LIMIT
         750
-{_RANKED_PROSPECT_IDS}"""
+), candidates AS (
+    SELECT
+        *,
+        {mutual_club_count} AS mutual_club_count
+    FROM
+        nearest
+{_ranked_prospect_ids(searcher_count_answers == 0)}"""
 
     return sql, params
 
@@ -469,8 +534,6 @@ WITH searcher AS (
         prospect.uuid AS prospect_uuid,
         prospect.url_slug,
         prospect.personality,
-        profile_photo.uuid AS profile_photo_uuid,
-        profile_photo.blurhash AS profile_photo_blurhash,
         prospect.name,
         (
             CASE
@@ -495,27 +558,15 @@ WITH searcher AS (
         person AS prospect
     ON
         prospect.id = ranked.prospect_person_id
-    LEFT JOIN LATERAL (
-        SELECT
-            uuid,
-            blurhash
-        FROM
-            photo
-        WHERE
-            person_id = prospect.id
-        ORDER BY
-            position
-        LIMIT 1
-    ) AS profile_photo
-    ON
-        TRUE
     WHERE
         {_PROSPECT_DIDNT_SKIP_SEARCHER}
     AND
         (searcher.show_skipped OR {_SEARCHER_DIDNT_SKIP_PROSPECT})
 ), page AS (
     SELECT
-        *,
+        selected.*,
+        profile_photo.uuid AS profile_photo_uuid,
+        profile_photo.blurhash AS profile_photo_blurhash,
         EXISTS (
             SELECT
                 1
@@ -537,8 +588,24 @@ WITH searcher AS (
                 object_person_id = %(searcher_person_id)s
         ) AS prospect_messaged_person
     FROM
-        cached
-{selection}
+        (
+            SELECT * FROM cached
+            {selection}
+        ) AS selected
+    LEFT JOIN LATERAL (
+        SELECT
+            uuid,
+            blurhash
+        FROM
+            photo
+        WHERE
+            person_id = selected.prospect_person_id
+        ORDER BY
+            position
+        LIMIT 1
+    ) AS profile_photo
+    ON
+        TRUE
 )
 SELECT
     public_page.profile_photo_blurhash,
@@ -595,7 +662,11 @@ Q_CACHED_SIMILAR_PROFILES = _cached_search("""
         %(n)s
 """)
 
-Q_QUIZ_SEARCH = _cached_search("""
+_HAS_PHOTO = sql_fragment("""
+    EXISTS (SELECT 1 FROM photo WHERE photo.person_id = prospect_person_id)
+""")
+
+Q_QUIZ_SEARCH = _cached_search(f"""
     ORDER BY
         -- If this is changed, other subqueries will need changing too
         CASE
@@ -608,14 +679,14 @@ Q_QUIZ_SEARCH = _cached_search("""
                     FROM
                         cached
                     WHERE
-                        profile_photo_uuid IS NOT NULL
+                        {_HAS_PHOTO}
                     AND
                         verified
                 )
             THEN
-                profile_photo_uuid IS NOT NULL AND verified
+                {_HAS_PHOTO} AND verified
             ELSE
-                profile_photo_uuid IS NOT NULL
+                {_HAS_PHOTO}
         END DESC,
 
         match_percentage DESC

@@ -7,6 +7,8 @@ from service.api.chat.messagestorage.inbox import (
 from service.api.chat.messagestorage.mam import (
         process_store_mam_message_batch,
         StoreMamMessageJob)
+from service.api.chat.messagestorage.minorconfession import (
+        minor_confession_batcher)
 from service.api.chat.messagestorage.reaction import set_mam_reaction
 from service.api.chat.messagestorage.setmessaged import (
         process_set_messaged_batch,
@@ -38,6 +40,7 @@ def store_message(
     timestamp_microseconds: int | None = None,
     deliver_to_recipient: bool = True,
     hidden: bool = False,
+    intro_score: float | None = None,
 ) -> None:
     if timestamp_microseconds is None:
         timestamp_microseconds = now_microseconds()
@@ -69,6 +72,7 @@ def store_message(
             timestamp=timestamp_microseconds,
             deliver_to_recipient=deliver_to_recipient,
             hidden=hidden,
+            intro_score=intro_score,
         ),
         messaged_job=SetMessagedJob(
             from_id=from_id,
@@ -190,10 +194,11 @@ async def _process_store_message_batch(batch: list[StoreMessageJob]) -> None:
         await process_upsert_conversation_batch(tx, upsert_conversation_jobs)
         await process_set_messaged_batch(tx, messaged_jobs)
 
+    for job in store_mam_message_jobs:
+        minor_confession_batcher.enqueue(job)
+
 _store_message_batcher = Batcher[StoreMessageJob](
     process_fn=_process_store_message_batch,
     flush_interval=0.1,
-    min_batch_size=1,
     max_batch_size=1000,
-    retry=False,
 )

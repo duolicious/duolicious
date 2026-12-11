@@ -6,9 +6,9 @@ fastapi
 google-auth[requests]
 httpx
 limits[async-redis]
-nltk
-numpy
+maxminddb
 numpy==1.26.4
+onnx
 onnxruntime
 openai
 pgvector

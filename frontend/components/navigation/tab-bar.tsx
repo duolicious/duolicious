@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   Animated,
+  Platform,
   View,
 } from 'react-native';
 import { Pressable } from '../pressable';
@@ -77,6 +78,9 @@ const Tab = ({ navigation, state, route, descriptors, index, numUnread }: {
   return (
     <Pressable
       key={route.key}
+      role={Platform.OS === 'ios' ? 'button' : 'tab'}
+      aria-selected={isFocused}
+      aria-label={options.tabBarAccessibilityLabel}
       onPress={onPress}
       onPressIn={fadeIn}
       onPressOut={fadeOut}
@@ -86,9 +90,6 @@ const Tab = ({ navigation, state, route, descriptors, index, numUnread }: {
       }}
     >
       <Animated.View
-        accessibilityRole="button"
-        accessibilityState={isFocused ? { selected: true } : {}}
-        accessibilityLabel={options.tabBarAccessibilityLabel}
         testID={options.tabBarButtonTestID}
         style={{
           width: '100%',
@@ -126,6 +127,8 @@ const Tab = ({ navigation, state, route, descriptors, index, numUnread }: {
   );
 };
 
+const TAB_BAR_HEIGHT = 50;
+
 const TabBar = ({state, descriptors, navigation}: {
   state: BottomTabBarProps['state']
   descriptors: BottomTabBarProps['descriptors']
@@ -143,13 +146,14 @@ const TabBar = ({state, descriptors, navigation}: {
       style={{
         justifyContent: 'center',
         alignItems: 'center',
-        height: 50 + insets.bottom,
+        height: TAB_BAR_HEIGHT + insets.bottom,
         paddingBottom: insets.bottom,
         width: '100%',
         overflow: 'visible',
       }}
     >
       <View
+        role="tablist"
         style={{
           flexDirection: 'row',
           height: '100%',
@@ -175,5 +179,6 @@ const TabBar = ({state, descriptors, navigation}: {
 };
 
 export {
+  TAB_BAR_HEIGHT,
   TabBar,
 };

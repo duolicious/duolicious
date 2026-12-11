@@ -19,6 +19,7 @@ setup () {
   q "delete from banned_person_admin_token"
   q "delete from deleted_photo_admin_token"
   q "delete from banned_photo_hash"
+  q "delete from network_activity"
 
   ../util/create-user.sh 'reporter@gmail.com' 0 0
   assume_role 'reporter@gmail.com'
@@ -50,7 +51,7 @@ tear_down () {
 }
 
 ban_token () {
-  q "select token from banned_person_admin_token where person_id = ${accused_id}"
+  q "select token from banned_person_admin_token where person_id = ${accused_id} limit 1"
 }
 
 deleted_photo_token () {
@@ -152,14 +153,34 @@ photo_token_expiry () {
   ! c GET "/admin/delete-photo/$(deleted_photo_token)"
 }
 
+report_mentions () {
+  [[ "$(get_emails | grep -c -F "$1")" -gt 0 ]] && echo yes || echo no
+}
+
 # Only the person who should have been banned is deleted
 specific_person_is_banned () {
   setup 0 true
 
   assume_role 'reporter@gmail.com'
 
+  q "
+    insert into duo_session (
+      session_token_hash, person_id, email, ip_address, signed_in_at,
+      session_expiry)
+    values
+      ('never-signed-in', ${accused_id}, 'accuse.d+1@gmail.com',
+        '203.0.113.7', null, now() + interval '1 day'),
+      ('expired', ${accused_id}, 'accuse.d+1@gmail.com',
+        '203.0.113.8', now() - interval '7 months', now() - interval '1 day'),
+      ('signed-out', ${accused_id}, 'accuse.d+1@gmail.com',
+        '203.0.113.9', now(), now() + interval '1 day')"
+
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "my target" }'
   jc POST "/skip/by-uuid/${bystander_uuid}" -d '{ "report_reason": "collateral damage" }'
+
+  assert_eventually yes report_mentions '203.0.113.9'
+  [[ "$(report_mentions '203.0.113.7')" == no ]]
+  [[ "$(report_mentions '203.0.113.8')" == no ]]
 
   [[ "$(q "select count(*) from person")" -eq 3 ]]
 
@@ -169,9 +190,13 @@ specific_person_is_banned () {
 
   [[ "$(q "select count(*) from person where id = ${accused_id}")" -eq 0 ]]
 
-  [[ "$(q "select report_reasons \
+  [[ "$(q "select distinct report_reasons \
     from banned_person \
     where normalized_email = 'accused@gmail.com'")" == '{"my target"}' ]]
+
+  [[ "$(q "select ip_address \
+    from banned_person \
+    where ip_address << '203.0.113.0/24'")" == '203.0.113.9' ]]
 }
 
 # Only the photo which should have been deleted is delete
@@ -199,9 +224,20 @@ specific_photo_is_banned () {
   # The reporter, the accused and the bystander all have added-photo events
   [[ "$(q "select count(*) from person where last_event_name = 'added-photo'")" -eq 3 ]]
 
+  local deleted_uuid=$(q "select uuid from photo where person_id = ${accused_id}")
+  local deleted_hash=$(q "select hash from photo where person_id = ${accused_id}")
+  wait_for_creation_by_uuid "${deleted_uuid}" 450
+  wait_for_nsfw_scores
+
   c GET "/admin/delete-photo/$(deleted_photo_token)"
 
   [[ "$(q "select count(*) from photo")" -eq 2 ]]
+  # The deleted photo's embedding is kept
+  [[ "$(q "
+    select vector_dims(embedding)
+    from banned_photo_hash
+    where hash = '${deleted_hash}'")" -eq 768 ]]
+  wait_for_deletion_by_uuid "${deleted_uuid}"
   [[ "$(q "select count(*) from banned_photo_hash where hash <> ''")" -eq 1 ]]
   # Deleting the accused's photo reverts their added-photo event
   [[ "$(q "select count(*) from person where last_event_name = 'added-photo'")" -eq 2 ]]
@@ -292,6 +328,10 @@ accused_is_shadow_banned () {
   q "select shadow_banned_at is not null from person where id = ${accused_id}"
 }
 
+network_shadow_bans () {
+  q "select round(sum(shadow_bans)) from network_activity"
+}
+
 # Two trustworthy bot reports automatically shadow ban a non-gold user
 automod_shadow_bans_after_two_bot_reports () {
   setup_trustworthy_reporters
@@ -300,11 +340,196 @@ automod_shadow_bans_after_two_bot_reports () {
   assume_role 'reporter@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "this is a scammer" }'
   [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(network_shadow_bans)" == 0 ]]
 
   # A second one from another trustworthy reporter trips the automod
   assume_role 'reporter2@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
   [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
+
+  local banned_at
+  banned_at=$(q "select shadow_banned_at from person where id = ${accused_id}")
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "still a bot" }'
+  [[ "$(q "select shadow_banned_at from person where id = ${accused_id}")" == "$banned_at" ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+}
+
+shadow_ban_link_shadow_bans_the_accused () {
+  setup
+
+  set_gold false "id = ${accused_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  c GET "/admin/shadow-ban-link/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(network_shadow_bans)" == 0 ]]
+
+  c GET "/admin/shadow-ban/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+
+  ! c GET "/admin/shadow-ban/$(ban_token)" || exit 1
+  [[ "$(network_shadow_bans)" == 1 ]]
+
+  c GET "/admin/ban/$(ban_token)"
+  [[ "$(q "select count(*) from person where id = ${accused_id}")" == 0 ]]
+}
+
+shadow_ban_link_shadow_bans_the_reporter () {
+  setup
+
+  local reporter_id
+  reporter_id=$(q "select id from person where email = 'reporter@gmail.com'")
+
+  set_gold false "id = ${reporter_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  local token
+  token=$(q "select token from banned_person_admin_token where person_id = ${reporter_id}")
+
+  c GET "/admin/shadow-ban-link/${token}"
+  c GET "/admin/shadow-ban/${token}"
+  [[ "$(q "select shadow_banned_by from person where id = ${reporter_id}")" == human ]]
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+}
+
+shadow_ban_link_shadow_bans_gold_users () {
+  setup
+
+  set_gold true "id = ${accused_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  c GET "/admin/shadow-ban/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+}
+
+shadow_ban_link_expires () {
+  setup
+
+  set_gold false "id = ${accused_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  q "update banned_person_admin_token set expires_at = NOW() - interval '1 day'"
+  ! c GET "/admin/shadow-ban-link/$(ban_token)" || exit 1
+  ! c GET "/admin/shadow-ban/$(ban_token)" || exit 1
+  [[ "$(accused_is_shadow_banned)" == f ]]
+}
+
+accused_required_level () {
+  q "select required_verification_level_id from person where id = ${accused_id}"
+}
+
+mark_safe_link_undoes_the_high_risk_models_actions () {
+  setup
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  q "update person
+     set required_verification_level_id = 3,
+         pre_automod_verification_level_id = 2,
+         shadow_banned_at = now(),
+         shadow_banned_by = 'model'
+     where id = ${accused_id}"
+  q "insert into network_activity (network, shadow_bans)
+     select distinct network(set_masklen(ip_address,
+       case family(ip_address) when 4 then 24 else 64 end)), 1
+     from duo_session
+     where person_id = ${accused_id} and ip_address is not null
+     on conflict (network) do update set shadow_bans = 1"
+  [[ "$(network_shadow_bans)" == 1 ]]
+
+  c GET "/admin/mark-safe-link/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(accused_required_level)" == 3 ]]
+
+  c GET "/admin/mark-safe/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(network_shadow_bans)" == 0 ]]
+  [[ "$(q "select count(*) from marked_safe")" == 0 ]]
+}
+
+mark_safe_link_undoes_report_automod () {
+  setup_trustworthy_reporters
+
+  set_gold false "id = ${accused_id}"
+
+  q "update person
+     set verification_level_id = 3
+     where email in ('reporter@gmail.com', 'reporter2@gmail.com')"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "this is a scammer" }'
+  assume_role 'reporter2@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
+  [[ "$(q "select shadow_banned_by from person where id = ${accused_id}")" == human ]]
+  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+
+  c GET "/admin/mark-safe/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(network_shadow_bans)" == 0 ]]
+  [[ "$(q "select source || ': ' || violation from marked_safe")" == \
+    'member report: fake' ]]
+
+  q "delete from skipped where object_person_id = ${accused_id}"
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "scammer again" }'
+  assume_role 'reporter2@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "still a bot" }'
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(accused_required_level)" == 1 ]]
+
+  q "delete from skipped where object_person_id = ${accused_id}"
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "they are 16" }'
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(accused_required_level)" == 2 ]]
+}
+
+mark_safe_link_lifts_human_shadow_bans () {
+  setup
+
+  set_gold false "id = ${accused_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  c GET "/admin/shadow-ban/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == t ]]
+  [[ "$(network_shadow_bans)" == 1 ]]
+
+  c GET "/admin/mark-safe/$(ban_token)"
+  [[ "$(accused_is_shadow_banned)" == f ]]
+  [[ "$(network_shadow_bans)" == 0 ]]
+}
+
+mark_safe_link_expires () {
+  setup
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "bot" }'
+
+  q "update banned_person_admin_token set expires_at = NOW() - interval '1 day'"
+  ! c GET "/admin/mark-safe-link/$(ban_token)" || exit 1
+  ! c GET "/admin/mark-safe/$(ban_token)" || exit 1
+  [[ "$(q "select count(*) from marked_safe")" == 0 ]]
 }
 
 # Gold users are never automatically shadow banned
@@ -330,7 +555,7 @@ automod_ignores_untrustworthy_reporters () {
      set sign_up_time = now()
      where email = 'reporter@gmail.com'"
   q "update person
-     set shadow_banned_at = now()
+     set shadow_banned_at = now(), shadow_banned_by = 'human'
      where email = 'reporter2@gmail.com'"
 
   assume_role 'reporter@gmail.com'
@@ -411,7 +636,7 @@ setup_verified_reporter () {
 }
 
 accused_requires_verification () {
-  q "select verification_required from person where id = ${accused_id}"
+  q "select required_verification_level_id = 2 from person where id = ${accused_id}"
 }
 
 bot_report_requires_verification () {
@@ -451,6 +676,14 @@ other_reports_do_not_require_verification
 unverified_reporters_do_not_require_verification
 automod_shadow_bans_after_two_bot_reports
 automod_spares_gold_users
+shadow_ban_link_shadow_bans_the_accused
+shadow_ban_link_shadow_bans_the_reporter
+shadow_ban_link_shadow_bans_gold_users
+shadow_ban_link_expires
+mark_safe_link_undoes_the_high_risk_models_actions
+mark_safe_link_undoes_report_automod
+mark_safe_link_lifts_human_shadow_bans
+mark_safe_link_expires
 automod_ignores_untrustworthy_reporters
 automod_ignores_non_bot_reports
 automod_ignores_reporters_with_short_bio

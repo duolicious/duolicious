@@ -52,6 +52,7 @@ import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootParamList } from '../../navigation/linking';
+import { openVerification } from '../../navigation/open-verification';
 import { assertNever, formatCount } from '../../util/util';
 import { isGifUrl } from '../../util/gif';
 import { useAppTheme } from '../../app-theme/app-theme';
@@ -242,6 +243,7 @@ const MessageStatusComponent = ({
     'rate-limited-1day-unverified-basics',
     'rate-limited-1day-unverified-photos',
     'age-verification',
+    'age-verification-photos',
   ];
 
   const isPressable = verificationStatuses.includes(messageStatus);
@@ -257,8 +259,8 @@ const MessageStatusComponent = ({
       return;
     }
 
-    return navigation.navigate('Home', { screen: 'Profile' });
-  }, [isPressable]);
+    return openVerification(navigation);
+  }, [isPressable, navigation]);
 
   const verificationMessageText = ` Verification is free and takes just a few minutes. Press here to start.`;
 
@@ -273,6 +275,7 @@ const MessageStatusComponent = ({
     'spam': `We think that might be spam. Try sending ${name} a different message.`,
     'offensive': `Intros can’t be too rude. Try sending ${name} a different message.`,
     'age-verification': `Verification is required to chat.` + verificationMessageText,
+    'age-verification-photos': `Photo verification is required to chat.` + verificationMessageText,
     'blocked': name + ' is unavailable right now. Try messaging someone else!',
     'not unique': `That intro’s been used ${usedCount === 1 ? 'once before' : `${formatCount(usedCount)} times`} on Duolicious. Send ${name} a unique message instead!`,
     'too long': 'That message is too big! 😩',

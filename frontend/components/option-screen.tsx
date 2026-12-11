@@ -4,7 +4,6 @@ import {
   LayoutChangeEvent,
   NativeScrollEvent,
   NativeSyntheticEvent,
-  Platform,
   ScrollView,
   View,
   ViewStyle,
@@ -58,7 +57,6 @@ import {
   OptionGroupOtp,
   OptionGroupRangeSlider,
   OptionGroupSlider,
-  OptionGroupTextLong,
   OptionGroupTextShort,
   OptionGroupThemePicker,
   OptionGroupVerificationChecker,
@@ -72,7 +70,6 @@ import {
   isOptionGroupOtp,
   isOptionGroupRangeSlider,
   isOptionGroupSlider,
-  isOptionGroupTextLong,
   isOptionGroupTextShort,
   isOptionGroupThemePicker,
   isOptionGroupVerificationChecker,
@@ -80,13 +77,12 @@ import {
 } from '../data/option-groups';
 import { getProfileInfo } from '../events/profile-info';
 import { descriptionStyle, noneFontSize } from './option-styles';
-import { DefaultLongTextInput } from './default-long-text-input';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CheckChip as CheckChip_, CheckChips as CheckChips_ } from './check-chip';
 import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft'
 import { faCaretDown } from '@fortawesome/free-solid-svg-icons/faCaretDown'
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
-import { japi, api } from '../api/api';
+import { japi } from '../api/api';
 import { delay } from '../util/util';
 import { onboardingQueue } from '../api/queue';
 import * as _ from "lodash";
@@ -95,12 +91,15 @@ import { listen, notify } from '../events/events';
 import { Title } from './title';
 import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-modal';
 import { isMobile } from '../util/util';
+import { listenLivenessResult } from '../verification/liveness';
 import {
-  listenVerificationCameraResult,
-  showVerificationCamera,
-} from './verification-camera';
+  AgeCheckResult,
+  finishAgeCheck,
+  listenAgeCheckClosed,
+  startAgeCheck,
+} from '../verification/age-check';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { NavigationProp, ParamListBase, useNavigation } from '@react-navigation/native';
+import { NavigationProp, ParamListBase, useNavigation, useRoute } from '@react-navigation/native';
 import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -250,6 +249,8 @@ const Slider = forwardRef((props: InputProps<OptionGroupSlider>, ref) => {
         hollow={[isUnlimited]}
         onValuesChange={([v]) => setValue(v)}
         scale={slider.scale}
+        title={props.title}
+        units={slider}
       />
       {toggle &&
         <View
@@ -261,7 +262,11 @@ const Slider = forwardRef((props: InputProps<OptionGroupSlider>, ref) => {
           }}
         >
           <DefaultText>{toggle.label}</DefaultText>
-          <Toggle value={toggleValue} onValueChange={onToggle} />
+          <Toggle
+            value={toggleValue}
+            onValueChange={onToggle}
+            label={toggle.label}
+          />
         </View>
       }
       {props.showSkipButton &&
@@ -479,6 +484,8 @@ const Otp = forwardRef((props: InputProps<OptionGroupOtp>, ref) => {
       <OtpInput key={numRejections} codeLength={6} submit={submit}
         onChangeOtp={onChangeInputValue}/>
       <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
           color: 'white',
@@ -541,6 +548,8 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
         color={props.color}
       />
       <DefaultText
+        role="alert"
+        aria-hidden={invalidMsg === null}
         style={{
           zIndex: -1,
           elevation: -1,
@@ -566,57 +575,6 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
         >
           Continue
         </ButtonWithCenteredText>
-      }
-    </>
-  );
-});
-
-const TextLong = forwardRef((props: InputProps<OptionGroupTextLong>, ref) => {
-  const [isInvalid, setIsInvalid] = useState(false);
-
-  const inputValueRef = useRef<string>('');
-
-  const onChangeInputValue = useCallback((value: string) => {
-    inputValueRef.current = value;
-  }, []);
-
-  const submit = useCallback(async () => {
-    setIsInvalid(false);
-    props.setIsLoading(true);
-
-    const ok = await props.input.textLong.submit(inputValueRef?.current);
-    setIsInvalid(!ok);
-    ok && props.onSubmitSuccess();
-
-    props.setIsLoading(false);
-  }, []);
-
-  useImperativeHandle(ref, () => ({ submit }), []);
-
-  return (
-    <>
-      <DefaultLongTextInput
-        style={{
-          marginLeft: 20,
-          marginRight: 20,
-          ...(Platform.OS === 'ios' ? {height: 200} : {})
-        }}
-        autoFocus={Platform.OS !== 'ios'}
-        onChangeText={onChangeInputValue}
-        onSubmitEditing={isMobile() ? undefined : () => submit()}
-        numberOfLines={8}
-      />
-      {props.input?.textLong?.invalidMsg &&
-        <DefaultText
-          style={{
-            marginTop: 5,
-            textAlign: 'center',
-            color: 'white',
-            opacity: isInvalid ? 1 : 0,
-          }}
-        >
-          {props.input?.textLong?.invalidMsg}
-        </DefaultText>
       }
     </>
   );
@@ -676,6 +634,8 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
       />
       {props.input?.textShort?.invalidMsg &&
         <DefaultText
+          role="alert"
+          aria-hidden={!isInvalid}
           style={{
             marginTop: 5,
             textAlign: 'center',
@@ -749,6 +709,8 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
         }
       </CheckChips_>
       <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
           color: props.theme === 'light' ? 'red' : 'white',
@@ -808,6 +770,8 @@ const RangeSlider = forwardRef((props: InputProps<OptionGroupRangeSlider>, ref) 
         hollow={[values[0] === sliderMin, values[1] === sliderMax]}
         onValuesChange={setValues}
         scale={rangeSlider.scale}
+        title={props.title}
+        units={rangeSlider}
       />
       <ButtonWithCenteredText
         onPress={() => setValues([sliderMin, sliderMax])}
@@ -867,6 +831,18 @@ const VerificationText = ({
   );
 };
 
+const onAgeCheckResult = (result: AgeCheckResult | undefined) => {
+  if (result?.status === 'queued') {
+    notifyUpdatedVerification({ status: 'enqueued', message: result.message });
+    notify('watch-verification');
+    return;
+  }
+
+  if (result?.status === 'failure') {
+    notifyUpdatedVerification({ status: 'failure', message: result.message });
+  }
+};
+
 const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificationChecker>, ref) => {
   const [status, setStatus] = useState<
     | 'uploading-photo'
@@ -874,6 +850,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     | 'running'
     | 'success'
     | 'failure'
+    | 'age-check'
   >('uploading-photo');
   const { appTheme } = useAppTheme();
   const [message, setMessage] = useState('Loading...');
@@ -885,10 +862,17 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   const isDone = status === 'success' || status === 'failure';
 
   const submit = useCallback(async () => {
+    if (status === 'age-check') {
+      props.setIsLoading(true);
+      onAgeCheckResult(await startAgeCheck());
+      props.setIsLoading(false);
+      return;
+    }
+
     if (isDone) {
       props.onSubmitSuccess();
     }
-  }, [isDone]);
+  }, [isDone, status]);
 
   useImperativeHandle(ref, () => ({ submit }), [submit]);
 
@@ -942,47 +926,95 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   }, []);
 
   useEffect(() => {
-    return listenVerificationCameraResult(async (photo) => {
-      if (!photo) {
+    return listenLivenessResult(async (result) => {
+      if (result.type === 'cancel') {
         navigation.goBack();
-        showVerificationCamera(false);
         return;
       }
 
-      const photoSize = Math.min(photo.width, photo.height);
+      if (result.type === 'error') {
+        notifyUpdatedVerification({
+          status: 'failure',
+          message: result.state === 'CAMERA_ACCESS_ERROR'
+            ? 'Allow camera access to do the face check.'
+            : 'The face check didn’t finish. Try again.',
+        });
+        return;
+      }
 
       notifyUpdatedVerification({
         status: 'uploading-photo',
         message: 'Uploading photo',
       });
 
-      showVerificationCamera(false);
-
-      await japi(
+      const response = await japi<{ status: string, message: string }>(
         'post',
-        '/verification-selfie',
-        {
-          base64_file: {
-            position: 1,
-            base64: photo.base64,
-            top:  Math.round((photo.height - photoSize) / 2),
-            left: Math.round((photo.width  - photoSize) / 2),
-          },
-        },
-        {
-          timeout: 2 * 60 * 1000, // 2 minutes
-          showValidationToast: true,
-        }
+        `/liveness-session/${result.sessionId}/verify`,
+        undefined,
+        { maxRetries: 0 },
       );
 
-      notify('watch-verification');
+      if (response.json?.status === 'queued') {
+        notify('watch-verification');
+        return;
+      }
 
-      await api('post', '/verify', undefined, { maxRetries: 0 });
+      notifyUpdatedVerification({
+        status: 'failure',
+        message: response.json?.message ?? 'Something went wrong. Try again.',
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    return listenAgeCheckClosed(async () => {
+      onAgeCheckResult(await finishAgeCheck());
     });
   }, []);
 
   return (
     <>
+      {status === 'age-check' &&
+        <View
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            gap: 20,
+            marginLeft: 20,
+            marginRight: 20,
+          }}
+        >
+          <View style={{ gap: 10 }}>
+            <DefaultText
+              style={{
+                fontWeight: 700,
+                fontSize: 22,
+                textAlign: 'center',
+              }}
+            >
+              One More Step
+            </DefaultText>
+            <DefaultText
+              style={{
+                fontSize: 16,
+                textAlign: 'center',
+              }}
+            >
+              {message}
+            </DefaultText>
+          </View>
+          <DefaultText
+            style={{
+              color: appTheme.hintColor,
+              textAlign: 'center',
+            }}
+          >
+            k-ID, our age verification partner, runs this check. Duolicious
+            never sees your card details or a copy of your ID, and only keeps
+            whether you passed.
+          </DefaultText>
+        </View>
+      }
       {isDone &&
         <View
           style={{
@@ -1074,7 +1106,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
           }
         </View>
       }
-      {!isDone &&
+      {!isDone && status !== 'age-check' &&
         <DefaultText
           style={{
             fontSize: 22,
@@ -1134,6 +1166,8 @@ const ColorPickerButton = ({
 
   return (
     <Pressable
+      role="button"
+      aria-label="Choose color"
       style={{
         backgroundColor: 'white',
         width: 55,
@@ -1326,8 +1360,6 @@ const InputElement = forwardRef((props: InputProps<OptionGroupInputs>, ref: Forw
     return <DatePicker {...{ref, ...props, input: props.input}}/>;
   } else if (isOptionGroupLocationSelector(props.input)) {
     return <LocationSelector {...{ref, ...props, input: props.input}}/>;
-  } else if (isOptionGroupTextLong(props.input)) {
-    return <TextLong {...{ref, ...props, input: props.input}}/>;
   } else if (isOptionGroupTextShort(props.input)) {
     return <TextShort {...{ref, ...props, input: props.input}}/>;
   } else if (isOptionGroupCheckChips(props.input)) {
@@ -1345,20 +1377,32 @@ const InputElement = forwardRef((props: InputProps<OptionGroupInputs>, ref: Forw
   }
 });
 
+const exitWizard = (
+  navigation: NativeStackNavigationProp<ParamListBase>,
+  routeName: string,
+) => {
+  const routes = navigation.getState().routes;
+  const firstStep = routes.findLastIndex((route) => route.name !== routeName) + 1;
+  navigation.pop(routes.length - firstStep);
+};
+
 const OptionScreenHeader = ({
   title,
   description: Description,
   color,
   showCloseButton = true,
   showBackButton = false,
+  closeButtonSide = 'left',
 }: {
   title: string
   description: OptionGroup<OptionGroupInputs>['description']
   color: string
   showCloseButton?: boolean
   showBackButton?: boolean
+  closeButtonSide?: 'left' | 'right'
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
+  const route = useRoute();
   const { appTheme } = useAppTheme();
 
   return (
@@ -1379,9 +1423,14 @@ const OptionScreenHeader = ({
         {showCloseButton &&
           <IconButton
             label="Close"
-            onPress={() => navigation.popToTop()}
+            onPress={() => exitWizard(navigation, route.name)}
             padding={10}
-            style={{position: 'absolute', top: 1, left: 0, zIndex: 99}}
+            style={{
+              position: 'absolute',
+              top: 1,
+              ...(closeButtonSide === 'right' ? { right: 0 } : { left: 0 }),
+              zIndex: 99,
+            }}
           >
             <Ionicons
               style={{
@@ -1533,7 +1582,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
     );
 
     if (nextOptionGroups.length === 0) {
-      navigation.popToTop();
+      exitWizard(navigation, route.name);
     } else {
       setOptionScreenPayload(route.name, {
         ...(payload as OptionScreenPayload),
@@ -1596,6 +1645,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
     input,
     scrollView,
     buttonLabel,
+    closeButtonSide,
   } = thisOptionGroup;
 
   if (!input) {
@@ -1636,6 +1686,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
           color={color}
           showCloseButton={payload?.showCloseButton}
           showBackButton={payload?.showBackButton}
+          closeButtonSide={closeButtonSide}
         />
         <View
           style={{

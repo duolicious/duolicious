@@ -123,7 +123,7 @@ const Logo16 = ({
   }, [doAnimate, doLoop, start, timeline.T1, timeline.T4]);
 
   return (
-    <Svg width={sizePx} height={sizePx} viewBox="0 0 4.2333331 4.2333332" style={style}>
+    <Svg width={sizePx} height={sizePx} viewBox="0 0 4.2333331 4.2333332" style={style} aria-hidden>
       <G pointerEvents="none">
         {LOGO_16_RECT_COORDINATES.map((coord, index) => (
           <AnimatedLogoRect
@@ -149,6 +149,7 @@ const Logo14 = ({
 }: Logo14Props) => {
   return (
     <Svg
+       aria-hidden
        width={size}
        height={size}
        viewBox="0 0 3.7041665 3.7041666"

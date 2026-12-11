@@ -477,7 +477,8 @@ get_emails () {
     local body=$(
       echo "$body" \
       | tr -d '\r' \
-      | grep -v '^[ \t]*$'
+      | grep -v '^[ \t]*$' \
+      | sed 's/token=[^&"]*/token=TOKEN/g'
     )
 
     printf "%s\n" "To: $to"
@@ -568,6 +569,14 @@ wait_for_creation_by_uuid () {
   return 1
 }
 
+# Wait for images to be given nsfw scores, rather than racing the runner
+wait_for_nsfw_scores () {
+  while [[ "$(q "select count(*) from photo where nsfw_score_v2 is null")" != 0 ]]
+  do
+    sleep 0.1
+  done
+}
+
 # Ensure that an audio file for a UUID is downloadable from the mock S3 server.
 # Example: assert_audios_downloadable_by_uuid "$audio_uuid"
 assert_audios_downloadable_by_uuid () {
@@ -653,6 +662,50 @@ EOF
   curl -X POST http://localhost:3001/send \
     -H "Content-Type: application/json" \
     -d "$authJson"
+}
+
+chat_message_json () {
+  local fromUuid=$1
+  local toUuid=$2
+  local message=$3
+  local id=${4:-id1}
+
+  cat <<EOF
+{
+  "message": {
+    "@type": "chat",
+    "@from": "${fromUuid}@duolicious.app",
+    "@to": "${toUuid}@duolicious.app",
+    "@id": "${id}",
+    "@xmlns": "jabber:client",
+    "body": "${message}",
+    "request": {
+      "@xmlns": "urn:xmpp:receipts"
+    }
+  }
+}
+EOF
+}
+
+# Authenticate as the sender then deliver a chat message over the JSON
+# subprotocol. Equivalent to the XML:
+#   <message type='chat' from='…' to='…' id='…' xmlns='jabber:client'>
+#     <body>…</body><request xmlns='urn:xmpp:receipts'/>
+#   </message>
+send_message () {
+  local fromUuid=$1
+  local fromToken=$2
+  local toUuid=$3
+  local message=$4
+  local id=${5:-id1}
+
+  chat_auth "$fromUuid" "$fromToken"
+
+  sleep 1
+
+  curl -X POST http://localhost:3001/send \
+    -H "Content-Type: application/json" \
+    -d "$(chat_message_json "$fromUuid" "$toUuid" "$message" "$id")"
 }
 
 # Upload N random photos to the profile via /profile-info.

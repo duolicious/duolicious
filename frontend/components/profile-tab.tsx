@@ -32,6 +32,12 @@ import {
 import type { ProfileParamList, RootParamList } from '../navigation/linking';
 import { navigationContainerRef } from '../App';
 import { ButtonForOption, ButtonForOptionProps } from './button/option';
+import {
+  showNotificationOffer,
+  useCanOfferNotifications,
+} from './modal/notification-offer-modal';
+import { RestorePurchasesButton } from './restore-purchases-button';
+import { restorePurchases } from '../purchases/purchases';
 import { DuoliciousTopNavBar } from './top-nav-bar';
 import { OptionScreen } from './option-screen';
 import { Title } from './title';
@@ -84,10 +90,12 @@ import { useScrollbar } from './navigation/scroll-bar-hooks';
 import { WEB_VERSION } from '../env/env';
 import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
+import { showFeedbackModal } from './modal/feedback-modal';
 import { useAppTheme } from '../app-theme/app-theme';
 import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
+import { faComment } from '@fortawesome/free-solid-svg-icons/faComment'
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { INVITE_URL } from '../env/env';
 import { Pressable } from './pressable';
@@ -272,6 +280,7 @@ const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
         >
           <Images_ data={data}/>
           <Options navigation={navigation} data={data}/>
+          <Feedback/>
           <AboutDuolicious/>
         </ScrollView>
       }
@@ -415,7 +424,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
         }}
       />
       {!!nameSlug &&
-        <Pressable onPress={() => copyProfileLink(nameSlug)}>
+        <Pressable role="button" onPress={() => copyProfileLink(nameSlug)}>
           <DefaultText
             style={{
               fontSize: 14,
@@ -532,6 +541,14 @@ const OptionButton = (props: ButtonForOptionProps) => {
   />;
 };
 
+const PushNotificationsIcon = ({ color = 'black' }: { color?: string }) =>
+  <Ionicons style={{ fontSize: 16, color }} name="notifications" />;
+
+const offerPushNotifications = () => showNotificationOffer({
+  title: 'Know when someone messages you',
+  message: 'Messages can arrive at any time.',
+});
+
 const Options = ({ navigation, data }: {
   navigation: ProfileTabScreenProps['navigation'],
   data: ProfileInfo,
@@ -583,6 +600,7 @@ const Options = ({ navigation, data }: {
   const _basicsOptionGroups = basicsOptionGroups.map(withCurrent);
   const _generalSettingsOptionGroups = generalSettingsOptionGroups.map(withCurrent);
   const _notificationSettingsOptionGroups = notificationSettingsOptionGroups.map(withCurrent);
+  const canOfferNotifications = useCanOfferNotifications();
   const _privacySettingsOptionGroups = privacySettingsOptionGroups.map(withCurrent);
   const _themePickerOptionGroups = themePickerOptionGroups.map(withCurrent);
 
@@ -777,6 +795,14 @@ const Options = ({ navigation, data }: {
           />
         )
       }
+      {canOfferNotifications &&
+        <ButtonForOption
+          onPress={offerPushNotifications}
+          label="Push Notifications"
+          setting="Off"
+          icon={PushNotificationsIcon}
+        />
+      }
       <Title>Privacy Settings</Title>
       {
         _visiblePrivacySettingsOptionGroups.map((og, i) =>
@@ -811,6 +837,7 @@ const Options = ({ navigation, data }: {
         label="Sign Out"
         setting=""
         loading={isLoadingSignOut}
+        showChevron={false}
         icon={
           ({ color = 'black' }) => (
             <FontAwesomeIcon
@@ -822,12 +849,9 @@ const Options = ({ navigation, data }: {
         }
       />
 
-      <Title style={{ marginTop: 70 }}>Deactivate My Account</Title>
-      <OptionButton optionGroups={deactivationOptionGroups} setting="" showSkipButton={false}/>
-
       {data.paypal_subscription &&
         <>
-          <Title>Gold Subscription</Title>
+          <Title style={{ marginTop: 70 }}>Gold Subscription</Title>
           {data.paypal_subscription.can_cancel
             ? <OptionButton optionGroups={cancelGoldOptionGroups} setting="" showSkipButton={false}/>
             : <>
@@ -845,10 +869,10 @@ const Options = ({ navigation, data }: {
         </>
       }
 
-      <Title>Delete My Account</Title>
-      <OptionButton optionGroups={deletionOptionGroups} setting=""/>
-
-      <Title style={{ marginTop: 70 }}>Export My Data</Title>
+      <Title style={{ marginTop: 70 }}>My Account</Title>
+      {restorePurchases &&
+        <RestorePurchasesButton restorePurchases={restorePurchases} />
+      }
       <ButtonForOption
         onPress={exportData}
         label="Export My Data"
@@ -864,9 +888,31 @@ const Options = ({ navigation, data }: {
           )
         }
       />
+      <OptionButton optionGroups={deactivationOptionGroups} setting="" showSkipButton={false}/>
+      <OptionButton optionGroups={deletionOptionGroups} setting=""/>
     </View>
   );
 };
+
+const Feedback = () => (
+  <View>
+    <Title style={{ marginTop: 70 }}>Feedback</Title>
+    <ButtonForOption
+      onPress={showFeedbackModal}
+      label="Send Feedback"
+      setting=""
+      icon={
+        ({ color = 'black' }) => (
+          <FontAwesomeIcon
+            icon={faComment}
+            size={14}
+            style={{ color }}
+          />
+        )
+      }
+    />
+  </View>
+);
 
 const AboutDuolicious = () => {
   return (
@@ -897,23 +943,6 @@ const AboutDuolicious = () => {
           here
         </LinkText>
         .
-      </DefaultText>
-      <DefaultText
-        style={{
-          marginTop: 25,
-          textAlign: 'center',
-          color: '#999',
-        }}
-      >
-        You can contact us at {}
-        <LinkText
-          href="mailto:support@duolicious.app"
-          style={{fontWeight: '600', color: '#37f'}}
-        >
-          support@duolicious.app
-        </LinkText>
-        {} to provide feedback, report abuse, or submit any other concerns or
-        queries you have.
       </DefaultText>
 
       {isMobile() &&

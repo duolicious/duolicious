@@ -1,7 +1,12 @@
 from serviceshared.database import api_tx
 from service.cron.verificationjobrunner.sql import *
 from serviceshared.verification import verify
+from serviceshared.verification.agerules import age_rules
+from serviceshared.verification.facecheck import AgeCheckNeeded, verify_face_check
 from serviceshared.verification.messages import (
+    V_AGE_CHECK,
+    V_CHECKING_SELFIE,
+    V_FINISHING,
     V_SOMETHING_WENT_WRONG,
 )
 from service.cron.cronutil import log_stacktrace, MAX_RANDOM_START_DELAY
@@ -25,21 +30,60 @@ class VerificationJob:
     claimed_age: int
     claimed_gender: str
     claimed_ethnicity: str | None
+    liveness_confidence: float | None
+    age_checked: bool
+    country_code: str | None
+    subdivision_code: str | None
 
 async def do_verification_job(verification_job: VerificationJob) -> None:
     async with api_tx() as tx:
         await tx.execute(
             Q_SET_VERIFICATION_JOB_RUNNING,
-            dict(verification_job_id=verification_job.id)
+            dict(
+                verification_job_id=verification_job.id,
+                message=(
+                    V_FINISHING
+                    if verification_job.age_checked
+                    else V_CHECKING_SELFIE
+                ),
+            )
         )
 
-    verification_result = await verify(
-        proof_uuid=verification_job.proof_uuid,
-        claimed_uuids=verification_job.claimed_uuids,
-        claimed_age=verification_job.claimed_age,
-        claimed_gender=verification_job.claimed_gender,
-        claimed_ethnicity=verification_job.claimed_ethnicity,
+    rules = age_rules(
+        verification_job.country_code, verification_job.subdivision_code)
+
+    verification_result = await (
+        verify(
+            proof_uuid=verification_job.proof_uuid,
+            claimed_uuids=verification_job.claimed_uuids,
+            claimed_age=verification_job.claimed_age,
+            claimed_gender=verification_job.claimed_gender,
+            claimed_ethnicity=verification_job.claimed_ethnicity,
+        )
+        if verification_job.liveness_confidence is None
+        else verify_face_check(
+            proof_uuid=verification_job.proof_uuid,
+            claimed_uuids=verification_job.claimed_uuids,
+            claimed_age=verification_job.claimed_age,
+            claimed_gender=verification_job.claimed_gender,
+            claimed_ethnicity=verification_job.claimed_ethnicity,
+            liveness_confidence=verification_job.liveness_confidence,
+            age_checked=verification_job.age_checked,
+            challenge_age=rules.challenge_age,
+        )
     )
+
+    if isinstance(verification_result, AgeCheckNeeded):
+        async with api_tx() as tx:
+            await tx.execute(
+                Q_SET_VERIFICATION_JOB_AGE_CHECK,
+                dict(
+                    verification_job_id=verification_job.id,
+                    message=V_AGE_CHECK,
+                    raw_json=verification_result.raw_json,
+                )
+            )
+        return
 
     if verification_result.success:
         params = dict(
@@ -93,6 +137,10 @@ async def verify_once() -> None:
             claimed_age=row['claimed_age'],
             claimed_gender=row['claimed_gender'],
             claimed_ethnicity=row['claimed_ethnicity'],
+            liveness_confidence=row['liveness_confidence'],
+            age_checked=row['age_checked'],
+            country_code=row['country_code'],
+            subdivision_code=row['subdivision_code'],
         )
         for row in rows
     ]

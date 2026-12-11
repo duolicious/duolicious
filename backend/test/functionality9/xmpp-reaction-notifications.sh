@@ -273,6 +273,9 @@ send_reaction_as user1 "$user2uuid" "$mam_id" "$emoji1"
          where luser = '${user2uuid}'
          and remote_bare_jid = '${user1uuid}@duolicious.app'")" == "chats" ]]
 
+[[ "$(q "select count(*) from notification_due
+         where person_id = ${user2id} and kind = 'chat'")" -eq 1 ]]
+
 # The reactor's own row is updated too, read
 [[ "$(inbox_row "$user1uuid" "$user2uuid")" == "${body1}|${emoji1}|0" ]]
 
@@ -408,7 +411,7 @@ echo "A shadow-banned reactor only updates their own side"
 body2="message from user 2 to user 3"
 send_message_as user2 "$user2uuid" "$user3uuid" "$body2"
 
-q "update person set shadow_banned_at = now() where id = ${user3id}"
+q "update person set shadow_banned_at = now(), shadow_banned_by = 'human' where id = ${user3id}"
 sleep 6 # let the 5s shadow-ban cache expire
 
 chat_auth_as user3 "$user3uuid" "$user3token"

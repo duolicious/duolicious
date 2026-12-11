@@ -1,7 +1,7 @@
 import { test as base, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { SEED_FILE, Seed, api, signIn, viewer } from './backend';
-import { prepare, snap } from './stable-page';
+import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
+import { patchResponse, prepare, snap } from './stable-page';
 
 const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
 
@@ -27,8 +27,13 @@ const visit = async (page: Page, path: string, readyText: string, name: string) 
   await snap(page, name);
 };
 
-const signInPage = async (page: Page, seed: Seed, theme: string) => {
-  const session = await signIn(viewer.email);
+const signInPage = async (
+  page: Page,
+  seed: Seed,
+  theme: string,
+  email = viewer.email,
+) => {
+  const session = await signIn(email);
   const seen = JSON.stringify([session.uuid]);
 
   await prepare(page, seed.time + SIGNED_IN_CLOCK_OFFSET_MS, {
@@ -39,6 +44,7 @@ const signInPage = async (page: Page, seed: Seed, theme: string) => {
     seen_search_filters_hint: seen,
     seen_inbox_filter_hint: seen,
     seen_reply_hint: seen,
+    seen_notification_offer: seen,
   });
 
   return session;
@@ -47,9 +53,9 @@ const signInPage = async (page: Page, seed: Seed, theme: string) => {
 test('signed-out screens', async ({ page }) => {
   await prepare(page, readSeed().time);
 
-  await visit(page, '/', 'Join or sign in', 'signed-out-search');
+  await visit(page, '/', 'Join free', 'signed-out-search');
 
-  await tap(page, 'Join or sign in');
+  await tap(page, 'Join free');
   await shown(page, 'Use email');
   await snap(page, 'join-or-sign-in');
 
@@ -105,8 +111,125 @@ for (const theme of ['light', 'dark']) {
     await tap(page, 'Get Verified');
     await shown(page, 'By continuing, you agree');
     await snap(page, `${theme}-get-verified`);
+
+    await page.goto('/profile');
+    await page.getByText('My Account', { exact: true }).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+    await snap(page, `${theme}-my-account`);
+
+    await tap(page, 'Delete My Account');
+    await shown(page, 'It won’t cancel your');
+    await snap(page, `${theme}-delete-account`);
   });
 }
+
+const startFaceCheck = async (page: Page, theme: string) => {
+  await signInPage(page, readSeed(), theme);
+  await page.route(
+    (url) => url.hostname === 'cdn.liveness.rekognition.amazonaws.com',
+    (route) => route.continue(),
+  );
+  await page.routeWebSocket(/amazonaws\.com/, () => {});
+  await page.goto('/profile');
+  await shown(page, 'Verification');
+  await page.evaluate(() => Reflect.deleteProperty(crypto, 'randomUUID'));
+  await expect(async () => {
+    await tap(page, 'Get Verified');
+    await shown(page, 'By continuing, you agree');
+  }).toPass();
+  await tap(page, 'Continue');
+};
+
+const faceCheckTest = test.extend({
+  channel: ['chromium', { scope: 'worker' }],
+});
+
+const shownAfterLoading = (page: Page, text: string) =>
+  expect(page.getByText(text).filter({ visible: true }).first())
+    .toBeVisible({ timeout: 30_000 });
+
+for (const theme of ['light', 'dark']) {
+  faceCheckTest(`face check without a camera in the ${theme} theme`, async ({ page }) => {
+    await page.route(
+      (url) => url.pathname === '/liveness-session',
+      (route) => route.fulfill({ status: 500 }),
+      { times: 1 },
+    );
+
+    await startFaceCheck(page, theme);
+    await shown(page, 'Something went wrong');
+    await shown(page, 'By continuing, you agree');
+
+    await tap(page, 'Continue');
+    await shownAfterLoading(page, 'Allow camera access to do the face check.');
+    await snap(page, `${theme}-face-check-no-camera`);
+  });
+}
+
+faceCheckTest.describe(() => {
+  faceCheckTest.use({ permissions: ['camera'] });
+
+  for (const theme of ['light', 'dark']) {
+    faceCheckTest(`face check in the ${theme} theme`, async ({ page }) => {
+      await startFaceCheck(page, theme);
+      await shownAfterLoading(page, 'Connecting…');
+      await snap(page, `${theme}-face-check`);
+    });
+  }
+});
+
+const PAYWALL_ARMS = [
+  'carousel',
+  'full-list',
+  'feature-first',
+];
+
+const PAYWALL_PLANS = [
+  { id: 'week', price: '2.99', currency: 'USD', cycle: { unit: 'week', units: 1 }, trial: null },
+  { id: 'month', price: '7.99', currency: 'USD', cycle: { unit: 'month', units: 1 }, trial: null },
+  { id: 'quarter', price: '17.99', currency: 'USD', cycle: { unit: 'month', units: 3 }, trial: null },
+];
+
+const PAYWALL_VIEWPORTS = {
+  desktop: {
+    large: { width: 1280, height: 900 },
+    small: { width: 1280, height: 720 },
+  },
+  phone: {
+    large: { width: 390, height: 844 },
+    small: { width: 375, height: 667 },
+  },
+};
+
+test('paywall trial arms', async ({ page }, testInfo) => {
+  test.setTimeout(240_000);
+
+  const seed = readSeed();
+  const viewports = PAYWALL_VIEWPORTS[testInfo.project.name === 'desktop' ? 'desktop' : 'phone'];
+  let personId = 0;
+
+  await patchResponse(page, '/check-session-token', () => ({
+    person_id: personId,
+    has_gold: false,
+  }));
+  await page.route(
+    (url) => url.pathname === '/paypal/plans',
+    (route) => route.fulfill({ json: PAYWALL_PLANS }),
+  );
+
+  await signInPage(page, seed, 'light');
+
+  for (const [arm, name] of PAYWALL_ARMS.entries()) {
+    personId = arm;
+
+    for (const [size, viewport] of Object.entries(viewports)) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/chat/${seed.uuids.emery}`);
+      await tap(page, 'Seen or not?');
+      await shown(page, 'Subscription renews automatically');
+      await snap(page, `paywall-${name}-${size}`);
+    }
+  }
+});
 
 test('back button anchored to the profile photo', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop');
@@ -158,3 +281,140 @@ for (const theme of ['light', 'dark']) {
     }
   });
 }
+
+for (const theme of ['light', 'dark']) {
+  test(`sending feedback in the ${theme} theme`, async ({ page }) => {
+    await signInPage(page, readSeed(), theme);
+
+    await page.goto('/profile');
+    await page.getByText('Send Feedback', { exact: true }).filter({ visible: true }).last().scrollIntoViewIfNeeded();
+    await snap(page, `${theme}-feedback`);
+
+    await tap(page, 'Send Feedback');
+    await page.getByPlaceholder('Write here...').filter({ visible: true }).last().fill('I’d love a way to filter by favourite games.');
+    await snap(page, `${theme}-feedback-form`);
+
+    await tap(page, 'Submit');
+    await shown(page, 'Thanks for your feedback!');
+  });
+}
+
+const SEEDED_INTRO = 'Hey Avery! What’s your favourite thing to bake?';
+
+const composer = (page: Page) =>
+  page.getByPlaceholder('Type a message...').filter({ visible: true });
+
+const send = async (page: Page, text: string) => {
+  await composer(page).fill(text);
+  await page.getByRole('button', { name: 'Send' }).click();
+};
+
+const bubble = (page: Page, text: string) =>
+  page
+    .getByText(text, { exact: true })
+    .and(page.locator(':not(textarea, :has(+ textarea))'));
+
+const messageCopiedToComposer = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue(text);
+  await expect(bubble(page, text)).toBeVisible();
+};
+
+const messageDelivered = async (page: Page, text: string) => {
+  await expect(composer(page)).toHaveValue('');
+  await expect(bubble(page, text)).toBeVisible();
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible();
+};
+
+const openChat = async (
+  page: Page,
+  seed: Seed,
+  name: 'dakota' | 'emery',
+) => {
+  await signInPage(page, seed, 'light', blake.email);
+  await page.addInitScript(() => {
+    Math.random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+  });
+  await page.goto(`/chat/${seed.uuids[name]}`);
+  await expect(composer(page)).toBeVisible();
+};
+
+const interceptChatFrames = (
+  page: Page,
+  isDropped: { sent?: (frame: string) => boolean, received?: (frame: string) => boolean },
+) =>
+  page.routeWebSocket(/\/chat$/, (socket) => {
+    const server = socket.connectToServer();
+
+    socket.onMessage((frame) => {
+      if (!isDropped.sent?.(String(frame))) server.send(frame);
+    });
+    server.onMessage((frame) => {
+      if (!isDropped.received?.(String(frame))) socket.send(frame);
+    });
+  });
+
+test('a rejected intro is copied back to the text input and stays as a draft', async ({ page }) => {
+  await openChat(page, readSeed(), 'dakota');
+
+  await send(page, SEEDED_INTRO);
+  await shown(page, 'That intro’s been used');
+  await messageCopiedToComposer(page, SEEDED_INTRO);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await expect(composer(page)).toHaveValue(SEEDED_INTRO);
+  await expect(bubble(page, SEEDED_INTRO)).toHaveCount(0);
+});
+
+test('a message that is too long is copied back to the text input to be shortened', async ({ page }) => {
+  const tooLong = 'Tell me everything about your houseplants. '.repeat(120).trim();
+  const shortened = `Tell me about your houseplants, starting with number ${Date.now()}.`;
+
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, tooLong);
+  await shown(page, 'That message is too big!');
+  await messageCopiedToComposer(page, tooLong);
+
+  await send(page, shortened);
+  await messageDelivered(page, shortened);
+
+  await page.clock.runFor(1000);
+  await page.reload();
+  await messageDelivered(page, shortened);
+});
+
+test('an undelivered message is copied back in front of what was typed since', async ({ page }) => {
+  const undelivered = 'Which record should I listen to first?';
+  const typedSince = 'I’m new to vinyl.';
+
+  await interceptChatFrames(page, {
+    sent: (frame) => frame.includes(undelivered),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, undelivered);
+  await composer(page).fill(typedSince);
+
+  await expect(async () => {
+    await page.clock.fastForward(10_000);
+    await expect(page.getByText('Message not delivered. Are you online?')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(composer(page)).toHaveValue(`${undelivered}\n${typedSince}`);
+  await expect(bubble(page, undelivered)).toBeVisible();
+});
+
+test('a delivered message whose receipt got lost stays in the conversation', async ({ page }) => {
+  const delivered = `My favourite plant is number ${Date.now()}.`;
+
+  await interceptChatFrames(page, {
+    received: (frame) => frame.includes('duo_message_delivered'),
+  });
+  await openChat(page, readSeed(), 'emery');
+
+  await send(page, delivered);
+
+  await expect(page.getByText(/^(Delivered|Seen or not\?)/)).toBeVisible({ timeout: 30_000 });
+  await messageDelivered(page, delivered);
+  await expect(page.getByText('Message not delivered. Are you online?')).toBeHidden();
+});

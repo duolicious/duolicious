@@ -30,6 +30,8 @@ from serviceshared.gold.sql import Q_HAS_GOLD
 from service.api.person.urlslug import assign_url_slug
 from serviceshared.commonsql import *
 from serviceshared.database import api_tx
+from serviceshared.verification.agerules import verification_required_sql
+from serviceshared.verification.messages import V_QUEUED
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +110,7 @@ WITH existing_uuid AS (
         height,
         crop_top,
         crop_left,
-        nsfw_score
+        nsfw_score_v2
     ) VALUES (
         %(person_id)s,
         %(position)s,
@@ -130,7 +132,8 @@ WITH existing_uuid AS (
         height = EXCLUDED.height,
         crop_top = EXCLUDED.crop_top,
         crop_left = EXCLUDED.crop_left,
-        nsfw_score = EXCLUDED.nsfw_score,
+        nsfw_score_v2 = EXCLUDED.nsfw_score_v2,
+        clip_embedding = NULL,
         verified = FALSE
 ), updated_person AS (
     UPDATE person
@@ -153,7 +156,7 @@ WITH stored_photo AS (
     UPDATE
         photo
     SET
-        nsfw_score = NULL
+        nsfw_score_v2 = NULL
     WHERE
         uuid = %(uuid)s
     RETURNING
@@ -219,8 +222,9 @@ def _q_patch_location(location: str) -> str:
         coordinates
             = location.coordinates,
 
-        verification_required
-            = location.verification_required OR person.verification_required,
+        required_verification_level_id = GREATEST(
+            person.required_verification_level_id,
+            CASE WHEN {verification_required_sql('location')} THEN 2 ELSE 1 END),
 
         location_short_friendly
             = location.short_friendly,
@@ -243,11 +247,23 @@ Q_PATCH_COORDINATES = _q_patch_location(f"""
         short_friendly,
         long_friendly,
         country,
-        verification_required
+        country_code,
+        subdivision_code
     FROM location
     ORDER BY location.coordinates <-> {SQL_POINT}
     LIMIT 1
 """)
+
+Q_REQUEUE_AGE_CHECK = f"""
+UPDATE verification_job
+SET
+    status = 'queued',
+    message = '{V_QUEUED}'
+WHERE
+    person_id = %(person_id)s
+AND
+    status = 'age-check'
+"""
 
 Q_PATCH_LOOKING_FOR = """
 UPDATE person
@@ -325,8 +341,9 @@ _PROFILE_FIELDS = {
             'ethnicity_id', 'ethnicity', 'verified_ethnicity'),
         q2=Q_UPDATE_VERIFICATION_LEVEL,
     ),
-    'location': _ProfileField(q1=Q_PATCH_LOCATION),
-    'coordinates': _ProfileField(q1=Q_PATCH_COORDINATES),
+    'location': _ProfileField(q1=Q_PATCH_LOCATION, q2=Q_REQUEUE_AGE_CHECK),
+    'coordinates': _ProfileField(
+        q1=Q_PATCH_COORDINATES, q2=Q_REQUEUE_AGE_CHECK),
     'occupation': _ProfileField(q1=_person_value_q('occupation')),
     'education': _ProfileField(q1=_person_value_q('education')),
     'height': _ProfileField(q1=_person_value_q('height_cm')),
@@ -349,11 +366,17 @@ _PROFILE_FIELDS = {
     'star_sign': _ProfileField(q1=_person_lookup_q('star_sign_id', 'star_sign')),
     'units': _ProfileField(q1=_person_lookup_q('unit_id', 'unit')),
     'chats': _ProfileField(
-        q1=_person_lookup_q('chats_notification', 'immediacy')),
+        q1=_person_lookup_q('chats_notification', 'immediacy'),
+        q2=reschedule_notification_sql('chat', '%(person_id)s'),
+    ),
     'intros': _ProfileField(
-        q1=_person_lookup_q('intros_notification', 'immediacy')),
+        q1=_person_lookup_q('intros_notification', 'immediacy'),
+        q2=reschedule_notification_sql('intro', '%(person_id)s'),
+    ),
     'visitors': _ProfileField(
-        q1=_person_lookup_q('visitors_notification', 'immediacy')),
+        q1=_person_lookup_q('visitors_notification', 'immediacy'),
+        q2=reschedule_notification_sql('visitor', '%(person_id)s'),
+    ),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),

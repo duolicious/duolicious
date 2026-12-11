@@ -1,4 +1,37 @@
+from typing import Literal
 from serviceshared.gold.sql import has_gold_sql
+
+ReportSource = Literal[
+    'member report', 'profile reporter', 'chat model', 'high-risk model']
+
+Violation = Literal['underage', 'fake', 'asking for money', 'offering money']
+
+
+def safe_violations_sql(person_id: str, source: ReportSource) -> str:
+    return f"""
+SELECT
+    marked_safe.violation
+FROM
+    marked_safe
+WHERE
+    marked_safe.person_id = {person_id}
+AND
+    marked_safe.source = '{source}'
+"""
+
+
+BOT_ACCOUNT_SQL = """
+SELECT
+    uuid
+FROM
+    person
+WHERE
+    roles @> ARRAY['bot']
+ORDER BY
+    roles
+LIMIT
+    1
+"""
 
 Q_LAST_MESSAGES = """
 WITH last_messages AS (
@@ -51,13 +84,37 @@ WITH object_person_id AS (
         person
     WHERE
         uuid = %(subject_uuid)s
+), other_person_id AS (
+    SELECT
+        id
+    FROM
+        person
+    WHERE
+        uuid = uuid_or_null(%(other_uuid)s::TEXT)
 ), token AS (
     INSERT INTO banned_person_admin_token (
-        person_id
+        person_id,
+        source,
+        violations
     )
     VALUES
-        ((SELECT id FROM subject_person_id)),
-        ((SELECT id FROM object_person_id))
+        (
+            (SELECT id FROM subject_person_id),
+            NULL::report_source,
+            '{}'::violation[]
+        ),
+        (
+            (SELECT id FROM object_person_id),
+            %(source)s::report_source,
+            %(violations)s::violation[]
+        )
+    UNION ALL
+    SELECT
+        id,
+        NULL,
+        '{}'
+    FROM
+        other_person_id
     RETURNING
         person_id,
         token
@@ -93,7 +150,9 @@ SELECT
     CASE
         WHEN id = (SELECT id FROM subject_person_id)
         THEN 'Reporter'
-        ELSE 'Accused'
+        WHEN id = (SELECT id FROM object_person_id)
+        THEN 'Accused'
+        ELSE 'Other person'
     END AS role,
     id,
     uuid::TEXT,
@@ -111,6 +170,8 @@ SELECT
             LEFT JOIN LATERAL unnest(duo_session.asns) AS asn ON TRUE
             WHERE person_id = p.id
             AND ip_address IS NOT NULL
+            AND session_expiry > NOW()
+            AND signed_in_at IS NOT NULL
             GROUP BY ip_address
         ) AS ip_asns
     ) AS ip_addresses,
@@ -188,7 +249,13 @@ SELECT
             verification_level
         WHERE
             verification_level.id = p.verification_level_id
-    ) AS verification_level
+    ) AS verification_level,
+    CASE
+        WHEN shadow_banned_at IS NOT NULL
+        THEN 'shadow banned'
+        WHEN pre_automod_verification_level_id IS NOT NULL
+        THEN 'verification required'
+    END AS moderation
 FROM
     person AS p
 JOIN
@@ -196,10 +263,11 @@ JOIN
 ON
     token.person_id = p.id
 ORDER BY
-    (id = (SELECT id FROM subject_person_id)) DESC
+    (id = (SELECT id FROM subject_person_id)) DESC,
+    (id = (SELECT id FROM object_person_id)) ASC
 """
 
-Q_INSERT_SKIPPED = """
+Q_INSERT_SKIPPED = f"""
 WITH subject_person_id AS (
     SELECT
         id
@@ -227,8 +295,6 @@ WITH subject_person_id AS (
         person AS reporter
     WHERE
         reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-    AND
-        %(requires_verification)s
 ), q1 AS (
     INSERT INTO skipped (
         subject_person_id,
@@ -241,23 +307,27 @@ WITH subject_person_id AS (
         %(reported)s,
         %(report_reason)s
     ) ON CONFLICT DO NOTHING
-), q2 AS (
-    UPDATE
-        person
-    SET
-        verification_required = TRUE
-    FROM
-        verification_report
-    WHERE
-        verification_report.is_trustworthy
-    AND
-        person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
-    RETURNING
-        1
 )
-SELECT EXISTS (
-    SELECT * FROM q2
-) AS is_automoded
+UPDATE
+    person
+SET
+    pre_automod_verification_level_id = COALESCE(
+        person.pre_automod_verification_level_id,
+        person.required_verification_level_id
+    ),
+    required_verification_level_id =
+        GREATEST(person.required_verification_level_id, 2)
+FROM
+    verification_report
+WHERE
+    verification_report.is_trustworthy
+AND
+    person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+AND EXISTS (
+    SELECT unnest(%(verification_violations)s::violation[])
+    EXCEPT
+    {safe_violations_sql('person.id', 'member report')}
+)
 """
 
 Q_TRUSTWORTHY_REPORTS = f"""
@@ -294,6 +364,8 @@ SELECT
                 WHERE
                     messaged.subject_person_id = reporter.id
             ) >= %(min_people_messaged)s
+        AND
+            'fake' NOT IN ({safe_violations_sql('object.id', 'member report')})
     ) AS trustworthy_report_reasons
 FROM
     person AS object
@@ -305,9 +377,18 @@ Q_SHADOW_BAN = f"""
 UPDATE
     person
 SET
-    shadow_banned_at = now()
+    shadow_banned_at = now(),
+    shadow_banned_by = %(shadow_banned_by)s
 WHERE
     uuid = uuid_or_null(%(object_uuid)s::TEXT)
 AND
-    NOT {has_gold_sql('person.id')}
+    shadow_banned_at IS NULL
+AND (
+        %(shadow_banned_by)s::shadow_ban_source = 'human'
+    OR
+        %(shadow_banned_by)s::shadow_ban_source = 'model'
+        AND NOT {has_gold_sql('person.id')}
+)
+RETURNING
+    id
 """

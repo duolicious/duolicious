@@ -1,6 +1,5 @@
 from serviceshared.database import api_tx
 from service.api.async_lru_cache import AsyncLruCache
-import json
 import math
 import os
 
@@ -53,36 +52,47 @@ Q_REVERSE_GEOCODE = f"""
 SELECT long_friendly FROM location ORDER BY coordinates <-> {SQL_POINT} LIMIT 1
 """
 
+Q_INSERT_LOCATIONS = """
+INSERT INTO location (
+    short_friendly,
+    long_friendly,
+    city,
+    country,
+    country_code,
+    subdivision_code,
+    coordinates
+)
+SELECT
+    short_friendly,
+    long_friendly,
+    city,
+    country,
+    country_code,
+    subdivision_code,
+    ST_SetSRID(ST_MakePoint(lon, lat), 4326)
+FROM
+    jsonb_to_recordset(%(locations)s::JSONB) AS location(
+        short_friendly TEXT,
+        long_friendly TEXT,
+        city TEXT,
+        country TEXT,
+        country_code TEXT,
+        subdivision_code TEXT,
+        lon FLOAT8,
+        lat FLOAT8
+    )
+"""
+
 async def init_db() -> None:
     with open(_locations_json_file) as f:
-        locations = json.load(f)
+        locations = f.read()
 
     async with api_tx() as tx:
         if (await tx.require_one("SELECT COUNT(*) FROM location"))['count'] != 0:
             return
 
-        await tx.executemany(
-            """
-            INSERT INTO Location (
-                short_friendly,
-                long_friendly,
-                city,
-                subdivision,
-                country,
-                coordinates,
-                verification_required
-            ) VALUES (
-                %(short_friendly)s,
-                %(long_friendly)s,
-                %(city)s,
-                %(subdivision)s,
-                %(country)s,
-                ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326),
-                %(verification_required)s
-            ) ON CONFLICT DO NOTHING
-            """,
-            locations
-        )
+        await tx.execute('SET LOCAL statement_timeout = 300000')
+        await tx.execute(Q_INSERT_LOCATIONS, dict(locations=locations))
 
 @AsyncLruCache(maxsize=26**3)
 async def get_search_locations(q: str | None) -> object:

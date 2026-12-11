@@ -179,7 +179,11 @@ async def get_public_search(q: t.PublicSearchQuery) -> object:
     if q.answers is not None:
         return await _get_public_search_with_answers(q, q.answers.root, gender)
 
-    public_search = await _get_public_search(gender, q.min_age, q.max_age)
+    public_search = await _get_public_search(
+        gender,
+        q.min_age,
+        q.max_age,
+    )
     if not isinstance(public_search, list):
         raise RuntimeError('public search cache returned a non-list value')
     return public_search[q.o:q.o + q.n]

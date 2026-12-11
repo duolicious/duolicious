@@ -4,12 +4,12 @@ Thanks for your interest in improving Duolicious! This guide will help you get s
 
 ## Getting started (5 minutes)
 
-1. Install: Docker (with Compose), jq, curl, ffmpeg, zstd
+1. Install: Docker (with Compose), jq, curl, ffmpeg, zstd, make
 2. Clone and start the dev stack:
 
 ```bash
-git clone https://github.com/duolicious/duolicious-backend
-cd duolicious-backend
+git clone https://github.com/duolicious/duolicious
+cd duolicious/backend
 docker compose up -d
 ```
 
@@ -21,7 +21,6 @@ curl -sf http://localhost:5000/health && echo API OK
 ```
 
 - MailHog UI for emails: [http://localhost:8025](http://localhost:8025)
-- PgAdmin: [http://localhost:8090](http://localhost:8090)
 
 ## Repository layout
 
@@ -33,7 +32,7 @@ Two principles shape the tree:
 - `service/` – the deployable services
 - `service/api/` – the HTTP + chat WebSocket service, plus its private modules (e.g. `person`, `search`, `qanda`, `duotypes`); single-consumer modules nest further (e.g. `service/api/person/duophoto`, `service/api/search/rediscache`, `service/api/chat/webpushsender`)
 - `serviceshared/` – everything shared by more than one service, directly or transitively: `antiabuse`, `notify`, `smtp`, `constants`, `batcher`, ..., plus `database` (pools, transaction helpers, row coercion), `duoenv` (environment/config values read at startup), and `util` (generic helpers)
-- `test/` – functionality (shell) and performance tests plus mocks; unit tests live next to the modules they test as `test_*.py`
+- `test/` – functionality (shell) tests plus mocks; unit tests live next to the modules they test as `test_*.py`
 - `questions/`, `locations/` – seed data loaded into the database at init time
 
 ## Local development
@@ -49,31 +48,31 @@ Two principles shape the tree:
 ./test/util/with-container.sh ./test/functionality4/status.sh
 ```
 
-- Run a full suite (e.g. functionality1):
+- Run a full suite (e.g. functionality1) from the repository root:
 
 ```bash
-./test/util/with-container.sh ./test/functionality.sh 1
+make backend-functionality SUITE=1
 ```
 
 ## Type checking
 
-Run mypy before opening a PR:
+Run the type checks before opening a PR:
 
 ```bash
-./mypy.sh           # core modules
-./mypy.sh path.py   # a specific file or directory
+make backend-typecheck   # from the repository root
+./mypy.sh path.py        # from backend/: a specific file or directory
 ```
 
 ## Pull request process
 
 1. Fork the repo and create your branch from `main` or the appropriate topic branch
 2. Make your change with tests where sensible
-3. Ensure `./mypy.sh` passes
+3. Ensure `make backend-typecheck` passes
 4. Add/update docs if behavior changes
-5. Open a PR using the template below
+5. Open a PR
 
 ### Good first issues
 
-Looking for a place to start? Check the [good first issue](https://github.com/duolicious/duolicious-backend/labels/good%20first%20issue) label.
+Looking for a place to start? Check the [good first issue](https://github.com/duolicious/duolicious/labels/good%20first%20issue) label.
 
 If you get stuck, open a draft PR early and ask for guidance—happy to help. 

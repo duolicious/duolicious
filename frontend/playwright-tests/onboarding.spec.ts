@@ -77,7 +77,7 @@ const signUp = async (
 test('new users can sign up', async ({ page }) => {
   await prepare(page, SIGN_UP_TIME);
   await page.goto('/');
-  await tap(page, 'Join or sign in');
+  await tap(page, 'Join free');
   await signUp(page, (name) => snap(page, name));
 
   await tap(page, 'Profile');
@@ -106,7 +106,7 @@ test('mistyped one-time passwords can be corrected', async ({ page }) => {
 
   await prepare(page, SIGN_UP_TIME);
   await page.goto('/');
-  await tap(page, 'Join or sign in');
+  await tap(page, 'Join free');
   await requestCode(page);
 
   const boxes = page.locator('input[inputmode="numeric"]');

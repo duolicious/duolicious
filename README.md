@@ -88,8 +88,8 @@ localhost ports, so the web app talks to your local backend with no extra
 configuration.
 
 The local `docker compose up` stack runs without any secrets — it mocks the
-OpenAI-backed features (account verification and club SEO descriptions), so you
-don't need a key for development.
+OpenAI-backed features (account verification, club SEO descriptions and bio
+moderation), so you don't need a key for development.
 
 A real deployment **requires** `OPENAI_API_KEY`: the cron container won't start
 without it, so a misconfigured deploy fails fast instead of silently shipping
@@ -113,8 +113,12 @@ still the easiest way to get everything running at once.
 CI runs the full test suite for both halves on every push and pull request to
 `main` (see [`.github/workflows/`](.github/workflows/)):
 
-- **Backend:** mypy, unit tests, and functionality suites 1–6.
+- **Backend:** mypy, unit tests, and the functionality suites.
 - **Frontend:** ESLint, Jest, Playwright, and TypeScript type checks.
+
+Each test job runs a `make` target. From the repository root, `make help` lists
+them, and `make check` runs the ones that need no test stack: the backend type
+checks, ESLint, Jest and the TypeScript type checks.
 
 ## Contributing
 

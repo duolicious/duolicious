@@ -94,11 +94,16 @@ const useTooltip = (text: string) => {
 
   const onStartShouldSetResponder = useCallback(() => true, []);
 
-  const props = isMobile() ? {
-    onStartShouldSetResponder,
-    onResponderGrant: showTooltip,
-  } : {
-    onMouseEnter: showTooltip,
+  const props = {
+    accessible: true,
+    role: 'img' as const,
+    'aria-label': text,
+    ...(isMobile() ? {
+      onStartShouldSetResponder,
+      onResponderGrant: showTooltip,
+    } : {
+      onMouseEnter: showTooltip,
+    }),
   };
 
   return { viewRef, props };

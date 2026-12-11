@@ -1,20 +1,14 @@
-Q_SELECT_UNMODERATED_PERSON_ABOUT = """
-WITH bot_account AS (
-    SELECT
-        uuid AS subject_uuid
-    FROM
-        person
-    WHERE
-        roles @> ARRAY['bot']
-    ORDER BY
-        roles
-    LIMIT
-        1
-)
+from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL, safe_violations_sql
+
+Q_SELECT_UNMODERATED_PERSON_ABOUT = f"""
+WITH bot_account AS ({BOT_ACCOUNT_SQL})
 SELECT
-    bot_account.subject_uuid AS subject_uuid,
-    person.uuid AS object_uuid,
-    person.about AS about
+    bot_account.uuid::TEXT AS subject_uuid,
+    person.uuid::TEXT AS object_uuid,
+    person.about AS about,
+    ARRAY(
+        {safe_violations_sql('person.id', 'profile reporter')}
+    )::TEXT[] AS safe_violations
 FROM
     person
 JOIN
@@ -25,6 +19,8 @@ CROSS JOIN
     bot_account
 WHERE
     unmoderated_person.trait = 'about'
+AND
+    person.shadow_banned_at IS NULL
 """
 
 Q_DELETE_UNMODERATED_PERSON = """
@@ -36,4 +32,6 @@ WHERE
     person.id = unmoderated_person.person_id
 AND
     person.uuid = %(uuid)s
+AND
+    person.about = %(about)s
 """

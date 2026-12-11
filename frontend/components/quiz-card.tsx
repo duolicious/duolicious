@@ -204,6 +204,7 @@ const QuizCard = ({
   onSwipe?: (direction: Direction) => void,
   onSwipePrevented?: (direction: Direction) => void,
   onCardLeftScreen?: (direction: Direction) => void,
+  'aria-hidden'?: boolean,
 }) => {
   const {
     style,
@@ -588,7 +589,14 @@ const AnswerIcon = ({
   }
 
   return (
-    <AnimatedPressable style={[style, transition]} onPress={onPress} {...hoverProps}>
+    <AnimatedPressable
+      style={[style, transition]}
+      onPress={onPress}
+      {...hoverProps}
+      role="button"
+      aria-label={answer === 'yes' ? 'Yes' : 'No'}
+      aria-pressed={selected}
+    >
       {icon}
     </AnimatedPressable>
   );
@@ -606,8 +614,16 @@ const AnswerIconGroup = ({
   const onPressYes = useCallback(() => onPress && onPress(true),  [onPress]);
   const onPressNo  = useCallback(() => onPress && onPress(false), [onPress]);
 
+  const readOnlyProps = onPress ? {} : {
+    accessible: true,
+    role: 'img' as const,
+    'aria-label':
+      answer === true ? 'Yes' : answer === false ? 'No' : 'Not answered',
+  };
+
   return (
     <View
+      {...readOnlyProps}
       style={{
         flexDirection: 'row',
         gap: 15,

@@ -11,6 +11,7 @@ in `service.api.bootstrap`.
 import json
 import time
 from typing import Annotated
+from uuid import UUID
 from urllib.parse import parse_qsl
 
 from fastapi import Body, Depends, Path as FastApiPath, Query, WebSocket
@@ -18,12 +19,19 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
 import service.api.duotypes as t
+from service.api import agecheck
+from service.api import facecheck
 from service.api import location
+from service.api import feedback
 from service.api import person
 from service.api.person import profileinfo
 from service.api import qanda
+from service.api import satisfactionsurvey
 from service.api import search
-from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.lodgereport import (
+    claimed_violations,
+    skip_by_uuid,
+)
 from service.api.auth import apple_oauth, discord_oauth, spotify_oauth
 from service.api.gold import paypal, revenuecat
 from service.api.qanda import question
@@ -59,6 +67,13 @@ async def post_request_otp(
 ) -> object:
     await check_otp_send_limits(request, req.email)
     return await person.post_request_otp(req, client_ip(request))
+
+@app.post('/experiment-exposure')
+async def post_experiment_exposure(
+    request: Request,
+    req: t.PostExperimentExposure,
+) -> None:
+    await person.post_experiment_exposure(req, client_ip(request))
 
 @app.post('/resend-otp')
 async def post_resend_otp(
@@ -205,9 +220,10 @@ async def patch_onboardee_info(
 
 @app.post('/finish-onboarding')
 async def post_finish_onboarding(
+    req: t.PostFinishOnboarding = t.PostFinishOnboarding(),
     s: t.SessionInfo = Depends(session(expected_onboarding_status=False)),
 ) -> object:
-    return await person.post_finish_onboarding(s)
+    return await person.post_finish_onboarding(s, req)
 
 @app.get('/next-questions')
 async def get_next_questions(
@@ -301,9 +317,33 @@ async def post_skip_by_uuid(
         subject_uuid=string(s.person_uuid, 'person_uuid'),
         object_uuid=prospect_uuid,
         reason=req.report_reason or '',
-        is_automatic=False,
+        source='member report',
+        violations=claimed_violations(req.report_reason or ''),
     )
     return None
+
+@app.post('/feedback')
+async def post_feedback(
+    request: Request,
+    req: t.PostFeedback,
+    s: t.SessionInfo = Depends(session()),
+) -> tuple[str, int] | None:
+    await check_ip_and_account(request, report_rate_limit, scope="feedback")
+    return await feedback.post_feedback(req, s)
+
+@app.post('/satisfaction-survey')
+async def post_satisfaction_survey(
+    req: t.PostSatisfactionSurvey,
+    s: t.SessionInfo = Depends(session()),
+) -> bool:
+    return await satisfactionsurvey.post_satisfaction_survey(req, s)
+
+@app.post('/satisfaction-survey/answer')
+async def post_satisfaction_survey_answer(
+    req: t.PostSatisfactionSurveyAnswer,
+    s: t.SessionInfo = Depends(session()),
+) -> None:
+    await satisfactionsurvey.post_satisfaction_survey_answer(req, s)
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(
@@ -480,7 +520,7 @@ async def post_disconnect_spotify(
 @app.get('/update-notifications')
 async def get_update_notifications(request: Request) -> object:
     return await person.get_update_notifications(
-        email=request.query_params.get('email', ''),
+        token=request.query_params.get('token', ''),
         type=request.query_params.get('type', ''),
         frequency=request.query_params.get('frequency', ''),
     )
@@ -524,6 +564,54 @@ async def get_check_verification(
 ) -> object:
     return await person.get_check_verification(s)
 
+@app.post('/liveness-session')
+async def post_liveness_session(
+    s: t.SessionInfo = Depends(session()),
+    _limited: None = Depends(ip_and_account_rate_limit(
+        verify_rate_limit,
+        scope="liveness",
+    )),
+) -> object:
+    return await facecheck.post_liveness_session(s)
+
+@app.post('/liveness-session/{session_id}/verify')
+async def post_liveness_verify(
+    session_id: str = FastApiPath(pattern='^[0-9a-f-]{36}$'),
+    s: t.SessionInfo = Depends(session()),
+) -> object:
+    return await facecheck.post_liveness_verify(s, session_id)
+
+@app.post('/age-check')
+async def post_age_check(
+    s: t.SessionInfo = Depends(session()),
+    _limited: None = Depends(ip_and_account_rate_limit(
+        verify_rate_limit,
+        scope="age-check",
+    )),
+) -> object:
+    return await agecheck.post_age_check(s)
+
+@app.post('/age-check/claim')
+async def post_age_check_claim(
+    req: t.PostAgeCheckClaim,
+    s: t.SessionInfo = Depends(session()),
+    _limited: None = Depends(ip_and_account_rate_limit(
+        verify_rate_limit,
+        scope="age-check-claim",
+    )),
+) -> object:
+    return await agecheck.post_age_check_claim(s, req)
+
+@app.post('/age-check/finish')
+async def post_age_check_finish(
+    s: t.SessionInfo = Depends(session()),
+    _limited: None = Depends(ip_and_account_rate_limit(
+        verify_rate_limit,
+        scope="age-check-finish",
+    )),
+) -> object:
+    return await agecheck.post_age_check_finish(s)
+
 @app.get('/stats')
 async def get_stats(request: Request) -> object:
     return await person.get_stats(
@@ -540,6 +628,30 @@ async def get_admin_ban(
     token: str,
 ) -> object:
     return await person.get_admin_ban(token)
+
+@app.get('/admin/shadow-ban-link/{token}')
+async def get_admin_shadow_ban_link(
+    token: UUID,
+) -> object:
+    return await person.get_admin_confirmation_link(token, 'shadow-ban')
+
+@app.get('/admin/shadow-ban/{token}')
+async def get_admin_shadow_ban(
+    token: UUID,
+) -> object:
+    return await person.get_admin_shadow_ban(token)
+
+@app.get('/admin/mark-safe-link/{token}')
+async def get_admin_mark_safe_link(
+    token: UUID,
+) -> object:
+    return await person.get_admin_confirmation_link(token, 'mark-safe')
+
+@app.get('/admin/mark-safe/{token}')
+async def get_admin_mark_safe(
+    token: UUID,
+) -> object:
+    return await person.get_admin_mark_safe(token)
 
 @app.get('/admin/delete-photo-link/{token}')
 async def get_admin_delete_photo_link(

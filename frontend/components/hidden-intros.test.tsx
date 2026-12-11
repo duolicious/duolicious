@@ -49,7 +49,7 @@ const intro = (
   isVerified: false,
   location: 'intros',
   hidden,
-  awaitingReply: false,
+  introScore: null,
   matchesSearchFilters: true,
 });
 

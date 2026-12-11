@@ -1,6 +1,6 @@
 import { StatusBar } from 'react-native';
-import { useEffect, useState } from 'react';
-import { listen, notify, lastEvent } from '../events/events';
+import { useEffect } from 'react';
+import { notify, useDerivedEvent } from '../events/events';
 import { appThemeName as kvAppThemeName } from '../kv-storage/app-theme';
 import { useSignedInUser } from '../events/signed-in-user';
 import { assertNever } from '../util/util';
@@ -131,22 +131,11 @@ const setAppBarStyle = (appThemeName: AppThemeName) => {
 
 // React hook for components to subscribe to changes
 const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
-  const initialAppThemeName = lastEvent<AppThemeName>(EVENT_KEY) ?? 'light';
-
-  const [appThemeName, setAppThemeName] = useState<AppThemeName>(
-    initialAppThemeName
+  const appThemeName = useDerivedEvent<AppThemeName, AppThemeName>(
+    EVENT_KEY,
+    (v) => v ?? 'light',
+    [],
   );
-
-  useEffect(() => {
-    return listen<AppThemeName>(
-      EVENT_KEY,
-      (v) => {
-        if (v) {
-          setAppThemeName(v);
-        }
-      }
-    );
-  }, []);
 
   return { appThemeName, appTheme: APP_THEME[appThemeName] };
 };

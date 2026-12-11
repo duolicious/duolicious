@@ -96,6 +96,34 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
+DO $$ BEGIN
+    CREATE TYPE shadow_ban_source AS ENUM ('human', 'model');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE report_source AS ENUM (
+        'member report',
+        'profile reporter',
+        'chat model',
+        'high-risk model'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+DO $$ BEGIN
+    CREATE TYPE violation AS ENUM (
+        'underage',
+        'fake',
+        'asking for money',
+        'offering money'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
 
 --------------------------------------------------------------------------------
 -- BANNED CLUBS
@@ -140,10 +168,10 @@ CREATE TABLE IF NOT EXISTS location (
     short_friendly TEXT NOT NULL,
     long_friendly TEXT NOT NULL,
     city TEXT NOT NULL,
-    subdivision TEXT NOT NULL,
     country TEXT NOT NULL,
+    country_code TEXT,
+    subdivision_code TEXT,
     coordinates GEOGRAPHY(Point, 4326) NOT NULL,
-    verification_required BOOLEAN NOT NULL DEFAULT FALSE,
     UNIQUE (short_friendly),
     UNIQUE (long_friendly)
 );
@@ -241,7 +269,6 @@ CREATE TABLE IF NOT EXISTS person (
     id SERIAL,
 
     id_salt INT DEFAULT FLOOR(RANDOM() * 1000000),
-    tiny_id TEXT GENERATED ALWAYS AS (base62_encode(id::BIGINT * 1000000 + id_salt)) STORED,
 
     uuid UUID NOT NULL DEFAULT uuid_generate_v4(),
 
@@ -265,7 +292,6 @@ CREATE TABLE IF NOT EXISTS person (
     -- to avoid that.
     personality VECTOR(47) NOT NULL DEFAULT array_full(47, 0),
     club_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
-    club_vector_computed_at TIMESTAMP NOT NULL DEFAULT to_timestamp(0),
 
     kv_vector HALFVEC(132) NOT NULL DEFAULT array_full(132, 0),
     kv_who_pre INT[],
@@ -288,7 +314,8 @@ CREATE TABLE IF NOT EXISTS person (
     verified_age BOOLEAN NOT NULL DEFAULT FALSE,
     verified_gender BOOLEAN NOT NULL DEFAULT FALSE,
     verified_ethnicity BOOLEAN NOT NULL DEFAULT FALSE,
-    verification_required BOOLEAN NOT NULL DEFAULT FALSE,
+    required_verification_level_id SMALLINT REFERENCES verification_level(id) NOT NULL DEFAULT 1,
+    pre_automod_verification_level_id SMALLINT,
 
     -- Basics
     orientation_id SMALLINT REFERENCES orientation(id) NOT NULL DEFAULT 1,
@@ -353,6 +380,7 @@ CREATE TABLE IF NOT EXISTS person (
     -- Shadow banned accounts behave normally for the account holder but appear
     -- not to exist from every other user's perspective
     shadow_banned_at TIMESTAMP,
+    shadow_banned_by shadow_ban_source,
 
     -- Events
     last_event_time TIMESTAMP NOT NULL DEFAULT NOW(),
@@ -374,7 +402,9 @@ CREATE TABLE IF NOT EXISTS person (
 
     -- Primary keys and constraints
     UNIQUE (email),
-    PRIMARY KEY (id)
+    PRIMARY KEY (id),
+    CONSTRAINT person_shadow_ban_has_source
+        CHECK ((shadow_banned_at IS NULL) = (shadow_banned_by IS NULL))
 );
 
 CREATE TABLE IF NOT EXISTS unmoderated_person (
@@ -382,6 +412,30 @@ CREATE TABLE IF NOT EXISTS unmoderated_person (
     trait TEXT NOT NULL,
 
     PRIMARY KEY (person_id, trait)
+);
+
+CREATE TABLE IF NOT EXISTS marked_safe (
+    person_id INT NOT NULL REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    source report_source NOT NULL,
+    violation violation NOT NULL,
+
+    PRIMARY KEY (person_id, source, violation)
+);
+
+CREATE TABLE IF NOT EXISTS high_risk_score (
+    person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    hours SMALLINT NOT NULL,
+    score FLOAT4 NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (person_id, hours)
+);
+
+CREATE TABLE IF NOT EXISTS network_activity (
+    network CIDR PRIMARY KEY,
+    sign_ups FLOAT4 NOT NULL DEFAULT 0,
+    shadow_bans FLOAT4 NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS onboardee (
@@ -415,6 +469,7 @@ CREATE TABLE IF NOT EXISTS duo_session (
     otp TEXT,
     ip_address inet,
     signed_in BOOLEAN NOT NULL DEFAULT FALSE,
+    signed_in_at TIMESTAMP,
     session_expiry TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '6 months'),
     otp_expiry TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '10 minutes'),
     pending_social_provider TEXT,
@@ -444,6 +499,21 @@ CREATE TABLE IF NOT EXISTS social_identity (
 
 CREATE INDEX IF NOT EXISTS social_identity__person_id__idx
     ON social_identity (person_id);
+
+CREATE TABLE IF NOT EXISTS experiment_exposure (
+    web_visitor_id UUID NOT NULL,
+    experiment TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    ip_address inet,
+    exposed_at TIMESTAMP NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (web_visitor_id, experiment)
+);
+
+CREATE TABLE IF NOT EXISTS web_visitor_sign_up (
+    web_visitor_id UUID PRIMARY KEY,
+    signed_up_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
 
 CREATE TABLE IF NOT EXISTS person_ref (
     person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
@@ -475,13 +545,14 @@ CREATE TABLE IF NOT EXISTS photo (
     uuid TEXT NOT NULL,
     blurhash TEXT NOT NULL,
     verified BOOLEAN NOT NULL DEFAULT FALSE,
-    nsfw_score FLOAT4,
     extra_exts TEXT[] NOT NULL DEFAULT '{}',
     hash TEXT NOT NULL,
     width INT,
     height INT,
     crop_top INT,
     crop_left INT,
+    nsfw_score_v2 FLOAT4,
+    clip_embedding VECTOR(768),
     PRIMARY KEY (person_id, position)
 );
 
@@ -491,6 +562,7 @@ CREATE TABLE IF NOT EXISTS undeleted_photo (
 
 CREATE TABLE IF NOT EXISTS banned_photo_hash (
     hash TEXT NOT NULL,
+    embedding VECTOR(768),
     PRIMARY KEY (hash)
 );
 
@@ -551,7 +623,8 @@ DO $$ BEGIN
         'queued',
         'running',
         'success',
-        'failure'
+        'failure',
+        'age-check'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;
@@ -564,6 +637,9 @@ CREATE TABLE IF NOT EXISTS verification_job (
     message TEXT NOT NULL DEFAULT 'Verifying',
     photo_uuid TEXT NOT NULL,
     raw_json TEXT NOT NULL DEFAULT '',
+    liveness_confidence REAL,
+    kid_verification_id TEXT,
+    age_checked BOOLEAN NOT NULL DEFAULT FALSE,
     expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '3 days')
 );
 
@@ -661,6 +737,15 @@ CREATE TABLE IF NOT EXISTS gold_subscription (
     UNIQUE (provider, provider_subscription_id)
 );
 
+-- One row each time someone goes from no gold to gold through the web
+-- paywall (PayPal). Keeps only what paywall experiments need: nothing here
+-- identifies the person.
+CREATE TABLE IF NOT EXISTS gold_sign_up (
+    -- 6 + person.id % 3, where person.id % 3 is the arm armOf picks in
+    -- point-of-sale-arms.tsx. 0 to 5 are the arms of an earlier trial.
+    paywall_arm SMALLINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS ref_payment (
     provider gold_subscription_provider NOT NULL,
     provider_payment_id TEXT NOT NULL,
@@ -677,6 +762,29 @@ CREATE TABLE IF NOT EXISTS ref_payment (
 CREATE INDEX IF NOT EXISTS ref_payment__provider_subscription_id__idx
     ON ref_payment (provider, provider_subscription_id);
 
+DO $$ BEGIN
+    CREATE TYPE satisfaction_survey_moment AS ENUM (
+        'mutual conversation',
+        'intro reply',
+        'club invite',
+        'relationship',
+        'qa answers',
+        'verification',
+        'gold purchase',
+        'app open'
+    );
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+CREATE TABLE IF NOT EXISTS satisfaction_survey (
+    person_id INT UNIQUE REFERENCES person(id) ON DELETE SET NULL ON UPDATE CASCADE,
+    moment satisfaction_survey_moment NOT NULL,
+    shown_at TIMESTAMP NOT NULL DEFAULT NOW(),
+    rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    answered_at TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS deleted_photo_admin_token (
     token UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     photo_uuid TEXT NOT NULL,
@@ -688,7 +796,9 @@ CREATE TABLE IF NOT EXISTS banned_person_admin_token (
     token UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
     generated_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '1 month')
+    expires_at TIMESTAMP NOT NULL DEFAULT (NOW() + INTERVAL '1 month'),
+    source report_source,
+    violations violation[] NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS export_data_token (
@@ -710,9 +820,6 @@ CREATE TABLE IF NOT EXISTS banned_person (
 
 CREATE TABLE IF NOT EXISTS funding (
     id SMALLINT PRIMARY KEY,
-
-    estimated_end_date TIMESTAMP NOT NULL,
-    cost_per_month_usd FLOAT NOT NULL,
 
     token_hash_revenuecat TEXT NOT NULL DEFAULT '',
 
@@ -816,6 +923,21 @@ CREATE TABLE IF NOT EXISTS visited (
     PRIMARY KEY (subject_person_id, object_person_id)
 );
 
+DO $$ BEGIN
+    CREATE TYPE notification_kind AS ENUM ('intro', 'chat', 'visitor');
+EXCEPTION
+    WHEN duplicate_object THEN null;
+END $$;
+
+CREATE TABLE IF NOT EXISTS notification_due (
+    person_id INT NOT NULL REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    kind notification_kind NOT NULL,
+    event_at TIMESTAMP NOT NULL,
+    due_at TIMESTAMP NOT NULL,
+
+    PRIMARY KEY (person_id, kind)
+);
+
 --------------------------------------------------------------------------------
 -- INDEXES
 --------------------------------------------------------------------------------
@@ -838,8 +960,6 @@ CREATE INDEX IF NOT EXISTS
 
 CREATE INDEX IF NOT EXISTS idx__person__sign_up_time
     ON person(sign_up_time);
-CREATE INDEX IF NOT EXISTS idx__person__tiny_id
-    ON person(tiny_id);
 CREATE INDEX IF NOT EXISTS idx__person__email
     ON person(email);
 CREATE INDEX IF NOT EXISTS idx__person__uuid
@@ -868,8 +988,9 @@ CREATE INDEX IF NOT EXISTS idx__answer__person_id_question_id_inc_answer
 
 CREATE INDEX IF NOT EXISTS idx__duo_session__email
     ON duo_session(email);
-CREATE INDEX IF NOT EXISTS idx__duo_session__session_expiry
-    ON duo_session(session_expiry);
+CREATE INDEX IF NOT EXISTS idx__duo_session__session_expiry__signed_in
+    ON duo_session(session_expiry)
+    WHERE signed_in;
 CREATE INDEX IF NOT EXISTS idx__duo_session__person_id
     ON duo_session(person_id);
 
@@ -904,8 +1025,8 @@ CREATE INDEX IF NOT EXISTS idx__deleted_photo_admin_token__expires_at
 CREATE INDEX IF NOT EXISTS idx__photo__uuid
     ON photo(uuid);
 
-CREATE INDEX IF NOT EXISTS idx__photo__nsfw_score
-    ON photo(nsfw_score);
+CREATE INDEX IF NOT EXISTS idx__photo__nsfw_score_v2
+    ON photo(nsfw_score_v2);
 
 CREATE INDEX IF NOT EXISTS idx__onboardee__created_at
     ON onboardee(created_at);
@@ -947,13 +1068,8 @@ CREATE INDEX IF NOT EXISTS idx__visited__object_person_id__updated_at
 CREATE INDEX IF NOT EXISTS idx__visited__subject_person_id__updated_at
     ON visited(subject_person_id, updated_at DESC);
 
--- Serves the visitor-notification cron, which sweeps every recent visit rather
--- than looking one person up. Both person ids are in the index so the sweep
--- needn't touch the heap, and invisible visits are excluded because they never
--- reach the visitors tab and so are never notified about.
-CREATE INDEX IF NOT EXISTS idx__visited__updated_at__object__subject
-    ON visited(updated_at DESC, object_person_id, subject_person_id)
-    WHERE NOT invisible;
+CREATE INDEX IF NOT EXISTS idx__notification_due__kind__due_at
+    ON notification_due(kind, due_at);
 
 --------------------------------------------------------------------------------
 -- DATA
@@ -1481,8 +1597,8 @@ WHERE
     )
 ON CONFLICT DO NOTHING;
 
-INSERT INTO funding (id, estimated_end_date, cost_per_month_usd)
-VALUES (1, now() + interval '1 year', 360.0)
+INSERT INTO funding (id)
+VALUES (1)
 ON CONFLICT (id) DO NOTHING;
 
 --------------------------------------------------------------------------------
@@ -1762,18 +1878,8 @@ CREATE TABLE IF NOT EXISTS inbox (
     reaction_target_mam_id BIGINT,
     reaction_body TEXT,
     hidden BOOLEAN                   NOT NULL DEFAULT FALSE,
+    intro_score REAL,
     PRIMARY KEY(luser, remote_bare_jid)
-);
-
--- TODO: Drop this table
-CREATE TABLE IF NOT EXISTS presence_histogram (
-    person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
-    dow SMALLINT NOT NULL, -- 0=Sun .. 6=Sat
-    hour SMALLINT NOT NULL, -- 0 .. 23 (UTC)
-    score FLOAT4 NOT NULL,
-    updated_at TIMESTAMP NOT NULL,
-
-    PRIMARY KEY (person_id, dow, hour)
 );
 
 CREATE INDEX IF NOT EXISTS
@@ -1799,21 +1905,9 @@ CREATE TABLE IF NOT EXISTS rude_message (
     PRIMARY KEY (person_id, created_at)
 );
 
-CREATE INDEX IF NOT EXISTS duo_idx__inbox__timestamp__luser__box
-ON inbox(timestamp, luser, box)
-WHERE unread_count > 0;
-
 CREATE INDEX IF NOT EXISTS duo_idx__mam_message__remote_bare_jid__id
 ON mam_message(remote_bare_jid, id)
 WHERE direction = 'I';
-
-CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__timestamp
-    ON inbox(luser, timestamp);
-
-CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__box
-    ON inbox(luser, box);
 
 CREATE INDEX IF NOT EXISTS idx__person__last_online_time
     ON person(last_online_time);

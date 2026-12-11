@@ -12,5 +12,4 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-
-DROP TABLE IF EXISTS search_cache;
+ALTER TABLE location DROP COLUMN IF EXISTS verification_required;

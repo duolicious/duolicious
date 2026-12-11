@@ -7,6 +7,8 @@ from serviceshared.constants import (
 )
 from service.api.search.sql.search import SORT_MATCH_PERCENTAGE
 from serviceshared.gold.sql import club_quota_sql, has_gold_sql
+from serviceshared.verification.agerules import verification_required_sql
+from serviceshared.antiabuse.networkactivity import uncount_shadow_ban_sql
 from serviceshared.commonsql import (
     PHOTO_GEOMETRY,
     computed_flair_sql,
@@ -20,30 +22,75 @@ MAX_SUGGESTED_CLUBS = 12
 
 MAX_SEARCH_FILTER_ANSWERS = 20
 
-# How often the user should be nagged to donate, in days. The frequency
-# increases as funds run out.
-_Q_DONATION_NAG_FREQUENCY = """
-SELECT
-    make_interval(
-        days => greatest(2, estimated_end_date::date - NOW()::date) / 2
-    )
-FROM
-    funding
-"""
+def _prospect_has_messaged_viewer_sql(prospect_id: str) -> str:
+    return f"""EXISTS (
+        SELECT 1 FROM messaged
+        WHERE messaged.subject_person_id = {prospect_id}
+          AND messaged.object_person_id  = %(person_id)s
+    )"""
 
-_Q_DO_SHOW_DONATION_NAG = f"""
-(
-        {{table}}.sign_up_time < NOW() - ({_Q_DONATION_NAG_FREQUENCY})
+def _prospect_skipped_viewer_sql(prospect_id: str) -> str:
+    return f"""EXISTS (
+        SELECT 1 FROM skipped
+        WHERE skipped.subject_person_id = {prospect_id}
+          AND skipped.object_person_id  = %(person_id)s
+    )"""
+
+def _visible_to_viewer_sql(
+    prospect: str,
+    prospect_has_messaged_viewer: str,
+    prospect_skipped_viewer: str,
+) -> str:
+    return f"""
+        (
+                NOT {prospect}.hide_me_from_strangers
+            OR
+                {prospect}.public_profile
+            OR
+                {prospect_has_messaged_viewer}
+        )
+        AND (
+            {prospect}.privacy_verification_level_id <= (
+                SELECT
+                    verification_level_id
+                FROM
+                    person
+                WHERE
+                    id = %(person_id)s
+            )
+            OR
+                {prospect_has_messaged_viewer}
+        )
+        AND
+            NOT {prospect_skipped_viewer}
+    """
+
+_VISIBLE_PROSPECT_CTE = f"""
+visible_prospect AS (
+    SELECT
+        1
+    FROM
+        person AS prospect
+    WHERE
+        prospect.id = %(prospect_person_id)s
     AND
-        {{table}}.count_answers >= 25
-) AS do_show_donation_nag
+        prospect.activated
+    AND (
+            prospect.id = %(person_id)s
+        OR
+            {_visible_to_viewer_sql(
+                prospect='prospect',
+                prospect_has_messaged_viewer=_prospect_has_messaged_viewer_sql(
+                    '%(prospect_person_id)s'),
+                prospect_skipped_viewer=_prospect_skipped_viewer_sql(
+                    '%(prospect_person_id)s'),
+            )}
+    )
+)
 """
 
-_Q_ESTIMATED_END_DATE = """
-(SELECT iso8601_utc(estimated_end_date) FROM funding) AS estimated_end_date
-"""
-
-Q_SELECT_PERSONALITY = """
+Q_SELECT_PERSONALITY = f"""
+WITH {_VISIBLE_PROSPECT_CTE}
 SELECT
     CASE
         WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
@@ -61,31 +108,19 @@ SELECT
         ELSE trait.max_label
     END                               AS trait_max_label,
     trait.description                 AS trait_description,
-    person_trait.name                 AS person_name,
-    person_trait.tiny_id              AS person_id,
     ROUND(100 * person_trait.ratio)   AS person_percentage,
     prospect_trait.name               AS prospect_name,
-    ROUND(100 * prospect_trait.ratio) AS prospect_percentage,
-    CASE
-        WHEN %(prospect_person_id)s IS NOT NULL
-        THEN COALESCE(prospect_trait.ratio, 0)
-        ELSE COALESCE(person_trait.ratio, 0)
-    END AS position
+    ROUND(100 * prospect_trait.ratio) AS prospect_percentage
 FROM
     trait
 LEFT JOIN
     (
         SELECT
-            id,
-            tiny_id,
-            name,
             (trait_ratio(presence_score, absence_score, 5000)).*
         FROM
             person
         WHERE
-            id = %(person_id_as_int)s::INT
-        OR
-            tiny_id = %(person_id_as_str)s::TEXT
+            id = %(person_id)s
     ) AS person_trait
 ON
     person_trait.trait_id = trait.id
@@ -108,8 +143,10 @@ WHERE
             trait_topic.name = %(topic)s OR
             %(topic)s::TEXT IS NULL
     )
+AND
+    EXISTS (SELECT 1 FROM visible_prospect)
 ORDER BY
-    position DESC,
+    COALESCE(prospect_trait.ratio, 0) DESC,
     trait_name ASC
 """
 
@@ -246,15 +283,25 @@ RETURNING
     otp.otp
 """
 
-Q_MAYBE_DELETE_ONBOARDEE = """
-WITH valid_session AS (
-    UPDATE duo_session
-    SET signed_in = TRUE
+_Q_OTP_SIGN_IN_CONDITION = """
+duo_session.session_token_hash = %(session_token_hash)s AND
+duo_session.otp = %(otp)s AND
+duo_session.otp_expiry > NOW() AND
+NOT EXISTS (
+    SELECT 1
+    FROM person
     WHERE
-        session_token_hash = %(session_token_hash)s AND
-        otp = %(otp)s AND
-        otp_expiry > NOW()
-    RETURNING email
+        person.id = duo_session.person_id AND
+        'bot' = ANY(person.roles)
+)
+"""
+
+Q_MAYBE_DELETE_ONBOARDEE = f"""
+WITH valid_session AS (
+    SELECT email
+    FROM duo_session
+    WHERE
+        {_Q_OTP_SIGN_IN_CONDITION}
 )
 DELETE FROM onboardee
 WHERE email IN (SELECT email FROM valid_session)
@@ -266,23 +313,11 @@ WITH valid_session AS (
     UPDATE
         duo_session
     SET
-        signed_in = TRUE
+        signed_in = TRUE,
+        signed_in_at = NOW(),
+        otp_expiry = NOW()
     WHERE
-        session_token_hash = %(session_token_hash)s
-    AND
-        otp = %(otp)s
-    AND
-        otp_expiry > NOW()
-    AND NOT EXISTS (
-        SELECT
-            1
-        FROM
-            person
-        WHERE
-            person.id = duo_session.person_id
-        AND
-            'bot' = ANY(person.roles)
-    )
+        {_Q_OTP_SIGN_IN_CONDITION}
     RETURNING
         person_id,
         email
@@ -308,8 +343,6 @@ SELECT
     person_uuid,
     has_gold,
     (SELECT name FROM unit WHERE id = existing_person.unit_id) AS units,
-    {_Q_DO_SHOW_DONATION_NAG.format(table='existing_person')},
-    {_Q_ESTIMATED_END_DATE},
     existing_person.name AS name
 FROM
     valid_session
@@ -326,60 +359,6 @@ FROM
     person
 WHERE
     id = %(person_id)s
-"""
-
-Q_COUNT_NEARBY_CANDIDATES = """
-SELECT
-    count(*) AS candidates
-FROM (
-    SELECT
-        1
-    FROM
-        person AS prospect
-    JOIN
-        person AS subject
-    ON
-        subject.id = %(person_id)s
-    JOIN
-        search_preference AS subject_preference
-    ON
-        subject_preference.person_id = subject.id
-    WHERE
-        prospect.activated
-    AND
-        (
-            NOT %(same_country_only)s
-        OR
-            prospect.location_country = subject.location_country
-        )
-    AND
-        prospect.gender_id = ANY(subject_preference.gender_ids)
-    AND
-        EXISTS (
-            SELECT 1
-            FROM search_preference AS prospect_preference
-            WHERE
-                prospect_preference.person_id = prospect.id
-            AND
-                subject.gender_id = ANY(prospect_preference.gender_ids)
-        )
-    AND
-        ST_DWithin(
-            prospect.coordinates,
-            subject.coordinates,
-            %(distance_metres)s
-        )
-    AND
-        prospect.date_of_birth <= (
-            CURRENT_DATE - INTERVAL '1 year' * %(min_age)s
-        )
-    AND
-        prospect.date_of_birth > (
-            CURRENT_DATE - INTERVAL '1 year' * (%(max_age)s + 1)
-        )
-    LIMIT
-        %(candidate_limit)s
-) AS candidate
 """
 
 Q_IS_JOINING_CLUB = """
@@ -410,7 +389,7 @@ WITH onboardee_location AS (
         short_friendly,
         long_friendly,
         country,
-        verification_required
+        {verification_required_sql('location')} AS verification_required
     FROM
         location
     ORDER BY coordinates <-> (
@@ -432,7 +411,7 @@ WITH onboardee_location AS (
         has_profile_picture_id,
         unit_id,
         intros_notification,
-        verification_required,
+        required_verification_level_id,
         location_short_friendly,
         location_long_friendly,
         location_country
@@ -458,7 +437,7 @@ WITH onboardee_location AS (
             )
         ) AS unit_id,
         2 AS intros_notification,
-        verification_required,
+        CASE WHEN verification_required THEN 2 ELSE 1 END,
         short_friendly,
         long_friendly,
         country
@@ -539,10 +518,7 @@ WITH onboardee_location AS (
 SELECT
     new_person.id AS person_id,
     new_person.uuid AS person_uuid,
-    new_person.url_slug,
     (SELECT name FROM unit WHERE unit.id = new_person.unit_id) AS units,
-    false AS do_show_donation_nag,
-    {_Q_ESTIMATED_END_DATE},
     new_person.name AS name
 FROM
     new_person
@@ -580,16 +556,8 @@ WITH prospect_base AS (
     -- targeting the viewer - so the cost grows with how many people have
     -- messaged or skipped the viewer.
     SELECT
-        EXISTS (
-            SELECT 1 FROM messaged
-            WHERE messaged.subject_person_id = prospect_base.id
-              AND messaged.object_person_id  = %(person_id)s
-        ) AS prospect_has_messaged_person,
-        EXISTS (
-            SELECT 1 FROM skipped
-            WHERE skipped.subject_person_id = prospect_base.id
-              AND skipped.object_person_id  = %(person_id)s
-        ) AS prospect_skipped_person
+        {_prospect_has_messaged_viewer_sql('prospect_base.id')} AS prospect_has_messaged_person,
+        {_prospect_skipped_viewer_sql('prospect_base.id')} AS prospect_skipped_person
     FROM prospect_base
 ), prospect AS (
     SELECT
@@ -607,19 +575,17 @@ WITH prospect_base AS (
         END AS location,
 
         (
-            SELECT ROUND(EXTRACT(EPOCH FROM NOW() - prospect.last_online_time))
+            SELECT EXTRACT(EPOCH FROM NOW() - prospect.last_online_time)::INT
             WHERE prospect.show_my_online_status
         ) AS seconds_since_last_online,
 
-        (
-            ROUND(EXTRACT(EPOCH FROM NOW() - sign_up_time))
-        ) AS seconds_since_sign_up,
+        EXTRACT(EPOCH FROM NOW() - sign_up_time)::INT AS seconds_since_sign_up,
 
         (
             SELECT ROUND(
                 prospect.count_intros_sent_with_reply::numeric /
                 prospect.count_intros_sent * 100,
-                1)
+                1)::FLOAT
             WHERE %(person_id)s IS NOT NULL
             AND prospect.sign_up_time <= NOW() - interval '1 day'
             AND prospect.count_intros_sent >= 5
@@ -629,7 +595,7 @@ WITH prospect_base AS (
             SELECT ROUND(
                 prospect.count_intros_received_with_reply::numeric /
                 prospect.count_intros_received * 100,
-                1)
+                1)::FLOAT
             WHERE %(person_id)s IS NOT NULL
             AND prospect.sign_up_time <= NOW() - interval '1 day'
             AND prospect.count_intros_received >= 5
@@ -649,27 +615,12 @@ WITH prospect_base AS (
         -- level, and skipped status.
         (
             %(person_id)s IS NOT NULL
-        AND (
-                NOT prospect.hide_me_from_strangers
-            OR
-                prospect.public_profile
-            OR
-                viewer_rel.prospect_has_messaged_person
-        )
-        AND (
-            prospect.privacy_verification_level_id <= (
-                SELECT
-                    verification_level_id
-                FROM
-                    person
-                WHERE
-                    id = %(person_id)s
-            )
-            OR
-                viewer_rel.prospect_has_messaged_person
-        )
         AND
-            NOT viewer_rel.prospect_skipped_person
+            {_visible_to_viewer_sql(
+                prospect='prospect',
+                prospect_has_messaged_viewer='viewer_rel.prospect_has_messaged_person',
+                prospect_skipped_viewer='viewer_rel.prospect_skipped_person',
+            )}
         )
         OR
         -- Anonymous viewer: only when the prospect has opted in to
@@ -714,140 +665,148 @@ WITH prospect_base AS (
     ON CONFLICT (subject_person_id, object_person_id) DO UPDATE SET
         updated_at = now(),
         invisible = EXCLUDED.invisible
-), negative_dot_prod AS (
-    -- Empty for anonymous viewers, so `match_percentage` is NULL and the
-    -- frontend hides the donut. Without the guard, `CLAMP(0, 99, NULL)`
-    -- would coerce to 0 (`GREATEST(0, NULL) = 0`), misrepresenting itself
-    -- as a genuine 0 percent match.
-    SELECT (
-        SELECT personality FROM person WHERE id = %(person_id)s
-    ) <#> (
-        SELECT personality FROM prospect
-    ) AS negative_dot_prod
-    WHERE %(person_id)s IS NOT NULL
-), match_percentage AS (
+    RETURNING
+        invisible
+)
+SELECT
+    prospect.id AS person_id,
+    prospect.uuid AS person_uuid,
+    EXISTS (SELECT 1 FROM updated_visited WHERE NOT invisible)
+        AS is_visible_visit,
+    photos.photo_uuids,
+    photos.photo_extra_exts,
+    photos.photo_blurhashes,
+    photos.photo_verifications,
+    photos.photo_geometries,
+    (
+        SELECT audio.uuid
+        FROM audio
+        WHERE audio.person_id = prospect.id
+        AND audio.position = -1
+    ) AS audio_bio_uuid,
+    prospect.name,
+    prospect.url_slug,
+    prospect.age,
+    prospect.location,
+    (
+        -- Empty for anonymous viewers, so `match_percentage` is NULL and the
+        -- frontend hides the donut.
+        SELECT
+            CLAMP(
+                0,
+                99,
+                100 * (1 - (viewer.personality <#> prospect.personality)) / 2
+            )::SMALLINT
+        FROM person AS viewer
+        WHERE viewer.id = %(person_id)s
+    ) AS match_percentage,
+    prospect.about,
+    prospect.count_answers,
+    EXISTS (
+        SELECT 1
+        FROM skipped
+        WHERE
+            subject_person_id = %(person_id)s AND
+            object_person_id  = prospect.id
+    ) AS is_skipped,
+    prospect.seconds_since_last_online,
+    prospect.seconds_since_sign_up,
+    prospect.gets_reply_percentage,
+    prospect.gives_reply_percentage,
+    (SELECT ({computed_flair_sql('prospect')}) FROM prospect) AS flair,
+
+    -- Basics
+    prospect.occupation,
+    prospect.education,
+    prospect.height_cm,
+    NULLIF(gender.name, 'Unanswered') AS gender,
+    NULLIF(orientation.name, 'Unanswered') AS orientation,
+    NULLIF(ethnicity.name, 'Unanswered') AS ethnicity,
+    NULLIF(body_type.name, 'Unanswered') AS body_type,
+    ARRAY(
+        SELECT looking_for.name
+        FROM looking_for
+        WHERE looking_for.id = ANY(prospect.looking_for_ids)
+        AND looking_for.name != 'Unanswered'
+        AND prospect.show_my_looking_for
+        ORDER BY looking_for.id
+    ) AS looking_for,
+    NULLIF(smoking.name, 'Unanswered') AS smoking,
+    NULLIF(drinking.name, 'Unanswered') AS drinking,
+    NULLIF(drugs.name, 'Unanswered') AS drugs,
+    CASE WHEN prospect.show_my_looking_for
+        THEN NULLIF(long_distance.name, 'Unanswered')
+    END AS long_distance,
+    NULLIF(relationship_status.name, 'Unanswered') AS relationship_status,
+    NULLIF(has_kids.name, 'Unanswered') AS has_kids,
+    NULLIF(wants_kids.name, 'Unanswered') AS wants_kids,
+    NULLIF(exercise.name, 'Unanswered') AS exercise,
+    NULLIF(religion.name, 'Unanswered') AS religion,
+    NULLIF(star_sign.name, 'Unanswered') AS star_sign,
+    ARRAY(
+        SELECT g.name
+        FROM search_preference, gender AS g
+        WHERE search_preference.person_id = prospect.id
+        AND g.id = ANY(search_preference.gender_ids)
+        AND prospect.show_my_looking_for
+        ORDER BY g.id
+    ) AS gender_preference,
+    (
+        SELECT json_build_object('min_age', min_age, 'max_age', max_age)
+        FROM search_preference
+        WHERE person_id = prospect.id
+        AND prospect.show_my_looking_for
+    ) AS age_preference,
+    CASE WHEN prospect.show_my_looking_for THEN 'Yes' ELSE 'No' END
+        AS show_my_looking_for,
+
+    -- Clubs
+    clubs.mutual_clubs,
+    clubs.other_clubs,
+
+    -- Music
+    COALESCE(
+        (
+            SELECT top_artists
+            FROM person_spotify
+            WHERE person_id = prospect.id
+        ),
+        '[]'::jsonb
+    ) AS spotify_artists,
+
+    -- Verifications
+    prospect.verified_age,
+    prospect.verified_gender,
+    prospect.verified_ethnicity,
+
+    -- Theme
+    prospect.title_color,
+    prospect.body_color,
+    prospect.background_color
+FROM
+    prospect
+CROSS JOIN LATERAL (
     SELECT
-        CLAMP(
-            0,
-            99,
-            100 * (1 - negative_dot_prod.negative_dot_prod) / 2
-        )::SMALLINT AS j
-    FROM
-        negative_dot_prod
-), photos AS (
-    SELECT
-        COALESCE(json_agg(photo.uuid       ORDER BY position), '[]'::json) AS uuids,
-        COALESCE(json_agg(photo.extra_exts ORDER BY position), '[]'::json) AS extra_exts,
-        COALESCE(json_agg(photo.blurhash   ORDER BY position), '[]'::json) AS blurhashes,
-        COALESCE(json_agg(photo.verified   ORDER BY position), '[]'::json) AS verifications,
-        COALESCE(json_agg(({PHOTO_GEOMETRY}) ORDER BY position), '[]'::json) AS geometries
+        COALESCE(json_agg(photo.uuid       ORDER BY position), '[]'::json) AS photo_uuids,
+        COALESCE(json_agg(photo.extra_exts ORDER BY position), '[]'::json) AS photo_extra_exts,
+        COALESCE(json_agg(photo.blurhash   ORDER BY position), '[]'::json) AS photo_blurhashes,
+        COALESCE(json_agg(photo.verified   ORDER BY position), '[]'::json) AS photo_verifications,
+        COALESCE(json_agg(({PHOTO_GEOMETRY}) ORDER BY position), '[]'::json) AS photo_geometries
     FROM photo
-    JOIN prospect
-    ON   prospect.id = photo.person_id
-), audio_bio_uuid AS (
-    SELECT audio.uuid AS j
-    FROM   audio
-    JOIN   prospect
-    ON     prospect.id = audio.person_id
-    WHERE  audio.position = -1
-), gender AS (
-    SELECT gender.name AS j
-    FROM gender JOIN prospect ON gender_id = gender.id
-    WHERE gender.name != 'Unanswered'
-), orientation AS (
-    SELECT orientation.name AS j
-    FROM orientation JOIN prospect ON orientation_id = orientation.id
-    WHERE orientation.name != 'Unanswered'
-), ethnicity AS (
-    SELECT ethnicity.name AS j
-    FROM ethnicity JOIN prospect ON ethnicity_id = ethnicity.id
-    WHERE ethnicity.name != 'Unanswered'
-), body_type AS (
-    SELECT body_type.name AS j
-    FROM body_type JOIN prospect ON body_type_id = body_type.id
-    WHERE body_type.name != 'Unanswered'
-), looking_for AS (
+    WHERE photo.person_id = prospect.id
+) AS photos
+CROSS JOIN LATERAL (
     SELECT
         COALESCE(
-            array_agg(looking_for.name ORDER BY looking_for.id),
+            array_agg(prospect_person_club.club_name ORDER BY prospect_person_club.club_name)
+                FILTER (WHERE person_club_.person_id IS NOT NULL),
             ARRAY[]::TEXT[]
-        ) AS j
-    FROM looking_for JOIN prospect ON looking_for.id = ANY(looking_for_ids)
-    WHERE looking_for.name != 'Unanswered'
-    AND prospect.show_my_looking_for
-), smoking AS (
-    SELECT yes_no_optional.name AS j
-    FROM yes_no_optional JOIN prospect ON smoking_id = yes_no_optional.id
-    WHERE yes_no_optional.name != 'Unanswered'
-), drinking AS (
-    SELECT frequency.name AS j
-    FROM frequency JOIN prospect ON drinking_id = frequency.id
-    WHERE frequency.name != 'Unanswered'
-), drugs AS (
-    SELECT yes_no_optional.name AS j
-    FROM yes_no_optional JOIN prospect ON drugs_id = yes_no_optional.id
-    WHERE yes_no_optional.name != 'Unanswered'
-), long_distance AS (
-    SELECT yes_no_optional.name AS j
-    FROM yes_no_optional JOIN prospect ON long_distance_id = yes_no_optional.id
-    WHERE yes_no_optional.name != 'Unanswered'
-    AND prospect.show_my_looking_for
-), relationship_status AS (
-    SELECT relationship_status.name AS j
-    FROM relationship_status JOIN prospect ON relationship_status_id = relationship_status.id
-    WHERE relationship_status.name != 'Unanswered'
-), has_kids AS (
-    SELECT yes_no_maybe.name AS j
-    FROM yes_no_maybe JOIN prospect ON has_kids_id = yes_no_maybe.id
-    WHERE yes_no_maybe.name != 'Unanswered'
-), wants_kids AS (
-    SELECT yes_no_maybe.name AS j
-    FROM yes_no_maybe JOIN prospect ON wants_kids_id = yes_no_maybe.id
-    WHERE yes_no_maybe.name != 'Unanswered'
-), exercise AS (
-    SELECT frequency.name AS j
-    FROM frequency JOIN prospect ON exercise_id = frequency.id
-    WHERE frequency.name != 'Unanswered'
-), religion AS (
-    SELECT religion.name AS j
-    FROM religion JOIN prospect ON religion_id = religion.id
-    WHERE religion.name != 'Unanswered'
-), star_sign AS (
-    SELECT star_sign.name AS j
-    FROM star_sign JOIN prospect ON star_sign_id = star_sign.id
-    WHERE star_sign.name != 'Unanswered'
-), pref_gender AS (
-    SELECT COALESCE(array_agg(g.name ORDER BY g.id), ARRAY[]::TEXT[]) AS j
-    FROM public.gender AS g, search_preference
-    WHERE search_preference.person_id = (SELECT id FROM prospect)
-    AND g.id = ANY(search_preference.gender_ids)
-    AND (SELECT show_my_looking_for FROM prospect)
-), pref_age AS (
-    SELECT json_build_object(
-        'min_age', min_age,
-        'max_age', max_age
-    ) AS j
-    FROM search_preference
-    WHERE person_id = (SELECT id FROM prospect)
-    AND (SELECT show_my_looking_for FROM prospect)
-), is_skipped AS (
-    SELECT
-        EXISTS (
-            SELECT 1
-            FROM skipped
-            WHERE
-                subject_person_id = %(person_id)s AND
-                object_person_id  = (SELECT id FROM prospect)
-        ) AS j
-), advertiser_friendly AS (
-    -- Ads have been removed; this is kept as a constant so existing native
-    -- clients (which validate this field) keep working without the DB spending
-    -- time computing it.
-    SELECT FALSE AS j
-), clubs AS (
-    SELECT
-        prospect_person_club.club_name,
-        person_club_.person_id IS NOT NULL AS is_mutual
+        ) AS mutual_clubs,
+        COALESCE(
+            array_agg(prospect_person_club.club_name ORDER BY prospect_person_club.club_name)
+                FILTER (WHERE person_club_.person_id IS NULL),
+            ARRAY[]::TEXT[]
+        ) AS other_clubs
     FROM
         person_club AS prospect_person_club
     LEFT JOIN
@@ -857,121 +816,22 @@ WITH prospect_base AS (
     AND
         person_club_.person_id = %(person_id)s
     WHERE
-        prospect_person_club.person_id = (SELECT id FROM prospect)
-    ORDER BY
-        is_mutual DESC,
-        club_name
-), mutual_clubs_json AS (
-    SELECT COALESCE(
-        json_agg(
-            club_name
-            ORDER BY
-                is_mutual DESC,
-                club_name
-        ),
-        '[]'::json
-    ) AS j
-    FROM clubs
-    WHERE is_mutual
-), other_clubs_json AS (
-    SELECT COALESCE(
-        json_agg(
-            club_name
-            ORDER BY
-                is_mutual DESC,
-                club_name
-        ),
-        '[]'::json
-    ) AS j
-    FROM clubs
-    WHERE NOT is_mutual
-), spotify_artists_json AS (
-    SELECT
-        COALESCE(
-            (
-                SELECT top_artists
-                FROM person_spotify
-                WHERE person_id = (SELECT id FROM prospect)
-            ),
-            '[]'::jsonb
-        ) AS j
-), flair AS (
-    SELECT
-        ({computed_flair_sql('prospect')}) AS computed_flair
-    FROM
-        prospect
-)
-SELECT
-    json_build_object(
-        'person_id',                 (SELECT id                        FROM prospect),
-        'person_uuid',               (SELECT uuid                      FROM prospect),
-        'photo_uuids',               (SELECT uuids                     FROM photos),
-        'photo_extra_exts',          (SELECT extra_exts                FROM photos),
-        'photo_blurhashes',          (SELECT blurhashes                FROM photos),
-        'photo_verifications',       (SELECT verifications             FROM photos),
-        'photo_geometries',          (SELECT geometries                FROM photos),
-        'audio_bio_uuid',            (SELECT j                         FROM audio_bio_uuid),
-        'name',                      (SELECT name                      FROM prospect),
-        'url_slug',                  (SELECT url_slug                  FROM prospect),
-        'age',                       (SELECT age                       FROM prospect),
-        'location',                  (SELECT location                  FROM prospect),
-        'match_percentage',          (SELECT j                         FROM match_percentage),
-        'about',                     (SELECT about                     FROM prospect),
-        'count_answers',             (SELECT count_answers             FROM prospect),
-        'is_skipped',                (SELECT j                         FROM is_skipped),
-        'advertiser_friendly',       (SELECT j                         FROM advertiser_friendly),
-        'seconds_since_last_online', (SELECT seconds_since_last_online FROM prospect),
-        'seconds_since_sign_up',     (SELECT seconds_since_sign_up     FROM prospect),
-        'gets_reply_percentage',     (SELECT gets_reply_percentage     FROM prospect),
-        'gives_reply_percentage',    (SELECT gives_reply_percentage    FROM prospect),
-        'flair',                     (SELECT computed_flair            FROM flair),
-
-        -- Basics
-        'occupation',             (SELECT occupation    FROM prospect),
-        'education',              (SELECT education     FROM prospect),
-        'height_cm',              (SELECT height_cm     FROM prospect),
-        'gender',                 (SELECT j             FROM gender),
-        'orientation',            (SELECT j             FROM orientation),
-        'ethnicity',              (SELECT j             FROM ethnicity),
-        'body_type',              (SELECT j             FROM body_type),
-        'looking_for',            (SELECT j             FROM looking_for),
-        'smoking',                (SELECT j             FROM smoking),
-        'drinking',               (SELECT j             FROM drinking),
-        'drugs',                  (SELECT j             FROM drugs),
-        'long_distance',          (SELECT j             FROM long_distance),
-        'relationship_status',    (SELECT j             FROM relationship_status),
-        'has_kids',               (SELECT j             FROM has_kids),
-        'wants_kids',             (SELECT j             FROM wants_kids),
-        'exercise',               (SELECT j             FROM exercise),
-        'religion',               (SELECT j             FROM religion),
-        'star_sign',              (SELECT j             FROM star_sign),
-        'gender_preference',      (SELECT j             FROM pref_gender),
-        'age_preference',         (SELECT j             FROM pref_age),
-        'show_my_looking_for',    (SELECT CASE WHEN show_my_looking_for THEN 'Yes' ELSE 'No' END FROM prospect),
-
-        -- Clubs
-        'mutual_clubs',           (SELECT j             FROM mutual_clubs_json),
-        'other_clubs',            (SELECT j             FROM other_clubs_json),
-
-        -- Music
-        'spotify_artists',        (SELECT j             FROM spotify_artists_json),
-
-        -- Verifications
-        'verified_age',           (SELECT verified_age       FROM prospect),
-        'verified_gender',        (SELECT verified_gender    FROM prospect),
-        'verified_ethnicity',     (SELECT verified_ethnicity FROM prospect),
-
-        -- Theme
-        'theme', json_build_object(
-            'title_color',         (SELECT title_color      FROM prospect),
-            'body_color',          (SELECT body_color       FROM prospect),
-            'background_color',    (SELECT background_color FROM prospect)
-        )
-    ) AS j,
-    (SELECT id   FROM prospect) AS prospect_id,
-    (SELECT uuid FROM prospect) AS prospect_uuid
-WHERE
-    EXISTS (SELECT 1 FROM prospect)
+        prospect_person_club.person_id = prospect.id
+) AS clubs
+LEFT JOIN gender ON gender.id = prospect.gender_id
+LEFT JOIN orientation ON orientation.id = prospect.orientation_id
+LEFT JOIN ethnicity ON ethnicity.id = prospect.ethnicity_id
+LEFT JOIN body_type ON body_type.id = prospect.body_type_id
+LEFT JOIN yes_no_optional AS smoking ON smoking.id = prospect.smoking_id
+LEFT JOIN frequency AS drinking ON drinking.id = prospect.drinking_id
+LEFT JOIN yes_no_optional AS drugs ON drugs.id = prospect.drugs_id
+LEFT JOIN yes_no_optional AS long_distance ON long_distance.id = prospect.long_distance_id
+LEFT JOIN relationship_status ON relationship_status.id = prospect.relationship_status_id
+LEFT JOIN yes_no_maybe AS has_kids ON has_kids.id = prospect.has_kids_id
+LEFT JOIN yes_no_maybe AS wants_kids ON wants_kids.id = prospect.wants_kids_id
+LEFT JOIN frequency AS exercise ON exercise.id = prospect.exercise_id
+LEFT JOIN religion ON religion.id = prospect.religion_id
+LEFT JOIN star_sign ON star_sign.id = prospect.star_sign_id
 """
 
 # Slim variant of `Q_SELECT_PROSPECT_PROFILE` for the chat header. Returns just
@@ -979,7 +839,7 @@ WHERE
 # state) and deliberately does NOT write to `visited` — opening someone's
 # chat is not the same as viewing their profile, so it shouldn't surface them
 # in the prospect's "Visitors" tab.
-Q_SELECT_CONVERSATION_PROSPECT = """
+Q_SELECT_CONVERSATION_PROSPECT = f"""
 WITH prospect AS (
     SELECT
         person.id,
@@ -990,14 +850,7 @@ WITH prospect AS (
         person
     LEFT JOIN LATERAL (
         SELECT
-            EXISTS (
-                SELECT 1
-                FROM messaged
-                WHERE
-                    messaged.subject_person_id = person.id
-                AND
-                    messaged.object_person_id = %(person_id)s
-            ) AS prospect_has_messaged_person
+            {_prospect_has_messaged_viewer_sql('person.id')} AS prospect_has_messaged_person
     ) AS m
     ON
         TRUE
@@ -1012,30 +865,12 @@ WITH prospect AS (
     AND (
         (
             person.shadow_banned_at IS NULL
-        AND (
-                NOT person.hide_me_from_strangers
-            OR
-                person.public_profile
-            OR
-                m.prospect_has_messaged_person
-            )
-        AND (
-                person.privacy_verification_level_id <= (
-                    SELECT verification_level_id
-                    FROM person AS viewer
-                    WHERE viewer.id = %(person_id)s
-                )
-            OR
-                m.prospect_has_messaged_person
-        )
         AND
-            NOT EXISTS (
-                SELECT 1
-                FROM skipped
-                WHERE
-                    subject_person_id = person.id AND
-                    object_person_id  = %(person_id)s
-            )
+            {_visible_to_viewer_sql(
+                prospect='person',
+                prospect_has_messaged_viewer='m.prospect_has_messaged_person',
+                prospect_skipped_viewer=_prospect_skipped_viewer_sql('person.id'),
+            )}
         )
         OR
             person.id = %(person_id)s
@@ -1089,8 +924,6 @@ Q_CHECK_SESSION_TOKEN = f"""
 SELECT
     name,
     {has_gold_sql('person.id')} AS has_gold,
-    {_Q_DO_SHOW_DONATION_NAG.format(table='person')},
-    {_Q_ESTIMATED_END_DATE},
     (SELECT name FROM unit WHERE unit.id = person.unit_id) AS units
 FROM
     person
@@ -1111,18 +944,13 @@ AND
     subject_person_id = %(subject_person_id)s
 """
 
-Q_ANSWER_COMPARISON = """
-WITH prospect_name AS(
+Q_ANSWER_COMPARISON = f"""
+WITH {_VISIBLE_PROSPECT_CTE}, prospect_name AS(
     SELECT name FROM person WHERE id = %(prospect_person_id)s
-), person_name AS(
-    SELECT name FROM person WHERE id = %(person_id)s
 )
 SELECT
-    prospect_answer.person_id AS prospect_person_id,
     (SELECT name FROM prospect_name) AS prospect_name,
     prospect_answer.answer AS prospect_answer,
-    person_answer.person_id AS person_id,
-    (SELECT name FROM person_name) AS person_name,
     person_answer.answer AS person_answer,
     person_answer.public_ AS person_public_,
     question.id AS question_id,
@@ -1172,6 +1000,8 @@ WHERE
         %(agreement)s != 'Unanswered' OR
         person_answer.answer IS NULL
     )
+AND
+    EXISTS (SELECT 1 FROM visible_prospect)
 ORDER BY
     question.id
 LIMIT %(n)s
@@ -1276,18 +1106,22 @@ WITH updated_person AS (
         id = %(person_id)s
     RETURNING
         id
-), deleted_duo_session AS (
-    DELETE FROM
+), signed_out_duo_session AS (
+    UPDATE
         duo_session
+    SET
+        signed_in = FALSE
     WHERE
         person_id = %(person_id)s
+    AND
+        signed_in
     RETURNING
         session_token_hash
 )
 SELECT
     session_token_hash
 FROM
-    deleted_duo_session
+    signed_out_duo_session
 """
 
 Q_GET_PROFILE_INFO = f"""
@@ -2263,7 +2097,7 @@ WITH updated_rows AS (
     FROM
         immediacy
     WHERE
-        person.email = %(email)s
+        person.uuid = %(person_uuid)s
     AND
         immediacy.name = %(frequency)s
     RETURNING 1
@@ -2283,7 +2117,7 @@ WITH updated_rows AS (
     FROM
         immediacy
     WHERE
-        person.email = %(email)s
+        person.uuid = %(person_uuid)s
     AND
         immediacy.name = %(frequency)s
     RETURNING 1
@@ -2303,7 +2137,7 @@ WITH updated_rows AS (
     FROM
         immediacy
     WHERE
-        person.email = %(email)s
+        person.uuid = %(person_uuid)s
     AND
         immediacy.name = %(frequency)s
     RETURNING 1
@@ -2375,6 +2209,10 @@ WITH deleted_token AS (
         duo_session
     ON
         duo_session.person_id = this_banned_person.person_id
+    AND
+        duo_session.session_expiry > NOW()
+    AND
+        duo_session.signed_in_at IS NOT NULL
 ), banned_person_insertion AS (
     INSERT INTO banned_person (
         normalized_email,
@@ -2421,7 +2259,8 @@ WITH deleted_token AS (
     RETURNING
         photo.uuid,
         photo.hash,
-        photo.person_id
+        photo.person_id,
+        photo.clip_embedding
 ), deleted_person_event AS (
     UPDATE
         person
@@ -2450,10 +2289,12 @@ WITH deleted_token AS (
         uuid
 ), inserted_banned_photo_hash AS (
     INSERT INTO banned_photo_hash (
-        hash
+        hash,
+        embedding
     )
     SELECT
-        hash
+        hash,
+        clip_embedding
     FROM
         deleted_photo
     WHERE
@@ -2552,15 +2393,6 @@ SELECT
     ) AS num_active_users
 """
 
-Q_PERSON_ID_TO_UUID = """
-SELECT
-    uuid::text
-FROM
-    person
-WHERE
-    id = %(person_id)s
-"""
-
 Q_ADMIN_TOKEN_TO_UUID = """
 SELECT
     person.uuid::text AS person_uuid
@@ -2572,6 +2404,76 @@ ON
     banned_person_admin_token.person_id = person.id
 WHERE
     banned_person_admin_token.token = %(token)s
+AND
+    banned_person_admin_token.expires_at > NOW()
+"""
+
+Q_MARK_SAFE = f"""
+WITH token AS (
+    SELECT
+        person_id,
+        source,
+        violations
+    FROM
+        banned_person_admin_token
+    WHERE
+        token = %(token)s
+    AND
+        expires_at > NOW()
+), unmoderated AS (
+    UPDATE
+        person
+    SET
+        shadow_banned_at = NULL,
+        shadow_banned_by = NULL,
+        pre_automod_verification_level_id = NULL,
+        required_verification_level_id = GREATEST(
+            COALESCE(
+                pre_automod_verification_level_id,
+                required_verification_level_id
+            ),
+            CASE
+                WHEN EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        location
+                    WHERE
+                        location.long_friendly = person.location_long_friendly
+                    AND
+                        {verification_required_sql('location')}
+                ) THEN 2
+                ELSE 1
+            END
+        )
+    FROM
+        token
+    WHERE
+        person.id = token.person_id
+    RETURNING
+        person.id,
+        person.uuid,
+        OLD.shadow_banned_at
+), uncounted AS (
+    {uncount_shadow_ban_sql('unmoderated')}
+), marked AS (
+    INSERT INTO marked_safe (
+        person_id,
+        source,
+        violation
+    )
+    SELECT
+        person_id,
+        source,
+        unnest(violations)
+    FROM
+        token
+    ON CONFLICT DO NOTHING
+)
+SELECT
+    uuid::TEXT AS person_uuid
+FROM
+    unmoderated
 """
 
 Q_DELETE_VERIFICATION_JOB = """
@@ -2595,10 +2497,12 @@ FROM
 Q_INSERT_VERIFICATION_JOB = """
 INSERT INTO verification_job (
     person_id,
-    photo_uuid
+    photo_uuid,
+    liveness_confidence
 ) VALUES (
     %(person_id)s,
-    %(photo_uuid)s
+    %(photo_uuid)s,
+    %(liveness_confidence)s
 )
 """
 
@@ -2686,9 +2590,13 @@ Q_EXPORT_API_DATA = """
 SELECT json_build_object(
     'person', (
         SELECT
-            -- `shadow_banned_at` is stripped: a shadow-banned user's own export
-            -- must not reveal the ban.
-            json_agg(to_jsonb(t) - 'shadow_banned_at')
+            -- Moderation columns are stripped: a user's own export must not
+            -- reveal moderation.
+            json_agg(
+                to_jsonb(t)
+                - 'shadow_banned_at'
+                - 'shadow_banned_by'
+                - 'pre_automod_verification_level_id')
         FROM (
             SELECT
                 person.*,
@@ -2810,7 +2718,7 @@ SELECT json_build_object(
 
     'photo', (
         SELECT
-            json_agg(row_to_json(t))
+            json_agg(to_jsonb(t) - 'clip_embedding')
         FROM (
             SELECT
                 *,
@@ -2929,13 +2837,20 @@ SELECT json_build_object(
             person_id = %(person_id)s
     ),
 
-    'presence_histogram', (
+    'satisfaction_survey', (
         SELECT
-            json_agg(row_to_json(presence_histogram))
-        FROM
-            presence_histogram
-        WHERE
-            person_id = %(person_id)s
+            json_agg(row_to_json(t))
+        FROM (
+            SELECT
+                moment,
+                shown_at,
+                rating,
+                answered_at
+            FROM
+                satisfaction_survey
+            WHERE
+                person_id = %(person_id)s
+        ) AS t
     )
 
 ) AS j
@@ -3088,6 +3003,7 @@ INSERT INTO duo_session (
     ref,
     ip_address,
     signed_in,
+    signed_in_at,
     pending_social_provider,
     pending_social_sub,
     asns
@@ -3099,6 +3015,7 @@ INSERT INTO duo_session (
     %(ref)s,
     %(ip_address)s,
     %(signed_in)s,
+    CASE WHEN %(signed_in)s THEN NOW() END,
     %(pending_social_provider)s,
     %(pending_social_sub)s,
     %(asns)s::bigint[]
@@ -3119,8 +3036,6 @@ SELECT
     existing_person.person_uuid,
     existing_person.has_gold,
     (SELECT name FROM unit WHERE id = existing_person.unit_id) AS units,
-    {_Q_DO_SHOW_DONATION_NAG.format(table='existing_person')},
-    {_Q_ESTIMATED_END_DATE},
     existing_person.name AS name
 FROM
     existing_person
@@ -3145,6 +3060,18 @@ AND
 AND
     duo_session.pending_social_sub IS NOT NULL
 ON CONFLICT (provider, provider_sub) DO NOTHING
+"""
+
+Q_INSERT_WEB_VISITOR_SIGN_UP = """
+INSERT INTO web_visitor_sign_up (web_visitor_id)
+VALUES (%(web_visitor_id)s)
+ON CONFLICT DO NOTHING
+"""
+
+Q_INSERT_EXPERIMENT_EXPOSURE = """
+INSERT INTO experiment_exposure (web_visitor_id, experiment, variant, ip_address)
+VALUES (%(web_visitor_id)s, %(experiment)s, %(variant)s, %(ip_address)s)
+ON CONFLICT DO NOTHING
 """
 
 Q_INSERT_PERSON_REF = """

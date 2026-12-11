@@ -6,28 +6,47 @@ import { DefaultText } from './default-text';
 import { Logo16 } from './logo';
 import { isMobile, viewportPosition } from '../util/util';
 import { useAppTheme } from '../app-theme/app-theme';
-import { showSignUp } from './modal/sign-up-modal';
+import {
+  JOIN_FREE_LABEL,
+  showSignUp,
+  showSignUpFor,
+} from './modal/sign-up-modal';
+import { ButtonWithCenteredText } from './button/centered-text';
+import { TAB_BAR_HEIGHT } from './navigation/tab-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { BannerTarget } from '../events/sign-up-banner';
 import { useNumActiveUsers } from './welcome-screen';
 import { useBannerProspectName } from '../events/banner-prospect-name';
 import { useSignUpBanner } from '../events/sign-up-banner';
 import { useIsSignedOutCardShown } from './navigation/signed-out-card';
 import { COLUMN_MAX_WIDTH } from '../constants/constants';
-import {
-  CONTENT_COLUMN_STYLE,
-  LEFT_PANE_STYLE,
-  RIGHT_PANE_STYLE,
-  hasRightPane,
-} from './navigation/web-layout';
+import { TRUST_POINTS } from './navigation/join-card';
 
-const SignUpBannerCard = ({ prospectHandle, overContentColumn }: {
+const useProspectPrompt = (prospectHandle: string | undefined) => {
+  const prospectName = useBannerProspectName(prospectHandle);
+
+  return {
+    // Longer names blow out the button's width, so fall back to the default copy.
+    messageLabel: prospectName && prospectName.length <= 7
+      ? `Message ${prospectName}`
+      : undefined,
+    signUpPurpose: prospectName && prospectName.length <= 15
+      ? ` to message ${prospectName}`
+      : '',
+    caption: prospectName && prospectName.length <= 15
+      ? `Join free to message ${prospectName}`
+      : undefined,
+  };
+};
+
+const SignUpBannerCard = ({ prospectHandle }: {
   prospectHandle?: string
-  overContentColumn: boolean
 }) => {
   const { appTheme } = useAppTheme();
   const { width: windowWidth } = useWindowDimensions();
   const numActiveUsers = useNumActiveUsers(undefined);
   const isNumActiveUsersInPane = useIsSignedOutCardShown();
-  const prospectName = useBannerProspectName(prospectHandle);
+  const { messageLabel, signUpPurpose } = useProspectPrompt(prospectHandle);
   const [showNumActiveUsers, setShowNumActiveUsers] = useState(false);
   const [cardWidth, setCardWidth] = useState<number>();
 
@@ -42,20 +61,13 @@ const SignUpBannerCard = ({ prospectHandle, overContentColumn }: {
     return () => clearInterval(interval);
   }, []);
 
-  // Longer names blow out the button's width, so fall back to the default copy.
-  const label = prospectName && prospectName.length <= 7
-    ? `Message ${prospectName}`
-    : `Join or\xa0sign\xa0in`;
-
-  const signUpMessage = prospectName && prospectName.length <= 15
-    ? `Join or sign in to message ${prospectName}`
-    : undefined;
+  const label = messageLabel ?? 'Join or\xa0sign\xa0in';
 
   return (
     <View
       style={{
         position: viewportPosition(),
-        bottom: isMobile() ? 70 : 20,
+        bottom: 20,
         left: 0,
         right: 0,
         height: 100,
@@ -65,21 +77,14 @@ const SignUpBannerCard = ({ prospectHandle, overContentColumn }: {
       }}
       pointerEvents="box-none"
     >
-      {overContentColumn &&
-        <View style={LEFT_PANE_STYLE} pointerEvents="none"/>
-      }
-
       <View
-        style={[
-          overContentColumn ?
-            CONTENT_COLUMN_STYLE :
-            { width: '100%', maxWidth: COLUMN_MAX_WIDTH },
-          {
-            height: '100%',
-            alignItems: 'center',
-            paddingHorizontal: 3,
-          },
-        ]}
+        style={{
+          width: '100%',
+          maxWidth: COLUMN_MAX_WIDTH,
+          height: '100%',
+          alignItems: 'center',
+          paddingHorizontal: 3,
+        }}
         pointerEvents="box-none"
       >
         <View
@@ -146,7 +151,8 @@ const SignUpBannerCard = ({ prospectHandle, overContentColumn }: {
           />
           <View style={{ flex: 1 }}>
             <Pressable
-              onPress={() => showSignUp(true, signUpMessage)}
+              role="button"
+              onPress={() => showSignUp(true, `Join or sign in${signUpPurpose}`)}
               style={{
                 backgroundColor: appTheme.brandColor,
                 borderRadius: 999,
@@ -174,10 +180,92 @@ const SignUpBannerCard = ({ prospectHandle, overContentColumn }: {
           </View>
         </View>
       </View>
+    </View>
+  );
+};
 
-      {overContentColumn && hasRightPane(windowWidth) &&
-        <View style={RIGHT_PANE_STYLE} pointerEvents="none"/>
-      }
+const JoinBar = ({ target, prospectHandle }: {
+  target: BannerTarget
+  prospectHandle?: string
+}) => {
+  const { appTheme } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const numActiveUsers = useNumActiveUsers(undefined);
+  const { messageLabel, signUpPurpose, caption } =
+    useProspectPrompt(prospectHandle);
+
+  const isAboveTabBar = target === 'search';
+
+  const numActiveUsersCaption = numActiveUsers === undefined
+    ? '\xa0'
+    : `${numActiveUsers.toLocaleString()} active members`;
+
+  return (
+    <View
+      style={{
+        position: viewportPosition(),
+        bottom: isAboveTabBar ? TAB_BAR_HEIGHT + insets.bottom : 0,
+        left: 0,
+        right: 0,
+        zIndex: 999,
+        alignItems: 'center',
+        paddingTop: 8,
+        paddingHorizontal: 16,
+        paddingBottom: isAboveTabBar ? 12 : 12 + insets.bottom,
+        backgroundColor: appTheme.primaryColor,
+        borderTopWidth: 1,
+        borderTopColor: appTheme.interactiveBorderColor,
+        borderBottomWidth: isAboveTabBar ? 1 : 0,
+        borderBottomColor: appTheme.interactiveBorderColor,
+      }}
+    >
+      <View style={{ width: '100%', maxWidth: COLUMN_MAX_WIDTH, gap: 6 }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+          }}
+        >
+          <Logo16 size={32} color={appTheme.brandColor} rectSize={0.3} />
+          <DefaultText
+            style={{ fontWeight: '600', fontSize: 14, flexShrink: 1 }}
+          >
+            {caption ?? numActiveUsersCaption}
+          </DefaultText>
+        </View>
+        <DefaultText
+          style={{
+            fontWeight: '500',
+            fontSize: 12,
+            textAlign: 'center',
+            textWrap: 'balance',
+            opacity: 0.7,
+            marginTop: -8,
+            marginBottom: 6,
+          }}
+        >
+          {TRUST_POINTS.map((p) => p.replaceAll(' ', '\xa0')).join(' · ')}
+        </DefaultText>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <ButtonWithCenteredText
+            secondary={true}
+            onPress={() => showSignUpFor('signIn', signUpPurpose)}
+            containerStyle={{ flex: 1, marginTop: 0, marginBottom: 0, height: 48 }}
+            textStyle={{ fontWeight: '700' }}
+          >
+            Sign in
+          </ButtonWithCenteredText>
+          <ButtonWithCenteredText
+            onPress={() => showSignUpFor('join', signUpPurpose)}
+            containerStyle={{ flex: 1, marginTop: 0, marginBottom: 0, height: 48 }}
+            textStyle={{ fontWeight: '700' }}
+          >
+            {messageLabel ?? JOIN_FREE_LABEL}
+          </ButtonWithCenteredText>
+        </View>
+      </View>
     </View>
   );
 };
@@ -189,12 +277,15 @@ const SignUpBanner = () => {
     return null;
   }
 
-  return (
-    <SignUpBannerCard
-      prospectHandle={prospectHandle}
-      overContentColumn={target === 'search' && !isMobile()}
-    />
-  );
+  if (isMobile()) {
+    return <JoinBar target={target} prospectHandle={prospectHandle} />;
+  }
+
+  if (target === 'search') {
+    return null;
+  }
+
+  return <SignUpBannerCard prospectHandle={prospectHandle} />;
 };
 
 export {

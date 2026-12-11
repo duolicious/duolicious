@@ -20,6 +20,17 @@ export const AUDIO_URL = Constants.expoConfig?.extra?.audioUrl
 export const STATUS_URL = Constants.expoConfig?.extra?.statusUrl
   ?? 'http://localhost:8080';
 
+export const LIVENESS_PAGE_URL: string =
+  Constants.expoConfig?.extra?.livenessPageUrl
+  ?? 'http://localhost:8081/liveness';
+
+export const KID_PUBLISHABLE_KEY: string =
+  Constants.expoConfig?.extra?.kidPublishableKey ?? '';
+
+export const KID_FRONTEND_API_URL: string =
+  Constants.expoConfig?.extra?.kidFrontendApiUrl
+  ?? 'https://kai-api.test.k-id.com/fapi/v1';
+
 export const INVITE_URL = Constants.expoConfig?.extra?.inviteUrl
   ?? 'https://duolicious.gg';
 

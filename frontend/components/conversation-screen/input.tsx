@@ -312,7 +312,12 @@ const QuotePreview = ({ quote }: { quote: QuoteType | null }) => {
           backgroundColor="#eee"
         />
       </View>
-      <Pressable onPress={() => setQuote(null)} {...closeHoverProps}>
+      <Pressable
+        role="button"
+        aria-label="Remove quote"
+        onPress={() => setQuote(null)}
+        {...closeHoverProps}
+      >
         <HoverCircle visible={isCloseHovered} />
         <X
           strokeWidth={3}
@@ -419,7 +424,13 @@ const IconBar = ({
       </GestureDetector>
 
       {textHasContent && (
-        <Pressable onPress={handleSendPress} style={styles.sendPressable} {...hoverProps}>
+        <Pressable
+          role="button"
+          aria-label="Send"
+          onPress={handleSendPress}
+          style={styles.sendPressable}
+          {...hoverProps}
+        >
           <Animated.View
             entering={FadeIn}
             exiting={FadeOut}
@@ -484,14 +495,16 @@ const IconBar = ({
 const Input = ({
   initialValue = '',
   onPressSend,
-  onChange,
+  onType,
+  saveDraft,
   onPressGif,
   onAudioComplete,
   onFocus,
 }: {
   initialValue?: string
-  onPressSend: (text: string, card?: QuoteCard) => void
-  onChange: (s: string) => void
+  onPressSend: (text: string, card?: QuoteCard) => Promise<boolean>
+  onType: () => void
+  saveDraft: (text: string) => void
   onPressGif: () => void
   onAudioComplete: (audioBase64: string) => void
   onFocus: () => void,
@@ -502,6 +515,7 @@ const Input = ({
   const quote = useQuote();
 
   const [text, setText] = useState(initialValue ?? '');
+  const isMounted = useRef(true);
 
   const [recordingState, dispatchRecording] = useReducer(recordingReducer, 'idle');
   const isRecording = recordingState === 'recording';
@@ -583,8 +597,17 @@ const Input = ({
   }, [isRecording, arrowTranslateX]);
 
   useEffect(() => {
-    return () => setQuote(null);
+    isMounted.current = true;
+
+    return () => {
+      isMounted.current = false;
+      setQuote(null);
+    };
   }, []);
+
+  useEffect(() => {
+    saveDraft(text);
+  }, [text, saveDraft]);
 
   // Helper to format seconds as mm:ss.
   const formatTime = (seconds: number) => {
@@ -714,10 +737,9 @@ const Input = ({
     setTimeout(() => setShowHint(false), 2000);
   };
 
-  const handleSendPress = () => {
+  const handleSendPress = async () => {
     const trimmedText = text.trim();
     const quoteAsMarkdown = quoteToMessageMarkdown(quote);
-    const card = quote?.card;
 
     if (trimmedText.length === 0) {
       return;
@@ -726,16 +748,24 @@ const Input = ({
     setText('');
     setQuote(null);
 
-    if (trimmedText.length > 0 && quoteAsMarkdown.length > 0) {
-      onPressSend(quoteAsMarkdown + '\n' + trimmedText, card);
-    } else if (trimmedText.length > 0) {
-      onPressSend(trimmedText);
+    const isSent = await (quoteAsMarkdown.length > 0
+      ? onPressSend(quoteAsMarkdown + '\n' + trimmedText, quote?.card)
+      : onPressSend(trimmedText));
+
+    if (isSent || !isMounted.current) {
+      return;
+    }
+
+    setText((typedSince) => [trimmedText, typedSince].filter(Boolean).join('\n'));
+
+    if (quote) {
+      setQuote(quote);
     }
   };
 
   const handleTextChange = (newText: string) => {
     setText(newText);
-    onChange(newText);
+    onType();
   };
 
   const handleKeyPress = (event: KeyPressEvent) => {
@@ -834,7 +864,7 @@ const Input = ({
               onKeyPress={handleKeyPress}
               onFocus={onFocus}
             />
-            <Pressable onPress={onPressGif} hitSlop={10} {...gifHoverProps}>
+            <Pressable role="button" onPress={onPressGif} hitSlop={10} {...gifHoverProps}>
               <Animated.View
                 style={[
                   {
@@ -912,15 +942,6 @@ const styles = StyleSheet.create({
     borderRadius: undefined,
     height: undefined,
     flex: 1,
-  },
-  gifContainer: {
-    height: 28,
-    justifyContent: 'center',
-    alignItems: 'center',
-    overflow: 'hidden',
-    borderRadius: 5,
-    borderWidth: 3,
-    borderColor: 'black',
   },
   gifText: {
     fontSize: 16,

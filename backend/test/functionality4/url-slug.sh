@@ -73,8 +73,7 @@ start_onboarding preview2@example.com "Alice"
 previewed_slug=$(jq -r .url_slug <<< "$PREVIEW")
 [[ "$previewed_slug" =~ ^alice[0-9]+$ ]]
 
-finish=$(finish_onboarding)
-[[ "$(jq -r .url_slug <<< "$finish")" = "$previewed_slug" ]]
+finish_onboarding > /dev/null
 [[ "$(q "select url_slug from person where email='preview2@example.com'")" = "$previewed_slug" ]]
 
 # --- A reserved slug can't be stolen out from under an in-flight onboardee ---
@@ -89,8 +88,8 @@ start_onboarding mallory-y@example.com "Mallory"
 
 # ...and X still gets the bare slug when they finish.
 SESSION_TOKEN=$session_x
-finish_x=$(finish_onboarding)
-[[ "$(jq -r .url_slug <<< "$finish_x")" = mallory ]]
+finish_onboarding > /dev/null
+[[ "$(q "select url_slug from person where email='mallory-x@example.com'")" = mallory ]]
 
 # --- Emoji-only name → numeric-only random slug ------------------------------
 onboard emoji@example.com "🎉🎉"
@@ -106,6 +105,14 @@ slug_settings=$(q "select url_slug from person where email='settings@example.com
 onboard feed@example.com "Feed"
 slug_feed=$(q "select url_slug from person where email='feed@example.com'")
 [[ "$slug_feed" =~ ^feed[0-9]+$ ]]
+
+onboard liveness@example.com "liveness"
+slug_liveness=$(q "select url_slug from person where email='liveness@example.com'")
+[[ "$slug_liveness" =~ ^liveness[0-9]+$ ]]
+
+onboard duolicious@example.com "Duolicious"
+slug_duolicious=$(q "select url_slug from person where email='duolicious@example.com'")
+[[ "$slug_duolicious" =~ ^duolicious[0-9]+$ ]]
 
 # The Google OAuth redirect path (`app.duolicious:/oauthredirect`) reaches the
 # Android app as a deep link, so it's reserved too — a bare "oauthredirect" slug

@@ -8,6 +8,7 @@ import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeParamList, RootParamList } from './linking';
 import { setProspectHint } from './prospect-cache';
+import { openVerification } from './open-verification';
 
 const useProfileLink = (
   personUuid: string,
@@ -27,7 +28,7 @@ const useProfileLink = (
 
   const onPress = useCallback(() => {
     if (verificationRequired) {
-      return navigation.navigate('Profile');
+      return openVerification(navigation);
     } else if (personUuid) {
       onOpen?.();
       setProspectHint(handle, { photoBlurhash });

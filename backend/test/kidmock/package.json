@@ -1,0 +1,10 @@
+{
+  "name": "kidmock",
+  "version": "1.0.0",
+  "description": "Mocks the k-ID age verification calls made by the age check during tests.",
+  "main": "index.js",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

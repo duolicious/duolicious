@@ -17,19 +17,30 @@ jest.mock('../../../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 
+jest.mock('../../../api/experiments', () => ({
+  ...jest.requireActual<typeof import('../../../api/experiments')>(
+    '../../../api/experiments'),
+  reportMemberExposure: jest.fn(async () => undefined),
+}));
+
+import { Platform } from 'react-native';
 import {
   computeConversationIds,
+  getSortOptions,
+  reportIntroTestExposure,
   sortConversations,
 } from './conversations';
+import { reportMemberExposure } from '../../../api/experiments';
 import { Conversation, Inbox } from '../index';
+import { setSignedInUser } from '../../../events/signed-in-user';
 
 const conversation = (
   personUuid: string,
   matchPercentage: number,
   lastMessageTimestamp: Date,
   matchesSearchFilters: boolean,
-  awaitingReply = false,
   hidden = false,
+  introScore: number | null = null,
 ): Conversation => ({
   personUuid,
   urlSlug: null,
@@ -44,7 +55,7 @@ const conversation = (
   isVerified: false,
   location: 'intros',
   hidden,
-  awaitingReply,
+  introScore,
   matchesSearchFilters,
 });
 
@@ -59,20 +70,13 @@ const intros = [match90old, match50new, match99filtered, match10filtered];
 
 const ids = (cs: Conversation[]) => cs.map((c) => c.personUuid);
 
-const repliedOld    = conversation('repliedOld',    90, new Date(1000), true);
-const unrepliedNew  = conversation('unrepliedNew',  50, new Date(4000), true, true);
-const repliedNew    = conversation('repliedNew',    10, new Date(3000), true);
-const unrepliedOld  = conversation('unrepliedOld',  99, new Date(2000), true, true);
-
-const chats = [repliedOld, unrepliedNew, repliedNew, unrepliedOld];
-
 const conversationsOf = (cs: Conversation[]) => ({
   conversations: cs,
   conversationsMap: Object.fromEntries(cs.map((c) => [c.personUuid, c])),
 });
 
-const inboxOf = (intros: Conversation[], chats: Conversation[] = []): Inbox => ({
-  chats: conversationsOf(chats),
+const inboxOf = (intros: Conversation[]): Inbox => ({
+  chats: conversationsOf([]),
   intros: conversationsOf(intros),
   archive: { conversations: [], conversationsMap: {} },
   endTimestamp: null,
@@ -95,17 +99,192 @@ describe('sortConversations', () => {
       ['match50new', 'match90old', 'match10filtered', 'match99filtered']);
   });
 
-  it('never sinks chats or archived conversations by search filters', () => {
+  it('puts the best-scored intros first and unscored ones last', () => {
+    const scored = (name: string, score: number | null, match: number) =>
+      conversation(name, match, new Date(1000), name !== 'filtered', false, score);
+
+    const scoredIntros = [
+      scored('unscored50', null, 50),
+      scored('low', 0.1, 99),
+      scored('filtered', 0.99, 99),
+      scored('high', 0.9, 10),
+      scored('unscored90', null, 90),
+    ];
+
+    expect(ids(sortConversations(scoredIntros, 'intros', 'intro', false)))
+      .toEqual(['filtered', 'high', 'low', 'unscored90', 'unscored50']);
+
+    expect(ids(sortConversations(scoredIntros, 'intros', 'intro', true)))
+      .toEqual(['high', 'low', 'unscored90', 'unscored50', 'filtered']);
+  });
+
+  it('never sinks chats or archived conversations', () => {
     expect(ids(sortConversations(intros, 'chats', 'latest', true))).toEqual(
       ids(sortConversations(intros, 'chats', 'latest', false)));
 
     expect(ids(sortConversations(intros, 'archive', 'latest', true))).toEqual(
       ids(sortConversations(intros, 'archive', 'latest', false)));
   });
+});
 
-  it('sinks chats waiting for a reply, latest first within each group', () => {
-    expect(ids(sortConversations(chats, 'chats', 'match', false))).toEqual(
-      ['repliedNew', 'repliedOld', 'unrepliedNew', 'unrepliedOld']);
+describe('getSortOptions', () => {
+  const signIn = (personId: number) => setSignedInUser({
+    personId,
+    personUuid: '',
+    units: 'Metric',
+    sessionToken: '',
+    pendingClub: null,
+    name: null,
+    hasGold: false,
+  });
+
+  const untreated = [
+    { order: 'match', label: 'Best Matches First' },
+    { order: 'latest', label: 'Latest First' },
+  ];
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setSignedInUser(undefined);
+  });
+
+  it('splits new web users into three groups by id', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(402444);
+    expect(getSortOptions()).toEqual([
+      { order: 'intro', label: 'Top Intros' },
+      { order: 'match', label: 'Top Matches' },
+      { order: 'latest', label: 'Newest' },
+    ]);
+
+    signIn(402442);
+    expect(getSortOptions()).toEqual([
+      { order: 'intro', label: 'Top Intros' },
+      { order: 'latest', label: 'Newest' },
+    ]);
+
+    signIn(402441);
+    expect(getSortOptions()).toEqual(untreated);
+
+    signIn(402443);
+    expect(getSortOptions()).toEqual(untreated);
+  });
+
+  it('keeps the intro order from earlier accounts', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(402440);
+    expect(getSortOptions()).toEqual(untreated);
+  });
+
+  it('keeps the intro order from later accounts', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(408446);
+    expect(getSortOptions()).toEqual([
+      { order: 'intro', label: 'Top Intros' },
+      { order: 'latest', label: 'Newest' },
+    ]);
+
+    signIn(408450);
+    expect(getSortOptions()).toEqual(untreated);
+
+    signIn(408452);
+    expect(getSortOptions()).toEqual(untreated);
+  });
+
+  it('keeps the intro order from native apps', () => {
+    signIn(402444);
+    expect(getSortOptions()).toEqual(untreated);
+  });
+});
+
+describe('reportIntroTestExposure', () => {
+  const signIn = (personId: number) => setSignedInUser({
+    personId,
+    personUuid: `uuid-${personId}`,
+    units: 'Metric',
+    sessionToken: '',
+    pendingClub: null,
+    name: null,
+    hasGold: false,
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.mocked(reportMemberExposure).mockClear();
+    setSignedInUser(undefined);
+  });
+
+  it('reports each group once it is shown the sort options', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405280);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405281);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405282);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(405283);
+    reportIntroTestExposure('intros', ['a']);
+
+    expect(jest.mocked(reportMemberExposure).mock.calls).toEqual([
+      ['uuid-405280', 'inbox-sort', 'intros-matches-newest'],
+      ['uuid-405281', 'inbox-sort', 'control'],
+      ['uuid-405282', 'inbox-sort', 'intros-newest'],
+      ['uuid-405283', 'inbox-sort', 'control'],
+    ]);
+  });
+
+  it('waits until the sort options are shown', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405284);
+    reportIntroTestExposure('intros', null);
+    reportIntroTestExposure('chats', null);
+    reportIntroTestExposure('archive', ['a']);
+    reportIntroTestExposure('hidden', ['a']);
+
+    expect(reportMemberExposure).not.toHaveBeenCalled();
+  });
+
+  it('reports members who have no intros', () => {
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(405284);
+    reportIntroTestExposure('intros', []);
+
+    expect(reportMemberExposure).toHaveBeenCalledTimes(1);
+
+    reportIntroTestExposure('chats', []);
+
+    expect(reportMemberExposure).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports nothing for people outside the test', () => {
+    signIn(405288);
+    reportIntroTestExposure('intros', ['a']);
+
+    jest.replaceProperty(Platform, 'OS', 'web');
+
+    signIn(402440);
+    reportIntroTestExposure('intros', ['a']);
+
+    // In the test, but joined before exposures were reported
+    signIn(405279);
+    reportIntroTestExposure('intros', ['a']);
+
+    signIn(408451);
+    reportIntroTestExposure('intros', ['a']);
+
+    setSignedInUser(undefined);
+    reportIntroTestExposure('intros', ['a']);
+
+    expect(reportMemberExposure).not.toHaveBeenCalled();
   });
 });
 
@@ -114,7 +293,7 @@ describe('computeConversationIds', () => {
     const computed = computeConversationIds(
       inboxOf(intros), 'intros', 'match', true);
 
-    expect(computed?.numAboveDivider).toBe(2);
+    expect(computed?.numIntrosWithinFilters).toBe(2);
     expect(computed?.ids.slice(2)).toEqual(
       ['match99filtered', 'match10filtered']);
   });
@@ -123,7 +302,7 @@ describe('computeConversationIds', () => {
     const computed = computeConversationIds(
       inboxOf([match99filtered]), 'intros', 'match', true);
 
-    expect(computed?.numAboveDivider).toBe(0);
+    expect(computed?.numIntrosWithinFilters).toBe(0);
   });
 
   it('reports no split when the intros aren\'t sunk', () => {
@@ -137,26 +316,13 @@ describe('computeConversationIds', () => {
     ];
 
     noSplit.forEach((computed) =>
-      expect(computed?.numAboveDivider).toBeNull());
-  });
-
-  it('splits chats only when some have replies and some are waiting', () => {
-    expect(computeConversationIds(
-      inboxOf([], chats), 'chats', 'latest', false)?.numAboveDivider).toBe(2);
-
-    expect(computeConversationIds(
-      inboxOf([], [repliedOld, repliedNew]), 'chats', 'latest', false,
-    )?.numAboveDivider).toBeNull();
-
-    expect(computeConversationIds(
-      inboxOf([], [unrepliedOld, unrepliedNew]), 'chats', 'latest', false,
-    )?.numAboveDivider).toBeNull();
+      expect(computed?.numIntrosWithinFilters).toBeNull());
   });
 });
 
 describe('hidden intros', () => {
-  const hiddenOld = conversation('hiddenOld', 99, new Date(1500), true, false, true);
-  const hiddenNew = conversation('hiddenNew', 10, new Date(5000), true, false, true);
+  const hiddenOld = conversation('hiddenOld', 99, new Date(1500), true, true);
+  const hiddenNew = conversation('hiddenNew', 10, new Date(5000), true, true);
 
   const inbox = inboxOf([...intros, hiddenOld, hiddenNew]);
 
@@ -169,6 +335,6 @@ describe('hidden intros', () => {
     const computed = computeConversationIds(inbox, 'hidden', 'match', true);
 
     expect(computed?.ids).toEqual(['hiddenNew', 'hiddenOld']);
-    expect(computed?.numAboveDivider).toBeNull();
+    expect(computed?.numIntrosWithinFilters).toBeNull();
   });
 });

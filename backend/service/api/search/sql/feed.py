@@ -123,11 +123,9 @@ def _facepile(pool: str, member_condition: str = 'TRUE') -> str:
                 AND
                     member.privacy_verification_level_id <=
                         searcher.verification_level_id
-                AND (
-                        member.verification_level_id > 1
-                    OR
-                        NOT member.verification_required
-                )
+                AND
+                    member.verification_level_id >=
+                        member.required_verification_level_id
             ))
             ORDER BY
                 -- The event's subject leads, so the frontend can seat their
@@ -300,12 +298,7 @@ WITH searcher AS (
             ) / 2
         )::SMALLINT AS match_percentage,
         flair,
-        {has_gold_sql('prospect.id')} AS has_gold,
         sign_up_time,
-        -- Ads have been removed; this is kept as a constant so existing native
-        -- clients (which validate this field) keep working without the DB
-        -- spending time computing it.
-        FALSE AS advertiser_friendly,
         count_answers,
         about,
         (
@@ -331,8 +324,7 @@ WITH searcher AS (
     LEFT JOIN LATERAL (
         SELECT
             photo.uuid,
-            photo.blurhash,
-            photo.nsfw_score
+            photo.blurhash
         FROM
             photo
         WHERE
@@ -614,7 +606,7 @@ WITH searcher AS (
         WHERE
             uuid = mapped_last_event_data->>'added_photo_uuid'
         AND
-            photo.nsfw_score > 0.2
+            photo.nsfw_score_v2 > 0.5
     )
     -- Exclude events advertising clubs that were banned after being joined.
     -- Only 'joined-club' events have a 'joined_club_name' key, so the check
@@ -647,11 +639,9 @@ WITH searcher AS (
             reported
     ) < 2
     -- Exclude users who aren't verified but are required to be
-    AND (
-            prospect.verification_level_id > 1
-        OR
-            NOT prospect.verification_required
-    )
+    AND
+        prospect.verification_level_id >=
+            prospect.required_verification_level_id
     -- Exclude users who don't seem human. A user seems human if:
     --   * They're verified; or
     --   * Their account is more than a week old; or
@@ -685,7 +675,7 @@ WITH searcher AS (
         )
 
         OR
-            {has_gold_sql('prospect.id')}
+            (SELECT {has_gold_sql('prospect.id')})
     )
     -- Exclude the searcher from their own feed results
     AND
@@ -717,8 +707,7 @@ WITH searcher AS (
         ({computed_flair_sql('person_data')}) AS flair,
         age,
         gender,
-        location,
-        advertiser_friendly
+        location
     FROM
         person_data
 )
@@ -738,8 +727,7 @@ SELECT
         'flair', flair,
         'age', age,
         'gender', gender,
-        'location', location,
-        'advertiser_friendly', advertiser_friendly
+        'location', location
     )
     || mapped_last_event_data
     || COALESCE(joined_club_data.j, '{{}}'::jsonb)

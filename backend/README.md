@@ -4,8 +4,8 @@ Requirements: Docker (with Compose), jq, curl, ffmpeg, zstd
 
 ```bash
 # 1) Clone and start the full dev stack
-git clone https://github.com/duolicious/duolicious-backend
-cd duolicious-backend
+git clone https://github.com/duolicious/duolicious
+cd duolicious/backend
 docker compose up -d
 
 # 2) Wait for the API to be healthy
@@ -26,10 +26,10 @@ Run one test file in a disposable environment:
 ./test/util/with-container.sh ./test/functionality4/status.sh
 ```
 
-Run an entire test suite (e.g. all tests in functionality1):
+Run an entire test suite (e.g. all tests in functionality1) from the repository root:
 
 ```bash
-./test/util/with-container.sh ./test/functionality.sh 1
+make backend-functionality SUITE=1
 ```
 
 ## Common local URLs
@@ -39,7 +39,6 @@ Run an entire test suite (e.g. all tests in functionality1):
 - MailHog (test email UI): [http://localhost:8025](http://localhost:8025)
 - Postgres (host port): `localhost:5432`
 - Status page: [http://localhost:8080](http://localhost:8080)
-- PgAdmin: [http://localhost:8090](http://localhost:8090)
 
 ## Local development
 

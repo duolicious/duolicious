@@ -532,6 +532,7 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
         <TopNavBarButton
           onPress={goBack}
           iconName="arrow-back"
+          accessibilityLabel="Back"
           position="left"
           secondary={true}
         />
@@ -833,6 +834,7 @@ const TwoWayFilterToggles = () => {
             <Toggle
               value={twoWay[f.key] ?? false}
               onValueChange={(v) => onToggle(f.key, v)}
+              label={f.label}
             />
           </View>
         );

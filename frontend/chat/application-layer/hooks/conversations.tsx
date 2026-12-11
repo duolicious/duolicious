@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
+import { reportMemberExposure } from '../../../api/experiments';
 import { Inbox, Conversation, getInbox } from '../index';
 import {
   lastEvent,
@@ -7,7 +9,9 @@ import {
   notify,
   useDerivedEvent,
 } from '../../../events/events';
+import { getSignedInUser } from '../../../events/signed-in-user';
 import {
+  InboxOrder,
   inboxApplySearchFilters,
   inboxOrder,
   inboxSection,
@@ -28,15 +32,6 @@ const shouldApplySearchFilters = (
   applySearchFilters &&
   conversations.length >= MIN_INTROS_TO_APPLY_SEARCH_FILTERS;
 
-const sinks = (
-  conversation: Conversation,
-  section: Section,
-  applySearchFilters: boolean,
-): boolean =>
-  section === 'chats'
-    ? conversation.awaitingReply
-    : applySearchFilters && !conversation.matchesSearchFilters;
-
 const getSection = (
   sectionIndex: number,
   showArchive: boolean,
@@ -53,12 +48,84 @@ const getSection = (
   }
 };
 
-const getSortBy = (sortByIndex: number) => {
-  if (sortByIndex === 0) {
-    return 'match';
-  } else {
-    return 'latest'
-  }
+const LAST_PERSON_ID_BEFORE_INTRO_TEST = 402440;
+
+const LAST_PERSON_ID_IN_INTRO_TEST = 408449;
+
+type SortOption = { order: InboxOrder, label: string };
+
+const UNTREATED_SORT_OPTIONS: SortOption[] = [
+  { order: 'match', label: 'Best Matches First' },
+  { order: 'latest', label: 'Latest First' },
+];
+
+const INTRO_TEST_EXPERIMENT = 'inbox-sort';
+
+// Exposures weren't reported when the test began. Members who joined before
+// they were are left out, because they'd only be reported if they came back,
+// which those the test drove away wouldn't.
+const LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES = 405279;
+
+type IntroTestVariant = 'control' | 'intros-matches-newest' | 'intros-newest';
+
+const INTRO_TEST_VARIANTS: IntroTestVariant[] = [
+  'intros-matches-newest',
+  'control',
+  'intros-newest',
+  'control',
+];
+
+const INTRO_TEST_SORT_OPTIONS: Record<IntroTestVariant, SortOption[]> = {
+  'control': UNTREATED_SORT_OPTIONS,
+  'intros-matches-newest': [
+    { order: 'intro', label: 'Top Intros' },
+    { order: 'match', label: 'Top Matches' },
+    { order: 'latest', label: 'Newest' },
+  ],
+  'intros-newest': [
+    { order: 'intro', label: 'Top Intros' },
+    { order: 'latest', label: 'Newest' },
+  ],
+};
+
+// The variant of whoever is signed in, or null if they aren't in the test
+const getIntroTestVariant = (): IntroTestVariant | null => {
+  const personId = getSignedInUser()?.personId ?? 1;
+
+  const isInIntroTest =
+    Platform.OS === 'web' &&
+    personId > LAST_PERSON_ID_BEFORE_INTRO_TEST &&
+    personId <= LAST_PERSON_ID_IN_INTRO_TEST;
+
+  return isInIntroTest
+    ? INTRO_TEST_VARIANTS[personId % INTRO_TEST_VARIANTS.length]
+    : null;
+};
+
+const getSortOptions = (): SortOption[] => {
+  const variant = getIntroTestVariant();
+
+  return variant ? INTRO_TEST_SORT_OPTIONS[variant] : UNTREATED_SORT_OPTIONS;
+};
+
+// Someone is exposed to the test once they're shown the inbox's sort options,
+// whichever group they're in and whether or not they have any intros to sort:
+// the options alone might put them off. The options are shown above intros
+// and chats once the inbox has loaded. Counting everyone who signs up instead
+// would dilute the test with people who never opened their inbox.
+const reportIntroTestExposure = (
+  section: Section,
+  conversations: string[] | null,
+): void => {
+  const signedInUser = getSignedInUser();
+  const variant = getIntroTestVariant();
+
+  if (signedInUser === undefined || variant === null) return;
+  if (signedInUser.personId <= LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES) return;
+  if (section !== 'intros' && section !== 'chats') return;
+  if (conversations === null) return;
+
+  reportMemberExposure(signedInUser.personUuid, INTRO_TEST_EXPERIMENT, variant);
 };
 
 /**
@@ -91,7 +158,7 @@ const getSectionConversations = (
 const sortConversations = (
   conversations: Conversation[],
   section: Section,
-  sortBy: 'latest' | 'match',
+  sortBy: InboxOrder,
   applySearchFilters: boolean,
 ): Conversation[] => {
   if (conversations.length === 0) return conversations;
@@ -99,8 +166,12 @@ const sortConversations = (
   const applySearchFilters_ =
     shouldApplySearchFilters(conversations, section, applySearchFilters);
 
-  const rank = (c: Conversation) =>
-    sinks(c, section, applySearchFilters_) ? 0 : 1;
+  // When the user applies their search filters to intros, intros from outside
+  // the filters sink below the rest, keeping their relative order otherwise.
+  const filterRank = (c: Conversation) =>
+    applySearchFilters_ && !c.matchesSearchFilters
+      ? 0
+      : 1;
 
   return [...conversations].sort((a, b) => {
     if (section === 'archive' || section === 'hidden') {
@@ -109,15 +180,20 @@ const sortConversations = (
       ], [
         +a.lastMessageTimestamp,
       ]);
+    } else if (section === 'intros' && sortBy === 'intro') {
+      return compareArrays(
+        [filterRank(b), b.introScore ?? -1, b.matchPercentage, +b.lastMessageTimestamp],
+        [filterRank(a), a.introScore ?? -1, a.matchPercentage, +a.lastMessageTimestamp],
+      );
     } else if (section === 'intros' && sortBy === 'match') {
       return compareArrays(
-        [rank(b), b.matchPercentage, +b.lastMessageTimestamp],
-        [rank(a), a.matchPercentage, +a.lastMessageTimestamp],
+        [filterRank(b), b.matchPercentage, +b.lastMessageTimestamp],
+        [filterRank(a), a.matchPercentage, +a.lastMessageTimestamp],
       );
     } else {
       return compareArrays(
-        [rank(b), +b.lastMessageTimestamp, b.matchPercentage],
-        [rank(a), +a.lastMessageTimestamp, a.matchPercentage],
+        [filterRank(b), +b.lastMessageTimestamp, b.matchPercentage],
+        [filterRank(a), +a.lastMessageTimestamp, a.matchPercentage],
       );
     }
   });
@@ -125,13 +201,13 @@ const sortConversations = (
 
 type ConversationIds = {
   ids: string[]
-  numAboveDivider: number | null
+  numIntrosWithinFilters: number | null
 };
 
 const computeConversationIds = (
   inbox: Inbox | null,
   section: Section,
-  sortBy: 'latest' | 'match',
+  sortBy: InboxOrder,
   applySearchFilters: boolean,
 ): ConversationIds | null => {
   if (inbox === null) {
@@ -142,27 +218,22 @@ const computeConversationIds = (
   const sorted = sortConversations(
     conversations, section, sortBy, applySearchFilters);
 
-  const applySearchFilters_ =
-    shouldApplySearchFilters(sorted, section, applySearchFilters);
-
-  // The sort sank the sinking conversations below the rest, so the count of
-  // the rest is also the boundary's index.
-  const numAbove = sorted.filter(
-    (c) => !sinks(c, section, applySearchFilters_)).length;
-
-  const hasDivider =
-    applySearchFilters_ ||
-    (section === 'chats' && numAbove > 0 && numAbove < sorted.length);
+  // The sort sank every intro from outside the filters below those within
+  // them, so the count of intros within is also the boundary's index.
+  const numIntrosWithinFilters =
+    shouldApplySearchFilters(sorted, section, applySearchFilters)
+      ? sorted.filter((c) => c.matchesSearchFilters).length
+      : null;
 
   return {
     ids: sorted.map((c) => c.personUuid),
-    numAboveDivider: hasDivider ? numAbove : null,
+    numIntrosWithinFilters,
   };
 };
 
 type InboxSettings = {
   sectionIndex: number
-  sortByIndex: number
+  sortBy: InboxOrder | null
   showArchive: boolean
   showHidden: boolean
   applySearchFilters: boolean
@@ -172,7 +243,7 @@ const EV_INBOX_SETTINGS = 'inbox-settings';
 
 const defaultInboxSettings: InboxSettings = {
   sectionIndex: 0,
-  sortByIndex: 0,
+  sortBy: null,
   showArchive: false,
   showHidden: false,
   applySearchFilters: false,
@@ -190,14 +261,14 @@ const loadInboxSettings = async () => {
   if (hasLoadedInboxSettings) return;
   hasLoadedInboxSettings = true;
 
-  const [sortByIndex, sectionIndex, applySearchFilters] = await Promise.all([
+  const [sortBy, sectionIndex, applySearchFilters] = await Promise.all([
     inboxOrder(),
     inboxSection(),
     inboxApplySearchFilters(),
   ]);
 
   updateInboxSettings({
-    sortByIndex,
+    sortBy,
     sectionIndex,
     applySearchFilters: !!applySearchFilters,
   });
@@ -211,7 +282,7 @@ const resetInboxSettings = () => {
 const setInboxSettings = (patch: Partial<InboxSettings>) => {
   updateInboxSettings(patch);
   if (patch.sectionIndex !== undefined) inboxSection(patch.sectionIndex);
-  if (patch.sortByIndex !== undefined) inboxOrder(patch.sortByIndex);
+  if (patch.sortBy) inboxOrder(patch.sortBy);
   if (patch.applySearchFilters !== undefined) {
     inboxApplySearchFilters(patch.applySearchFilters ? 1 : 0);
   }
@@ -224,8 +295,10 @@ const useInboxSettings = (): InboxSettings => {
 };
 
 type ConversationsState = InboxSettings & {
+  sortOptions: SortOption[]
+  sortByIndex: number
   conversations: string[] | null
-  numAboveDivider: number | null
+  numIntrosWithinFilters: number | null
   numHidden: number
 };
 
@@ -235,15 +308,22 @@ const withComputedConversations = (
 ): ConversationsState => {
   const section = getSection(
     settings.sectionIndex, settings.showArchive, settings.showHidden);
-  const sortBy = getSortBy(settings.sortByIndex);
+  const sortOptions = getSortOptions();
+  const sortByIndex = Math.max(
+    0, sortOptions.findIndex((option) => option.order === settings.sortBy));
 
   const computed = computeConversationIds(
-    inbox, section, sortBy, settings.applySearchFilters);
+    inbox,
+    section,
+    sortOptions[sortByIndex].order,
+    settings.applySearchFilters);
 
   return {
     ...settings,
+    sortOptions,
+    sortByIndex,
     conversations: computed?.ids ?? null,
-    numAboveDivider: computed?.numAboveDivider ?? null,
+    numIntrosWithinFilters: computed?.numIntrosWithinFilters ?? null,
     numHidden: getSectionConversations(inbox, 'hidden').length,
   };
 };
@@ -266,12 +346,20 @@ const useConversations = (): ConversationsState => {
     return listen<Inbox | null>('inbox', update);
   }, [settings]);
 
+  useEffect(() => {
+    reportIntroTestExposure(
+      getSection(state.sectionIndex, state.showArchive, state.showHidden),
+      state.conversations);
+  }, [state]);
+
   return state;
 };
 
 export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
   computeConversationIds,
+  getSortOptions,
+  reportIntroTestExposure,
   resetInboxSettings,
   setInboxSettings,
   sortConversations,

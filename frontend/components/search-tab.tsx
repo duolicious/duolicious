@@ -27,7 +27,6 @@ import { DefaultFlatList, FetchPageError } from './default-flat-list';
 import { japi } from '../api/api';
 import { TopNavBarButton } from './top-nav-bar-button';
 import { isMobile } from '../util/util';
-import * as _ from 'lodash';
 import { useSearchClub } from '../club/club';
 import { ClubRow } from './clubs/club-row';
 import { searchQueue } from '../api/queue';
@@ -74,7 +73,6 @@ const styles = StyleSheet.create({
   },
 });
 
-const minCardWidth = 125;
 
 const scrollIndicatorInsets = {
   top: 50,
@@ -214,9 +212,7 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
     }
   }, []);
 
-  const numColumns = isMobile() || width === null
-    ? 2
-    : _.clamp(Math.floor(width / minCardWidth), 2, 4);
+  const numColumns = !isMobile() && width !== null && width >= 500 ? 3 : 2;
 
   useEffect(() => {
     (async () => {
@@ -341,7 +337,9 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
           "Something went wrong while fetching search results"
         }
         endText={
-          "See more matches by adjusting your search filters or clubs"
+          isPublic
+            ? "See more matches by joining for free"
+            : "See more matches by adjusting your search filters or clubs"
         }
         fetchPage={fetchSearchPage}
         dataKey={JSON.stringify([selectedClub, isPublic])}

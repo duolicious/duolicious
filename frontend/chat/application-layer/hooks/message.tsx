@@ -68,7 +68,7 @@ const sendMessageAndNotify = (
     numTries?: number,
     timeoutMs?: number,
   }
-): string => {
+): { id: string, status: Promise<MessageStatus> } => {
   const id = getRandomString(40);
 
   if (content.type === 'chat-text' && content.questionCard !== undefined) {
@@ -120,7 +120,7 @@ const sendMessageAndNotify = (
 
   notifyMessage({ status: 'sending', message: initialMessage });
 
-  (async () => {
+  const status = (async () => {
     const response = await sendMessage(
       recipientPersonUuid,
       content,
@@ -135,9 +135,11 @@ const sendMessageAndNotify = (
     } else {
       notifyMessage({ status: response.status, message });
     }
+
+    return response.status;
   })();
 
-  return id;
+  return { id, status };
 };
 
 const fetchConversationAndNotify = async (

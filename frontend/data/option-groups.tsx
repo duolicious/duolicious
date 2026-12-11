@@ -1,5 +1,6 @@
 import * as _ from "lodash";
 import { api, japi } from '../api/api';
+import { webVisitorId } from '../api/experiments';
 import { applyAuthenticatedResponse, AuthResult } from '../api/auth';
 import { navigationContainerRef } from '../App';
 import {
@@ -14,6 +15,8 @@ import { X } from "react-native-feather";
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
 import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette'
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'
+import { faPause } from '@fortawesome/free-solid-svg-icons/faPause'
+import { faUserXmark } from '@fortawesome/free-solid-svg-icons/faUserXmark'
 import { faRulerVertical } from '@fortawesome/free-solid-svg-icons/faRulerVertical'
 import { faRuler } from '@fortawesome/free-solid-svg-icons/faRuler'
 import { faHandsPraying } from '@fortawesome/free-solid-svg-icons/faHandsPraying'
@@ -37,7 +40,8 @@ import { NonNullImageCropperOutput } from '../components/image-cropper';
 import { logout } from '../chat/application-layer';
 import { LOGARITHMIC_SCALE, Scale } from "../scales/scales";
 import { VerificationBadge } from '../components/verification-badge';
-import { patchProfileInfo } from '../events/profile-info';
+import { getProfileInfo, patchProfileInfo, useProfileInfo } from '../events/profile-info';
+import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
 import { cancelPaypalSubscription } from '../api/paypal';
 import {
   getSearchFilters,
@@ -52,12 +56,13 @@ import { markFeedStale } from '../events/stale-feed';
 import { DefaultText } from '../components/default-text';
 import { LinkText } from '../components/link-text';
 import {
+  Platform,
   StyleSheet,
   View,
 } from 'react-native';
 import { FC } from 'react';
 import { onboardingQueue } from '../api/queue';
-import { showVerificationCamera } from '../components/verification-camera';
+import { startLivenessCheck } from '../verification/liveness';
 import { notifyUpdatedVerification } from '../verification/verification';
 import { setAppThemeName } from '../app-theme/app-theme';
 import { showPointOfSale } from '../components/modal/point-of-sale-modal';
@@ -139,13 +144,6 @@ type OptionGroupPhotos = {
     delete: (filename: string) => Promise<boolean>
     getUri?: (position: string, resolution: string) => string | null
     getBlurhash?: (position: string) => string | null
-  }
-};
-
-type OptionGroupTextLong = {
-  textLong: {
-    submit: (input: string) => Promise<boolean>
-    invalidMsg?: string
   }
 };
 
@@ -239,7 +237,6 @@ type OptionGroupInputs
   | OptionGroupRangeSlider
   | OptionGroupGivenName
   | OptionGroupDate
-  | OptionGroupTextLong
   | OptionGroupTextShort
   | OptionGroupOtp
   | OptionGroupCheckChips
@@ -254,6 +251,7 @@ type OptionGroup<T extends OptionGroupInputs> = {
   input: T,
   scrollView?: boolean,
   buttonLabel?: string,
+  closeButtonSide?: 'left' | 'right',
 };
 
 const hasExactKeys = (obj: object, keys: string[]) => {
@@ -291,10 +289,6 @@ const isOptionGroupGivenName = (x: OptionGroupInputs): x is OptionGroupGivenName
 
 const isOptionGroupDate = (x: OptionGroupInputs): x is OptionGroupDate => {
   return hasExactKeys(x, ['date']);
-}
-
-const isOptionGroupTextLong = (x: OptionGroupInputs): x is OptionGroupTextLong => {
-  return hasExactKeys(x, ['textLong']);
 }
 
 const isOptionGroupTextShort = (x: OptionGroupInputs): x is OptionGroupTextShort => {
@@ -498,19 +492,15 @@ const offOn = [
 
 const VerificationDescription = () => (
   <DefaultText style={{ fontSize: noneFontSize }}>
-    {`To prove you’re real, you can take a selfie while you do three things at once:
+    {`To prove you’re real, you can do a quick face check. You’ll fit your face in an oval and hold still while the screen flashes colors.${Platform.OS === 'web' ? ' Turn your screen brightness all the way up first.' : ''}
 
-\xa0\xa01. Smile 😊
-\xa0\xa02. Give one thumb down 👎
-\xa0\xa03. Touch your eyebrow 🤨
+We’ll check that you’re there in person, estimate your age, compare your face with your profile pics, and let you know if you’re verified.
 
-You can use one hand for those last two by touching your eyebrow with your thumb. Using two hands is also fine. We’ll check your selfie with AI and let you know if you’re verified.
-
-To verify your photos, your face should be in at least one profile pic. But never reveal your verification selfie to anyone, or they can pretend they’re you.
+To verify your photos, your face should be in at least one profile pic.
 
 `}
     <DefaultText disableTheme style={{ fontSize: 12 }}>
-      By continuing, you agree to us checking your selfie with AI, as described in our {}
+      By continuing, you agree to us checking a video of your face to verify you, as described in our {}
       <LinkText
         disableTheme
         href="https://duolicious.app/privacy#verification-selfies"
@@ -604,17 +594,26 @@ const FinishOnboardingDescription = () => (
   </View>
 );
 
-const DeletionDescription = () => (
-  <DefaultText style={descriptionStyle.style} >
-    Are you sure you want to delete your account? {}
-    <DefaultText disableTheme style={{ fontWeight: '700' }}>
-      This will
-      permanently delete your account data and
-      immediately log you out.
-    </DefaultText> {}
-    If you’re sure, type “delete” to confirm.
-  </DefaultText>
-);
+const DeletionDescription = () => {
+  const [signedInUser] = useSignedInUser();
+  const profileInfo = useProfileInfo();
+  const hasStoreSubscription =
+    signedInUser?.hasGold && !profileInfo?.paypal_subscription;
+
+  return (
+    <DefaultText style={descriptionStyle.style} >
+      Are you sure you want to delete your account? {}
+      <DefaultText disableTheme style={{ fontWeight: '700' }}>
+        This will
+        permanently delete your account data and
+        immediately log you out.
+      </DefaultText> {}
+      {hasStoreSubscription &&
+        'It won’t cancel your Gold subscription. '}
+      If you’re sure, type “delete” to confirm.
+    </DefaultText>
+  );
+};
 
 const DeactivationDescription = () => (
   <DefaultText style={descriptionStyle.style} >
@@ -782,10 +781,14 @@ const basicsOptionGroups: OptionGroup<OptionGroupInputs>[] = [
       buttons: {
         values: relationshipStatus,
         submit: async (relationshipStatus: string) => {
+          const wasSingle = getProfileInfo()?.relationship_status === 'Single';
           const ok = (
             await japi('patch', '/profile-info', { relationship_status: relationshipStatus })
           ).ok;
           if (ok) patchProfileInfo({ relationship_status: relationshipStatus });
+          if (ok && wasSingle && ['Seeing someone', 'Engaged', 'Married'].includes(relationshipStatus)) {
+            maybeShowSatisfactionSurvey('relationship');
+          }
           return ok;
         },
         clear: clearProfileField('relationship_status', 'Unanswered'),
@@ -1223,13 +1226,20 @@ const notificationSettingsOptionGroups: OptionGroup<OptionGroupButtons>[] = [
 const deletionOptionGroups: OptionGroup<OptionGroupTextShort>[] = [
   {
     title: 'Delete My Account',
+    Icon: ({ color = 'black' }) => (
+      <FontAwesomeIcon
+        icon={faUserXmark}
+        size={14}
+        style={{ color }}
+      />
+    ),
     description: DeletionDescription,
     input: {
       textShort: {
         submit: async (input: string) => {
-          await logout();
-
           if ((input ?? '').toLowerCase().trim() !== 'delete') return false;
+
+          await logout();
 
           const response = await japi('delete', '/account');
 
@@ -1254,6 +1264,13 @@ const deletionOptionGroups: OptionGroup<OptionGroupTextShort>[] = [
 const deactivationOptionGroups: OptionGroup<OptionGroupNone>[] = [
   {
     title: 'Deactivate My Account',
+    Icon: ({ color = 'black' }) => (
+      <FontAwesomeIcon
+        icon={faPause}
+        size={14}
+        style={{ color }}
+      />
+    ),
     description: DeactivationDescription,
     input: {
       none: {
@@ -1407,7 +1424,7 @@ const createAccountOptionGroups: OptionGroup<OptionGroupInputs>[] = [
           if (typeof existingSessionToken !== 'string') return false;
 
           const response = await onboardingQueue.addTask(
-            async () => await japi('post', '/finish-onboarding')
+            async () => await japi('post', '/finish-onboarding', { web_visitor_id: webVisitorId })
           );
 
           if (response.ok) {
@@ -2254,21 +2271,22 @@ const verificationOptionGroups: OptionGroup<OptionGroupInputs>[] = [
   {
     title: 'Get Verified',
     Icon: () => <VerificationBadge />,
-    description: 'Get a pretty blue badge by taking a selfie!',
+    closeButtonSide: 'right',
+    description: 'Get a pretty blue badge by doing a quick face check!',
     input: {
       none: {
         description: VerificationDescription,
         textAlign: 'left',
         submit: async () => {
-          showVerificationCamera(true);
-          return true;
+          return await startLivenessCheck();
         },
       }
     }
   },
   {
-    title: 'Results',
+    title: 'Get Verified',
     description: '',
+    closeButtonSide: 'right',
     input: {
       verificationChecker: {}
     }
@@ -2297,7 +2315,6 @@ export {
   OptionGroupPhotos,
   OptionGroupRangeSlider,
   OptionGroupSlider,
-  OptionGroupTextLong,
   OptionGroupTextShort,
   OptionGroupThemePicker,
   OptionGroupVerificationChecker,
@@ -2320,7 +2337,6 @@ export {
   isOptionGroupOtp,
   isOptionGroupRangeSlider,
   isOptionGroupSlider,
-  isOptionGroupTextLong,
   isOptionGroupTextShort,
   isOptionGroupThemePicker,
   isOptionGroupVerificationChecker,

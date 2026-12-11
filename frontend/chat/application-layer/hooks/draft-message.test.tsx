@@ -48,4 +48,11 @@ test("a conversation never shows the previous conversation's draft", async () =>
 
   await loadDrafts();
   expect(seen.at(-1)).toBe('draft for B');
+
+  seen.length = 0;
+  await act(async () => { renderer.update(<Probe recipient="A" />); });
+  expect(seen).not.toContain('draft for B');
+
+  await loadDrafts();
+  expect(seen.at(-1)).toBe('draft for A');
 });

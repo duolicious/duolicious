@@ -16,6 +16,7 @@ import { HomeTabs } from './components/home-tabs';
 import { SplashScreen } from './components/splash-screen';
 import { ConnectionStatusBanner } from './components/connection-status-banner';
 import { ConversationScreen } from './components/conversation-screen/conversation-screen';
+import { OptionScreen } from './components/option-screen';
 import { UtilityScreen } from './components/utility-screen';
 import { ProspectProfileScreen } from './components/prospect-profile-screen/prospect-profile-screen';
 import { GalleryScreen } from './components/gallery-screen';
@@ -26,6 +27,7 @@ import { ColorPickerModal } from './components/modal/color-picker-modal/color-pi
 import { GifPickerModal } from './components/modal/gif-picker-modal';
 import { EmojiPickerModal } from './components/modal/emoji-picker-modal';
 import { ReportModal } from './components/modal/report-modal';
+import { FeedbackModal } from './components/modal/feedback-modal';
 import { ImageCropper } from './components/image-cropper';
 import { useClearAppIconBadgeOnMobile } from './notifications/mobile';
 import { usePushTokenListenerOnMobile } from './notifications/notifications';
@@ -38,9 +40,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { ErrorBoundary } from './components/error-boundary';
 import { TooltipListener } from './components/tooltip';
-import { VerificationCameraModal } from './components/verification-camera';
+import { LivenessModal } from './components/liveness-modal';
+import { AgeCheckModal } from './components/age-check-modal';
 import { PointOfSaleModal } from './components/modal/point-of-sale-modal';
 import { DateOfBirthConfirmationModal } from './components/modal/date-of-birth-confirmation-modal';
+import { NotificationOfferModal } from './components/modal/notification-offer-modal';
+import { SatisfactionSurveyModal } from './components/modal/satisfaction-survey-modal';
 import { SignUpModal } from './components/modal/sign-up-modal';
 import { ClubHosts } from './components/clubs/hosts';
 import { SignUpBanner } from './components/sign-up-banner';
@@ -172,6 +177,10 @@ const App = () => {
                   name="Invite Screen"
                   component={InviteScreen}
                   options={{ title: 'Invitation' }} />
+                <Stack.Screen
+                  name="Verification Screen"
+                  component={OptionScreen}
+                  options={{ title: 'Verification' }} />
               </Stack.Navigator>
               <ClubHosts/>
             </NavigationContainer>
@@ -179,6 +188,7 @@ const App = () => {
             <SignUpBanner/>
             <TooltipListener/>
             <ReportModal/>
+            <FeedbackModal/>
             <ImageCropper/>
             <ColorPickerModal/>
             <GifPickerModal/>
@@ -186,8 +196,11 @@ const App = () => {
             <Toast/>
             <PointOfSaleModal/>
             <SignUpModal/>
-            <VerificationCameraModal/>
+            <LivenessModal/>
+            <AgeCheckModal/>
             <DateOfBirthConfirmationModal/>
+            <NotificationOfferModal/>
+            <SatisfactionSurveyModal/>
             </KeyboardProvider>
           </GestureHandlerRootView>
         }

@@ -846,15 +846,6 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
             {inModal && signUpMessage ? signUpMessage : 'Join or sign in'}
           </DefaultText>
           <PrimaryAuthButton
-            onPress={onPressUseEmail}
-            loading={false}
-            icon={<Ionicons name="mail-outline" size={22} color="#000000" />}
-            backgroundColor="#ffffff"
-            textColor="#000000"
-          >
-            Use email
-          </PrimaryAuthButton>
-          <PrimaryAuthButton
             onPress={() => googleSignIn.ready &&
               signInWith('google', googleSignIn.promptForIdToken)}
             loading={socialLoading === 'google'}
@@ -886,7 +877,18 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
           >
             Continue with Discord
           </PrimaryAuthButton>
+          <PrimaryAuthButton
+            onPress={onPressUseEmail}
+            loading={false}
+            icon={<Ionicons name="mail-outline" size={22} color="#000000" />}
+            backgroundColor="#ffffff"
+            textColor="#000000"
+          >
+            Use email
+          </PrimaryAuthButton>
           <DefaultText
+            role="alert"
+            aria-hidden={loginStatus === ""}
             style={{
               alignSelf: 'center',
               marginTop: 5,
@@ -1059,6 +1061,8 @@ const EmailScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParamLi
             autoFocus={Platform.OS !== 'ios'}
           />
           <DefaultText
+            role="alert"
+            aria-hidden={loginStatus === ""}
             style={{
               alignSelf: 'center',
               marginTop: 5,

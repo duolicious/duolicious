@@ -20,7 +20,7 @@ const VerificationBadge = ({
   color?: string
 }) => {
   return (
-    <View style={[
+    <View role="img" aria-label="Verified" style={[
       {
         height: size,
         width: size,
@@ -71,18 +71,22 @@ const DetailedVerificationBadge = ({verified, name}: {verified: boolean, name: s
       }}
     >
       {verified &&
-        <FontAwesomeIcon
-          icon={faCheck}
-          size={14}
-          color="white"
-        />
+        <View role="img" aria-label="Verified">
+          <FontAwesomeIcon
+            icon={faCheck}
+            size={14}
+            color="white"
+          />
+        </View>
       }
       {!verified &&
-        <FontAwesomeIcon
-          icon={faXmark}
-          size={14}
-          color="white"
-        />
+        <View role="img" aria-label="Not verified">
+          <FontAwesomeIcon
+            icon={faXmark}
+            size={14}
+            color="white"
+          />
+        </View>
       }
       <DefaultText
         style={{

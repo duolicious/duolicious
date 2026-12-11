@@ -109,7 +109,7 @@ const PanelCheckChips = ({ input }: { input: OptionGroupCheckChips }) => {
         )}
       </CheckChips>
       {isInvalid &&
-        <DefaultText style={styles.invalid}>
+        <DefaultText role="alert" style={styles.invalid}>
           You need to select at least one option
         </DefaultText>
       }
@@ -169,6 +169,8 @@ const PanelRangeSlider = ({ og, input, isBasic }: {
             max === sliderMax ? null : max,
           )}
           scale={scale}
+          title={og.title}
+          units={input.rangeSlider}
         />
       </View>
     </>
@@ -203,6 +205,8 @@ const PanelSlider = ({ og, input, isBasic }: {
           onValuesChange={([v]) => setValue(v)}
           onSlidingComplete={([v]) => slider.submit(isUnlimited(v) ? null : v)}
           scale={slider.scale}
+          title={og.title}
+          units={slider}
         />
       </View>
       {slider.toggle &&
@@ -211,6 +215,7 @@ const PanelSlider = ({ og, input, isBasic }: {
           <Toggle
             value={slider.toggle.currentValue ?? false}
             onValueChange={slider.toggle.submit}
+            label={slider.toggle.label}
           />
         </View>
       }
@@ -248,7 +253,7 @@ const LockedSlider = ({ og }: { og: OptionGroup<OptionGroupInputs> }) => {
   const { appTheme } = useAppTheme();
 
   return (
-    <Pressable onPress={promptSignUpToFilter}>
+    <Pressable role="button" onPress={promptSignUpToFilter}>
       <PanelHeading og={og}>
         <DefaultText style={{ color: appTheme.hintColor }}>{MEMBERS_ONLY}</DefaultText>
       </PanelHeading>
@@ -536,15 +541,6 @@ const SearchFilterPanel = () => {
             containerStyle={styles.footerButton}
           >
             {ADVANCED_FILTERS}
-            {isSignedOut &&
-              <>
-                {'  '}
-                <Ionicons
-                  style={[styles.lock, { color: appTheme.hintColor }]}
-                  name="lock-closed"
-                />
-              </>
-            }
             {numAdvancedFilters > 0 &&
               <>
                 {'  '}
@@ -714,9 +710,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 1,
-  },
-  lock: {
-    fontSize: 16,
   },
   lockedSlider: {
     height: 40,
