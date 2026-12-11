@@ -46,7 +46,9 @@ import {
 } from '../../env/env';
 import { api } from '../../api/api';
 import { TopNavBarButton } from '../top-nav-bar-button';
-import { RotateCcw, Flag, X } from "react-native-feather";
+import RotateCcw from "react-native-feather/lib/RotateCcw";
+import Flag from "react-native-feather/lib/Flag";
+import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
 import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';

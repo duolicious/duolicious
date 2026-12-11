@@ -5,7 +5,7 @@ import { friendlyDate } from '../../util/util';
 import {
   Message,
 } from '../../chat/application-layer';
-import { isSameDay } from 'date-fns';
+import isSameDay from 'date-fns/isSameDay';
 import { useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAppTheme } from '../../app-theme/app-theme';
 

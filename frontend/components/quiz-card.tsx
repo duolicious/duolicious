@@ -17,7 +17,9 @@ import { StatelessCheckBox } from './check-box';
 import { BaseQuizCard, BaseQuizCardRef, Direction } from './base-quiz-card';
 import { DefaultText } from './default-text';
 import { LinearGradient } from 'expo-linear-gradient';
-import { X, Check, FastForward } from "react-native-feather";
+import X from "react-native-feather/lib/X";
+import Check from "react-native-feather/lib/Check";
+import FastForward from "react-native-feather/lib/FastForward";
 import { Skeleton } from './skeleton';
 import {
   nextAnswer,

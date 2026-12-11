@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import DropDownPicker from 'react-native-dropdown-picker';
-import { differenceInYears } from 'date-fns';
+import differenceInYears from 'date-fns/differenceInYears';
 import { DefaultText } from '../components/default-text';
 import { showDateOfBirthConfirmation } from './modal/date-of-birth-confirmation-modal';
 import { OptionGroupDate } from '../data/option-groups';

@@ -1,6 +1,6 @@
 import { ViewStyle } from 'react-native';
 import { Pressable } from './pressable';
-import { Flag } from 'react-native-feather';
+import Flag from 'react-native-feather/lib/Flag';
 import { useAppTheme } from '../app-theme/app-theme';
 import { HoverCircle, useHover } from './hover';
 
