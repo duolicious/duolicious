@@ -46,7 +46,10 @@ import {
 import { usePartnerAnswer } from '../../chat/application-layer/hooks/partner-answer';
 import { AnsweredQuizCard } from '../quiz-card';
 import * as Haptics from 'expo-haptics';
-import { useSignedInUser } from '../../events/signed-in-user';
+import {
+  useDerivedSignedInUser,
+  useHasGold,
+} from '../../events/signed-in-user';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faReply } from '@fortawesome/free-solid-svg-icons/faReply';
 import { useNavigation } from '@react-navigation/native';
@@ -340,7 +343,9 @@ const ChatMessage = ({
     measureAnchor: measureReactionAnchor,
   } = useAnchorMeasurement();
   const message = useMessage(messageId);
-  const [signedInUser] = useSignedInUser();
+  const signedInName = useDerivedSignedInUser(
+    (signedInUser) => signedInUser?.name);
+  const hasGold = useHasGold();
 
   const chatMessage =
     message && message.message.type !== 'typing'
@@ -495,13 +500,13 @@ const ChatMessage = ({
     const text = message.message.text;
 
     const attribution = !!message && message.message.fromCurrentUser
-      ? signedInUser?.name
+      ? signedInName
       : name;
 
     if (attribution) {
       setQuote({ text, attribution })
     }
-  }, [message, signedInUser?.name, name])
+  }, [message, signedInName, name])
 
   const isTextBubble = !!message && message.message.type === 'chat-text';
 
@@ -763,7 +768,7 @@ const ChatMessage = ({
         <MessageReceipt
           personUuid={personUuid}
           deliveredAt={deliveredAt}
-          hasGold={!!signedInUser?.hasGold}
+          hasGold={hasGold}
           pressToggle={isTimestampShown}
         />
       }

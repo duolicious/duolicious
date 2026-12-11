@@ -1,8 +1,12 @@
 import { Appearance, StatusBar } from 'react-native';
 import { useEffect } from 'react';
-import { notify, useDerivedEvent } from '../events/events';
+import { lastEvent, listen, notify, useDerivedEvent } from '../events/events';
 import { appThemePreference as kvAppThemePreference } from '../kv-storage/app-theme';
-import { useHasGold } from '../events/signed-in-user';
+import {
+  getSignedInUser,
+  listenSignedInUser,
+  useHasGold,
+} from '../events/signed-in-user';
 import { assertNever } from '../util/util';
 
 type AppThemeName = 'light' | 'dark';
@@ -115,9 +119,9 @@ const APP_THEME: AppThemes = {
   }
 };
 
-const PREFERENCE_EVENT_KEY = 'updated-theme-preference';
+const EVENT_KEY = 'updated-theme';
 
-const DEVICE_THEME_EVENT_KEY = 'updated-device-theme';
+const PREFERENCE_EVENT_KEY = 'updated-theme-preference';
 
 const setAppBarStyle = (appThemeName: AppThemeName) => {
   if (appThemeName === 'dark') {
@@ -133,33 +137,45 @@ const setAppBarStyle = (appThemeName: AppThemeName) => {
   StatusBar.setBackgroundColor('transparent');
 };
 
-const deviceAppThemeName = (): AppThemeName =>
-  Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+const goldAppThemePreference = (
+  hasGold: boolean,
+  preference: AppThemePreference | undefined,
+): AppThemePreference => hasGold ? preference ?? 'light' : 'light';
 
-const useAppThemePreference = (): AppThemePreference => {
-  const hasGold = useHasGold();
+const publishAppThemeName = () => {
+  const preference = goldAppThemePreference(
+    getSignedInUser()?.hasGold ?? false,
+    lastEvent<AppThemePreference>(PREFERENCE_EVENT_KEY),
+  );
 
-  const preference = useDerivedEvent<AppThemePreference, AppThemePreference>(
-    PREFERENCE_EVENT_KEY,
+  const appThemeName = preference !== 'system'
+    ? preference
+    : Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
+
+  notify<AppThemeName>(EVENT_KEY, appThemeName);
+
+  setAppBarStyle(appThemeName);
+};
+
+const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
+  const appThemeName = useDerivedEvent<AppThemeName, AppThemeName>(
+    EVENT_KEY,
     (v) => v ?? 'light',
     [],
   );
 
-  return hasGold ? preference : 'light';
+  return { appThemeName, appTheme: APP_THEME[appThemeName] };
 };
 
-const useAppTheme = (): { appThemeName: AppThemeName, appTheme: AppTheme } => {
-  const preference = useAppThemePreference();
+const useAppThemePreference = (): AppThemePreference => {
+  const hasGold = useHasGold();
 
-  const deviceThemeName = useDerivedEvent<AppThemeName, AppThemeName>(
-    DEVICE_THEME_EVENT_KEY,
-    (v) => v ?? deviceAppThemeName(),
-    [],
-  );
+  const preference = useDerivedEvent<
+    AppThemePreference,
+    AppThemePreference | undefined
+  >(PREFERENCE_EVENT_KEY, (v) => v, []);
 
-  const appThemeName = preference === 'system' ? deviceThemeName : preference;
-
-  return { appThemeName, appTheme: APP_THEME[appThemeName] };
+  return goldAppThemePreference(hasGold, preference);
 };
 
 const setAppThemePreference = (preference: AppThemePreference) => {
@@ -169,23 +185,22 @@ const setAppThemePreference = (preference: AppThemePreference) => {
 };
 
 const useAppThemeLoader = () => {
-  const { appThemeName } = useAppTheme();
-
   useEffect(() => {
+    const deviceSubscription = Appearance.addChangeListener(publishAppThemeName);
+
+    const unlisteners = [
+      listen(PREFERENCE_EVENT_KEY, publishAppThemeName),
+      listenSignedInUser(publishAppThemeName),
+      () => deviceSubscription.remove(),
+    ];
+
     kvAppThemePreference().then((p) =>
       notify<AppThemePreference>(PREFERENCE_EVENT_KEY, p));
+
+    publishAppThemeName();
+
+    return () => unlisteners.forEach((unlisten) => unlisten());
   }, []);
-
-  useEffect(() => {
-    const subscription = Appearance.addChangeListener(() =>
-      notify<AppThemeName>(DEVICE_THEME_EVENT_KEY, deviceAppThemeName()));
-
-    return () => subscription.remove();
-  }, []);
-
-  useEffect(() => {
-    setAppBarStyle(appThemeName);
-  }, [appThemeName]);
 };
 
 export {

@@ -45,12 +45,16 @@ const useSignedInUser = () => {
   return [value, setSignedInUser] as const;
 };
 
+const listenSignedInUser = (
+  listener: (signedInUser: SignedInUser | undefined) => void,
+) => listen<SignedInUser | undefined>(EVENT_KEY, listener);
+
+const useDerivedSignedInUser = <U,>(
+  derive: (signedInUser: SignedInUser | undefined) => U,
+): U => useDerivedEvent<SignedInUser | undefined, U>(EVENT_KEY, derive, []);
+
 const useHasGold = (): boolean =>
-  useDerivedEvent<SignedInUser | undefined, boolean>(
-    EVENT_KEY,
-    (signedInUser) => signedInUser?.hasGold ?? false,
-    [],
-  );
+  useDerivedSignedInUser((signedInUser) => signedInUser?.hasGold ?? false);
 
 const isWebLoggedOut = (): boolean =>
   Platform.OS === 'web' && !getSignedInUser();
@@ -64,7 +68,9 @@ export {
   SignedInUser,
   getSignedInUser,
   setSignedInUser,
+  listenSignedInUser,
   useSignedInUser,
+  useDerivedSignedInUser,
   useHasGold,
   isWebLoggedOut,
   useIsWebLoggedOut,

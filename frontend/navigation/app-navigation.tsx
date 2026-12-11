@@ -26,7 +26,7 @@ import { maybeShowSatisfactionSurveyOnAppOpen } from '../components/modal/satisf
 import {
   getSignedInUser,
   isWebLoggedOut,
-  useSignedInUser,
+  useDerivedSignedInUser,
 } from '../events/signed-in-user';
 import { useNotificationObserverOnMobile } from '../notifications/mobile';
 import { useWebPushMessageListenerOnWeb } from '../notifications/web-push';
@@ -45,7 +45,8 @@ const useAppNavigation = (
   linking: AppLinking,
   navigationContainerRef: AppNavigationContainerRef,
 ): AppNavigation => {
-  const [signedInUser] = useSignedInUser();
+  const personUuid = useDerivedSignedInUser(
+    (signedInUser) => signedInUser?.personUuid);
   const pendingPostLoginStateRef = useRef<PartialState<NavigationState> | null>(null);
 
   // Centralised post-sign-in redirect. Runs both when `signedInUser` changes
@@ -111,13 +112,13 @@ const useAppNavigation = (
     // On sign-out drop any remaining pending state so a stale entry from
     // this session can't latch onto a subsequent sign-in as a different
     // user on the same browser.
-    if (!signedInUser) {
+    if (!personUuid) {
       pendingPostLoginStateRef.current = null;
     } else {
       applyPostSignInRedirect();
     }
     recomputeSignUpBanner();
-  }, [signedInUser?.personUuid, applyPostSignInRedirect, recomputeSignUpBanner]);
+  }, [personUuid, applyPostSignInRedirect, recomputeSignUpBanner]);
 
   const onNavigationStateChange = useCallback(async (state: NavigationState) => {
     if (!state) return;
