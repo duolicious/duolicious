@@ -43,7 +43,6 @@ from serviceshared.antiabuse.antispam.phonenumberdetector import detect_phone_nu
 from serviceshared.antiabuse.antispam.solicitation import has_solicitation
 from serviceshared.util import human_readable_size_metric
 from service.api.duohash import md5
-from serviceshared.verification.agerules import AgeCheckMethod
 
 register_heif_opener()
 
@@ -805,8 +804,8 @@ class PostLeaveClub(BaseModel):
     name: ClubName
 
 
-class PostAgeCheck(BaseModel):
-    method: AgeCheckMethod
+class PostAgeCheckClaim(BaseModel):
+    claim_token: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
 
 class PostFeedback(BaseModel):

@@ -34,7 +34,7 @@ const useMaxBrightness = (isOn: boolean) => {
 
 const LivenessModal = () => {
   const [session, setSession] = useState<LivenessSession | null>(null);
-  const { appThemeName } = useAppTheme();
+  const { appTheme } = useAppTheme();
 
   useEffect(() => {
     return listenLivenessSession((s) => setSession(s ?? null));
@@ -55,7 +55,7 @@ const LivenessModal = () => {
     <VerificationModalFrame onPressClose={() => onMessage({ type: 'cancel' })}>
       <LivenessView
         session={session}
-        themeName={appThemeName}
+        theme={appTheme}
         onMessage={onMessage}
       />
     </VerificationModalFrame>

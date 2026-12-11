@@ -1,4 +1,4 @@
-import type { AppThemeName } from '../app-theme/app-theme';
+import type { AppTheme } from '../app-theme/app-theme';
 
 type LivenessSession = {
   session_id: string
@@ -18,7 +18,7 @@ type LivenessMessage =
 
 type LivenessViewProps = {
   session: LivenessSession
-  themeName: AppThemeName
+  theme: AppTheme
   onMessage: (message: LivenessMessage) => void
 };
 

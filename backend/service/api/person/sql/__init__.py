@@ -2547,19 +2547,13 @@ SELECT
         WHERE person_id = %(person_id)s
     ) AS verified_photos,
     verification_job.status,
-    verification_job.message,
-    location.country_code,
-    location.subdivision_code
+    verification_job.message
 FROM
     person
 LEFT JOIN
     verification_job
 ON
     verification_job.person_id = person.id
-LEFT JOIN
-    location
-ON
-    location.long_friendly = person.location_long_friendly
 WHERE
     person.id = %(person_id)s
 """

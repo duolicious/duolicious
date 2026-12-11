@@ -501,7 +501,7 @@ To verify your photos, your face should be in at least one profile pic.
 
 `}
     <DefaultText disableTheme style={{ fontSize: 12 }}>
-      By continuing, you agree to us checking a video of your face with Amazon Web Services and AI, as described in our {}
+      By continuing, you agree to us checking a video of your face to verify you, as described in our {}
       <LinkText
         disableTheme
         href="https://duolicious.app/privacy#verification-selfies"

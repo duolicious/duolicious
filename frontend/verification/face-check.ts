@@ -18,11 +18,6 @@ import { LivenessMessage, LivenessViewProps } from './liveness-session';
 
 const CDN = 'https://cdn.liveness.rekognition.amazonaws.com/face-detection';
 
-const THEMES = {
-  light: { background: '#ffffff', text: '#000000' },
-  dark: { background: '#1a1a1e', text: '#ffffff' },
-};
-
 type Point = [number, number];
 
 type DetectedFace = {
@@ -146,10 +141,9 @@ const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const startFaceCheck = (
   container: HTMLElement,
-  { session, themeName }: Omit<LivenessViewProps, 'onMessage'>,
+  { session, theme }: Omit<LivenessViewProps, 'onMessage'>,
   onMessage: (message: LivenessMessage) => void,
 ) => {
-  const theme = THEMES[themeName];
   const challengeId = uuid();
 
   const root = document.createElement('div');
@@ -163,7 +157,7 @@ const startFaceCheck = (
     flex: '1 1 0',
     minHeight: '0',
     overflow: 'hidden',
-    backgroundColor: theme.background,
+    backgroundColor: theme.primaryColor,
   });
   for (const layer of [video, canvas, flash]) {
     Object.assign(layer.style, {
@@ -183,10 +177,10 @@ const startFaceCheck = (
     padding: '6px 14px',
     borderRadius: '999px',
     whiteSpace: 'nowrap',
-    backgroundColor: theme.background,
+    backgroundColor: theme.primaryColor,
     fontFamily: 'MontserratRegular, sans-serif',
     fontSize: '18px',
-    color: theme.text,
+    color: theme.secondaryColor,
   });
   video.muted = true;
   video.playsInline = true;
@@ -259,7 +253,7 @@ const startFaceCheck = (
     canvas.width = canvas.clientWidth;
     canvas.height = canvas.clientHeight;
     const { scale, left, top } = videoLayout();
-    context.fillStyle = theme.background;
+    context.fillStyle = theme.primaryColor;
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.beginPath();
     context.ellipse(
@@ -274,7 +268,7 @@ const startFaceCheck = (
     context.globalCompositeOperation = 'destination-out';
     context.fill();
     context.globalCompositeOperation = 'source-over';
-    context.strokeStyle = theme.text;
+    context.strokeStyle = theme.secondaryColor;
     context.lineWidth = 3;
     context.stroke();
   };

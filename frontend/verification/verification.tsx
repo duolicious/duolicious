@@ -2,7 +2,6 @@ import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { delay } from '../util/util';
 import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
-import { AgeCheckMethod } from './age-check';
 import { markSearchResultsStale } from '../events/stale-search-results';
 import { notifyVerificationSucceeded } from '../events/verification-succeeded';
 
@@ -23,13 +22,11 @@ type VerificationEvent = {
   ethnicity?: boolean
   status?: VerificationStatus
   message?: string
-  ageCheckMethods?: AgeCheckMethod[]
 };
 
 type GetVerificationResponse = {
   status?: VerificationStatus
   message?: string
-  age_check_methods?: AgeCheckMethod[]
   verified_photos?: {
     [position: string]: boolean
   }
@@ -101,7 +98,6 @@ const verificationWatcher = async () => {
       gender: response.json.verified_gender,
       age: response.json.verified_age,
       ethnicity: response.json.verified_ethnicity,
-      ageCheckMethods: response.json.age_check_methods,
     });
 
     if (response.json.status === 'success') {

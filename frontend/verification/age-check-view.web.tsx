@@ -1,27 +1,13 @@
-import { useEffect } from 'react';
+import { Suspense, lazy } from 'react';
+import { AgeCheckViewProps } from './age-check-session';
 
-const AgeCheckView = ({ url, onDone }: { url: string, onDone: () => void }) => {
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (
-        event.origin === new URL(url).origin &&
-        event.data?.eventType === 'Verification.Result'
-      ) {
-        onDone();
-      }
-    };
+const KidAgeCheck = lazy(() =>
+  import('./kid-age-check').then((module) => ({ default: module.KidAgeCheck })));
 
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [url, onDone]);
-
-  return (
-    <iframe
-      src={url}
-      allow="camera"
-      style={{ flex: 1, border: 'none', width: '100%' }}
-    />
-  );
-};
+const AgeCheckView = (props: AgeCheckViewProps) => (
+  <Suspense fallback={null}>
+    <KidAgeCheck {...props} />
+  </Suspense>
+);
 
 export { AgeCheckView };

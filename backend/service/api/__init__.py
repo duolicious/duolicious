@@ -584,14 +584,24 @@ async def post_liveness_verify(
 
 @app.post('/age-check')
 async def post_age_check(
-    req: t.PostAgeCheck,
     s: t.SessionInfo = Depends(session()),
     _limited: None = Depends(ip_and_account_rate_limit(
         verify_rate_limit,
         scope="age-check",
     )),
 ) -> object:
-    return await agecheck.post_age_check(s, req)
+    return await agecheck.post_age_check(s)
+
+@app.post('/age-check/claim')
+async def post_age_check_claim(
+    req: t.PostAgeCheckClaim,
+    s: t.SessionInfo = Depends(session()),
+    _limited: None = Depends(ip_and_account_rate_limit(
+        verify_rate_limit,
+        scope="age-check-claim",
+    )),
+) -> object:
+    return await agecheck.post_age_check_claim(s, req)
 
 @app.post('/age-check/finish')
 async def post_age_check_finish(

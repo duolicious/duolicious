@@ -93,7 +93,6 @@ import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-mo
 import { isMobile } from '../util/util';
 import { listenLivenessResult } from '../verification/liveness';
 import {
-  AgeCheckMethod,
   AgeCheckResult,
   finishAgeCheck,
   listenAgeCheckClosed,
@@ -820,11 +819,6 @@ const VerificationText = ({
   );
 };
 
-const AGE_CHECK_METHOD_LABELS: Record<AgeCheckMethod, string> = {
-  'id': 'Scan your ID',
-  'credit-card': 'Use a credit card',
-};
-
 const onAgeCheckResult = (result: AgeCheckResult | undefined) => {
   if (result?.status === 'queued') {
     notifyUpdatedVerification({ status: 'enqueued', message: result.message });
@@ -851,17 +845,14 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   const [numChecks, setNumChecks] = useState(3);
   const [verifiedThings, setVerifiedThings] = useState<string[]>([]);
   const [unverifiedThings, setUnverifiedThings] = useState<string[]>([]);
-  const [ageCheckMethods, setAgeCheckMethods] = useState<AgeCheckMethod[]>([]);
-  const [ageCheckMethodIndex, setAgeCheckMethodIndex] = useState(0);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
 
   const isDone = status === 'success' || status === 'failure';
-  const ageCheckMethod = ageCheckMethods[ageCheckMethodIndex];
 
   const submit = useCallback(async () => {
-    if (status === 'age-check' && ageCheckMethod) {
+    if (status === 'age-check') {
       props.setIsLoading(true);
-      onAgeCheckResult(await startAgeCheck(ageCheckMethod));
+      onAgeCheckResult(await startAgeCheck());
       props.setIsLoading(false);
       return;
     }
@@ -869,7 +860,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     if (isDone) {
       props.onSubmitSuccess();
     }
-  }, [isDone, status, ageCheckMethod]);
+  }, [isDone, status]);
 
   useImperativeHandle(ref, () => ({ submit }), [submit]);
 
@@ -898,10 +889,6 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     setStatus(status);
     setMessage(message);
     setNumChecks((n) => n + 1);
-
-    if (e.ageCheckMethods) {
-      setAgeCheckMethods(e.ageCheckMethods);
-    }
 
     const filter = (item: string | null): item is string => item !== null;
 
@@ -1004,18 +991,6 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
               {message}
             </DefaultText>
           </View>
-          <VerticalButtonGroup
-            buttons={ageCheckMethods.map((m) => AGE_CHECK_METHOD_LABELS[m])}
-            selectedIndex={ageCheckMethodIndex}
-            onPress={setAgeCheckMethodIndex}
-            containerStyle={{
-              marginTop: 0,
-              marginLeft: 0,
-              marginRight: 0,
-              marginBottom: 0,
-              borderRadius: 10,
-            }}
-          />
           <DefaultText
             style={{
               color: appTheme.hintColor,

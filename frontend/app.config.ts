@@ -32,6 +32,8 @@ const config: ExpoConfig = {
     audioUrl: process.env.DUO_AUDIO_URL,
     statusUrl: process.env.DUO_STATUS_URL,
     livenessPageUrl: process.env.DUO_LIVENESS_PAGE_URL,
+    kidPublishableKey: process.env.DUO_KID_PUBLISHABLE_KEY,
+    kidFrontendApiUrl: process.env.DUO_KID_FRONTEND_API_URL,
     inviteUrl: process.env.DUO_INVITE_URL,
     partnerUrl: process.env.DUO_PARTNER_URL,
     webVersion: process.env.DUO_WEB_VERSION,

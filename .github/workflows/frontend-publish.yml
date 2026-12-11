@@ -75,6 +75,8 @@ jobs:
           DUO_APPLE_WEB_CLIENT_ID: app.duolicious.web
           DUO_APPLE_REDIRECT_URI: https://api.duolicious.app/auth/apple/callback
           DUO_WEB_PUSH_VAPID_PUBLIC_KEY: BJx_Sk1NPo2v0FLbd3QSrJHe0Q5xZxUEJGVvDMUVn4DKDRaTkDeZsfkDN_hxtLYWd2gbqYt0TD_gqVDwmODoO0E
+          DUO_KID_PUBLISHABLE_KEY: kgp_live_nawlbh46ppaaafdfiz6tzlxwl55vqc2ssgz4534xqocybknc7dp6stnid7xptpi
+          DUO_KID_FRONTEND_API_URL: https://kai-api.k-id.com/fapi/v1
       # The app build serves duolicious.app: the duolicious-website
       # Pages project has the apex domain attached, and publishing the app
       # there is what replaced the old static website (see the website
