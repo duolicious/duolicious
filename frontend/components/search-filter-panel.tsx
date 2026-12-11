@@ -109,7 +109,7 @@ const PanelCheckChips = ({ input }: { input: OptionGroupCheckChips }) => {
         )}
       </CheckChips>
       {isInvalid &&
-        <DefaultText style={styles.invalid}>
+        <DefaultText role="alert" style={styles.invalid}>
           You need to select at least one option
         </DefaultText>
       }

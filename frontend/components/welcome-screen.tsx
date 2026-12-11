@@ -887,6 +887,8 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
             Use email
           </PrimaryAuthButton>
           <DefaultText
+            role="alert"
+            aria-hidden={loginStatus === ""}
             style={{
               alignSelf: 'center',
               marginTop: 5,
@@ -1059,6 +1061,8 @@ const EmailScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParamLi
             autoFocus={Platform.OS !== 'ios'}
           />
           <DefaultText
+            role="alert"
+            aria-hidden={loginStatus === ""}
             style={{
               alignSelf: 'center',
               marginTop: 5,
