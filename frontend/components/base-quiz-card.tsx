@@ -95,6 +95,8 @@ interface Props {
 
   initialPosition?: Direction
 
+  'aria-hidden'?: boolean
+
   leftComponent?: JSX.Element
   rightComponent?: JSX.Element
   downComponent?: JSX.Element
@@ -308,6 +310,7 @@ const BaseQuizCard = forwardRef(
       swipeThreshold = settings.swipeThreshold,
       containerStyle,
       initialPosition,
+      'aria-hidden': ariaHidden,
       leftComponent,
       rightComponent,
       downComponent
@@ -500,6 +503,7 @@ const BaseQuizCard = forwardRef(
     return (
       <Animated.View
         {...panResponder.panHandlers}
+        aria-hidden={ariaHidden}
         style={[
           noSelect,
           grabCursor(isDragging),

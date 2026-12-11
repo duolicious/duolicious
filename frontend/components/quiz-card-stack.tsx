@@ -776,6 +776,7 @@ const QuizCardStack_ = ({
           if (card.isFetched) {
             return <QuizCardMemo
               key={`${card.questionNumber}-quiz-card`}
+              aria-hidden={card !== card2}
               initialPosition={card.swipeDirection}
               preventSwipe={
                 locked && card === card2
