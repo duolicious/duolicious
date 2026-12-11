@@ -4,12 +4,13 @@ import { Star } from 'react-native-feather';
 import { japi } from '../../api/api';
 import {
   SatisfactionSurveyModal,
-  countQaAnswerForSatisfactionSurvey,
+  countQaAnswerForFeedbackPrompts,
   maybeShowSatisfactionSurvey,
   maybeShowSatisfactionSurveyOnAppOpen,
   resetSatisfactionSurvey,
 } from './satisfaction-survey-modal';
 import { delay } from '../../util/util';
+import { maybeRequestReview } from '../../store-review/store-review';
 
 jest.mock('../logo/logo-activity-indicator', () => ({
   LogoActivityIndicator: () => null,
@@ -19,6 +20,10 @@ let mockPersonUuid = 'me';
 
 jest.mock('../../events/signed-in-user', () => ({
   getSignedInUser: () => ({ personUuid: mockPersonUuid }),
+}));
+
+jest.mock('../../store-review/store-review', () => ({
+  maybeRequestReview: jest.fn(),
 }));
 
 jest.mock('../../api/api', () => ({
@@ -167,15 +172,18 @@ describe('SatisfactionSurveyModal', () => {
   it('asks after 25 Q&A answers by the same person', async () => {
     serverAnswers(false);
 
-    Array.from({ length: 10 }).forEach(countQaAnswerForSatisfactionSurvey);
+    Array.from({ length: 10 }).forEach(countQaAnswerForFeedbackPrompts);
     resetSatisfactionSurvey();
-    Array.from({ length: 24 }).forEach(countQaAnswerForSatisfactionSurvey);
+    Array.from({ length: 24 }).forEach(countQaAnswerForFeedbackPrompts);
     await delay(1100);
 
     expect(mockJapi).not.toHaveBeenCalled();
+    expect(maybeRequestReview).not.toHaveBeenCalled();
 
-    countQaAnswerForSatisfactionSurvey();
+    countQaAnswerForFeedbackPrompts();
     await delay(1100);
+
+    expect(maybeRequestReview).toHaveBeenCalledTimes(1);
 
     expect(mockJapi).toHaveBeenCalledWith(
       'post', '/satisfaction-survey', { moment: 'qa answers' }, { maxRetries: 0 });

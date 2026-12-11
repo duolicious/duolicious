@@ -672,6 +672,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       maybeRequestReview(1000);
       maybeShowSatisfactionSurvey('mutual conversation');
     } else if (isIntroReply) {
+      maybeRequestReview(1000);
       maybeShowSatisfactionSurvey('intro reply');
     }
   }, [personUuid]);
