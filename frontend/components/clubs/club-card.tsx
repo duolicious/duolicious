@@ -46,7 +46,6 @@ import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { SheetScrollView } from '../modal/modal-bottom-sheet';
 import { showPointOfSale } from '../modal/point-of-sale-modal';
 import { notifyErrorToast, notifyLinkCopiedToast } from '../toast';
-import { maybeRequestReview } from '../../store-review/store-review';
 import { maybeShowSatisfactionSurvey } from '../modal/satisfaction-survey-modal';
 import { onNextReturn } from '../../util/on-next-return';
 
@@ -61,7 +60,6 @@ const onPressInvite = (clubName: string) => async () => {
     `${INVITE_URL}/${encodeURIComponent(clubName)}`);
   notifyLinkCopiedToast('Invite Link Copied!');
   onNextReturn(() => {
-    maybeRequestReview(1000);
     maybeShowSatisfactionSurvey('club invite');
   });
 };

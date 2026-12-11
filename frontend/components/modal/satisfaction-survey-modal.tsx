@@ -11,6 +11,7 @@ import { japi } from '../../api/api';
 import { listen, notify } from '../../events/events';
 import { getSignedInUser } from '../../events/signed-in-user';
 import { delay } from '../../util/util';
+import { maybeRequestReview } from '../../store-review/store-review';
 
 type SatisfactionSurveyMoment =
   | 'mutual conversation'
@@ -26,7 +27,7 @@ const EVENT = 'satisfaction-survey';
 
 const MIN_MS_OPEN_BEFORE_APP_OPEN_SURVEY = 20000;
 
-const QA_ANSWERS_BEFORE_SURVEY = 25;
+const QA_ANSWERS_BEFORE_FEEDBACK_PROMPTS = 25;
 
 const APP_OPENED_AT = Date.now();
 
@@ -70,10 +71,11 @@ const maybeShowSatisfactionSurveyOnAppOpen = () => {
   maybeShowSatisfactionSurvey('app open');
 };
 
-const countQaAnswerForSatisfactionSurvey = () => {
+const countQaAnswerForFeedbackPrompts = () => {
   qaAnswersThisVisit++;
 
-  if (qaAnswersThisVisit === QA_ANSWERS_BEFORE_SURVEY) {
+  if (qaAnswersThisVisit === QA_ANSWERS_BEFORE_FEEDBACK_PROMPTS) {
+    maybeRequestReview(1000);
     maybeShowSatisfactionSurvey('qa answers');
   }
 };
@@ -217,7 +219,7 @@ const SatisfactionSurveyModal = () => {
 
 export {
   SatisfactionSurveyModal,
-  countQaAnswerForSatisfactionSurvey,
+  countQaAnswerForFeedbackPrompts,
   maybeShowSatisfactionSurvey,
   maybeShowSatisfactionSurveyOnAppOpen,
   resetSatisfactionSurvey,
