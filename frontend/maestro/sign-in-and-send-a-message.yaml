@@ -4,6 +4,9 @@ appId: app.duolicious
     clearState: true
     permissions:
       all: allow
+- extendedWaitUntil:
+    visible: Use email
+    timeout: 60000
 - tapOn: Use email
 - tapOn: you@example.com
 - inputText: avery@example.com
