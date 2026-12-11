@@ -169,6 +169,8 @@ const PanelRangeSlider = ({ og, input, isBasic }: {
             max === sliderMax ? null : max,
           )}
           scale={scale}
+          title={og.title}
+          units={input.rangeSlider}
         />
       </View>
     </>
@@ -203,6 +205,8 @@ const PanelSlider = ({ og, input, isBasic }: {
           onValuesChange={([v]) => setValue(v)}
           onSlidingComplete={([v]) => slider.submit(isUnlimited(v) ? null : v)}
           scale={slider.scale}
+          title={og.title}
+          units={slider}
         />
       </View>
       {slider.toggle &&

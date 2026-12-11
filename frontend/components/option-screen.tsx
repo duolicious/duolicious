@@ -249,6 +249,8 @@ const Slider = forwardRef((props: InputProps<OptionGroupSlider>, ref) => {
         hollow={[isUnlimited]}
         onValuesChange={([v]) => setValue(v)}
         scale={slider.scale}
+        title={props.title}
+        units={slider}
       />
       {toggle &&
         <View
@@ -768,6 +770,8 @@ const RangeSlider = forwardRef((props: InputProps<OptionGroupRangeSlider>, ref) 
         hollow={[values[0] === sliderMin, values[1] === sliderMax]}
         onValuesChange={setValues}
         scale={rangeSlider.scale}
+        title={props.title}
+        units={rangeSlider}
       />
       <ButtonWithCenteredText
         onPress={() => setValues([sliderMin, sliderMax])}
