@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
-import { reportMemberExposure } from '../../../api/experiments';
 import { Inbox, Conversation, getInbox } from '../index';
 import {
   lastEvent,
@@ -9,7 +7,6 @@ import {
   notify,
   useDerivedEvent,
 } from '../../../events/events';
-import { getSignedInUser } from '../../../events/signed-in-user';
 import {
   InboxOrder,
   inboxApplySearchFilters,
@@ -48,85 +45,12 @@ const getSection = (
   }
 };
 
-const LAST_PERSON_ID_BEFORE_INTRO_TEST = 402440;
-
-const LAST_PERSON_ID_IN_INTRO_TEST = 408449;
-
 type SortOption = { order: InboxOrder, label: string };
 
-const UNTREATED_SORT_OPTIONS: SortOption[] = [
+const SORT_OPTIONS: SortOption[] = [
   { order: 'match', label: 'Best Matches First' },
   { order: 'latest', label: 'Latest First' },
 ];
-
-const INTRO_TEST_EXPERIMENT = 'inbox-sort';
-
-// Exposures weren't reported when the test began. Members who joined before
-// they were are left out, because they'd only be reported if they came back,
-// which those the test drove away wouldn't.
-const LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES = 405279;
-
-type IntroTestVariant = 'control' | 'intros-matches-newest' | 'intros-newest';
-
-const INTRO_TEST_VARIANTS: IntroTestVariant[] = [
-  'intros-matches-newest',
-  'control',
-  'intros-newest',
-  'control',
-];
-
-const INTRO_TEST_SORT_OPTIONS: Record<IntroTestVariant, SortOption[]> = {
-  'control': UNTREATED_SORT_OPTIONS,
-  'intros-matches-newest': [
-    { order: 'intro', label: 'Top Intros' },
-    { order: 'match', label: 'Top Matches' },
-    { order: 'latest', label: 'Newest' },
-  ],
-  'intros-newest': [
-    { order: 'intro', label: 'Top Intros' },
-    { order: 'latest', label: 'Newest' },
-  ],
-};
-
-// The variant of whoever is signed in, or null if they aren't in the test
-const getIntroTestVariant = (): IntroTestVariant | null => {
-  const personId = getSignedInUser()?.personId ?? 1;
-
-  const isInIntroTest =
-    Platform.OS === 'web' &&
-    personId > LAST_PERSON_ID_BEFORE_INTRO_TEST &&
-    personId <= LAST_PERSON_ID_IN_INTRO_TEST;
-
-  return isInIntroTest
-    ? INTRO_TEST_VARIANTS[personId % INTRO_TEST_VARIANTS.length]
-    : null;
-};
-
-const getSortOptions = (): SortOption[] => {
-  const variant = getIntroTestVariant();
-
-  return variant ? INTRO_TEST_SORT_OPTIONS[variant] : UNTREATED_SORT_OPTIONS;
-};
-
-// Someone is exposed to the test once they're shown the inbox's sort options,
-// whichever group they're in and whether or not they have any intros to sort:
-// the options alone might put them off. The options are shown above intros
-// and chats once the inbox has loaded. Counting everyone who signs up instead
-// would dilute the test with people who never opened their inbox.
-const reportIntroTestExposure = (
-  section: Section,
-  conversations: string[] | null,
-): void => {
-  const signedInUser = getSignedInUser();
-  const variant = getIntroTestVariant();
-
-  if (signedInUser === undefined || variant === null) return;
-  if (signedInUser.personId <= LAST_PERSON_ID_BEFORE_INTRO_TEST_EXPOSURES) return;
-  if (section !== 'intros' && section !== 'chats') return;
-  if (conversations === null) return;
-
-  reportMemberExposure(signedInUser.personUuid, INTRO_TEST_EXPERIMENT, variant);
-};
 
 /**
  * React hook that returns the list of `personUuid`s for the conversations
@@ -180,11 +104,6 @@ const sortConversations = (
       ], [
         +a.lastMessageTimestamp,
       ]);
-    } else if (section === 'intros' && sortBy === 'intro') {
-      return compareArrays(
-        [filterRank(b), b.introScore ?? -1, b.matchPercentage, +b.lastMessageTimestamp],
-        [filterRank(a), a.introScore ?? -1, a.matchPercentage, +a.lastMessageTimestamp],
-      );
     } else if (section === 'intros' && sortBy === 'match') {
       return compareArrays(
         [filterRank(b), b.matchPercentage, +b.lastMessageTimestamp],
@@ -295,7 +214,6 @@ const useInboxSettings = (): InboxSettings => {
 };
 
 type ConversationsState = InboxSettings & {
-  sortOptions: SortOption[]
   sortByIndex: number
   conversations: string[] | null
   numIntrosWithinFilters: number | null
@@ -308,19 +226,17 @@ const withComputedConversations = (
 ): ConversationsState => {
   const section = getSection(
     settings.sectionIndex, settings.showArchive, settings.showHidden);
-  const sortOptions = getSortOptions();
   const sortByIndex = Math.max(
-    0, sortOptions.findIndex((option) => option.order === settings.sortBy));
+    0, SORT_OPTIONS.findIndex((option) => option.order === settings.sortBy));
 
   const computed = computeConversationIds(
     inbox,
     section,
-    sortOptions[sortByIndex].order,
+    SORT_OPTIONS[sortByIndex].order,
     settings.applySearchFilters);
 
   return {
     ...settings,
-    sortOptions,
     sortByIndex,
     conversations: computed?.ids ?? null,
     numIntrosWithinFilters: computed?.numIntrosWithinFilters ?? null,
@@ -346,20 +262,13 @@ const useConversations = (): ConversationsState => {
     return listen<Inbox | null>('inbox', update);
   }, [settings]);
 
-  useEffect(() => {
-    reportIntroTestExposure(
-      getSection(state.sectionIndex, state.showArchive, state.showHidden),
-      state.conversations);
-  }, [state]);
-
   return state;
 };
 
 export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
+  SORT_OPTIONS,
   computeConversationIds,
-  getSortOptions,
-  reportIntroTestExposure,
   resetInboxSettings,
   setInboxSettings,
   sortConversations,
