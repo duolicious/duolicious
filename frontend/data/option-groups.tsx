@@ -485,7 +485,7 @@ const verificationLevel = [
   'Photos',
 ];
 
-const offOn = [
+const darkModeOptions = [
   'Off',
   'On',
   'Same as device',
@@ -1115,7 +1115,7 @@ const themePickerOptionGroups: OptionGroup<OptionGroupThemePicker | OptionGroupB
     },
     input: {
       buttons: {
-        values: offOn,
+        values: darkModeOptions,
         submit: async (input: 'On' | 'Off' | 'Same as device') => {
           const { hasGold = false } = getSignedInUser() ?? {};
           if (!hasGold) {
