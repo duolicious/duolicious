@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LIVENESS_PATH } from './liveness-path';
 import type { LivenessPageProps, LivenessPageReady } from './liveness-page';
 
@@ -16,24 +16,26 @@ const LivenessFrame = <Message,>({
   onMessage: (message: Message) => void
 }) => {
   const frame = useRef<HTMLIFrameElement>(null);
+  const [channel] = useState(() => new MessageChannel());
 
   useEffect(() => {
-    const listener = (event: MessageEvent<Message | LivenessPageReady>) => {
-      const page = frame.current?.contentWindow;
-      if (!page || event.source !== page || event.origin !== location.origin) {
-        return;
-      }
+    const listener = (event: MessageEvent<Message>) => onMessage(event.data);
+    channel.port1.addEventListener('message', listener);
+    channel.port1.start();
+    return () => channel.port1.removeEventListener('message', listener);
+  }, [onMessage]);
 
-      if (isReady(event.data)) {
-        page.postMessage(props, location.origin);
-      } else {
-        onMessage(event.data);
+  useEffect(() => {
+    const listener = (event: MessageEvent<unknown>) => {
+      const page = frame.current?.contentWindow;
+      if (page && event.origin === location.origin && isReady(event.data)) {
+        page.postMessage(props, location.origin, [channel.port2]);
       }
     };
 
     window.addEventListener('message', listener);
     return () => window.removeEventListener('message', listener);
-  }, [props, onMessage]);
+  }, [props]);
 
   return (
     <iframe
