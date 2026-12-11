@@ -49,6 +49,7 @@ import {
   OptionGroupPhotos,
   basicsOptionGroups,
   cancelGoldOptionGroups,
+  darkModeOptions,
   deactivationOptionGroups,
   deletionOptionGroups,
   generalSettingsOptionGroups,
@@ -91,7 +92,7 @@ import { WEB_VERSION } from '../env/env';
 import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import { showFeedbackModal } from './modal/feedback-modal';
-import { useAppTheme } from '../app-theme/app-theme';
+import { useAppTheme, useAppThemePreference } from '../app-theme/app-theme';
 import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
@@ -558,7 +559,7 @@ const Options = ({ navigation, data }: {
     'error' | 'loading' | 'ok'
   >('ok');
   const [signedInUser] = useSignedInUser();
-  const { appThemeName } = useAppTheme();
+  const appThemePreference = useAppThemePreference();
 
   const withCurrent = (
     og: OptionGroup<OptionGroupInputs>,
@@ -572,7 +573,8 @@ const Options = ({ navigation, data }: {
     }
     if (og.title === 'Dark Mode' && isOptionGroupButtons(og.input)) {
       return _.merge({}, og, { input: { buttons: {
-        currentValue: appThemeName === 'dark' ? 'On' : 'Off',
+        currentValue: darkModeOptions.find(
+          (o) => o.preference === appThemePreference)?.label,
       } } });
     }
     if (og.title === 'Height' && isOptionGroupSlider(og.input)) {
