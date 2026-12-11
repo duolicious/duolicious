@@ -59,10 +59,8 @@ const useHasGold = (): boolean =>
 const isWebLoggedOut = (): boolean =>
   Platform.OS === 'web' && !getSignedInUser();
 
-const useIsWebLoggedOut = (): boolean => {
-  const [signedInUser] = useSignedInUser();
-  return Platform.OS === 'web' && !signedInUser;
-};
+const useIsWebLoggedOut = (): boolean =>
+  useDerivedSignedInUser((signedInUser) => Platform.OS === 'web' && !signedInUser);
 
 export {
   SignedInUser,

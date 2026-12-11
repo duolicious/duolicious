@@ -69,7 +69,12 @@ import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
 import { resetUserScopedClientState } from '../navigation/reset-client-state';
 import { api, japi, ApiResponse } from '../api/api';
-import { useSignedInUser, setSignedInUser, getSignedInUser } from '../events/signed-in-user';
+import {
+  getSignedInUser,
+  setSignedInUser,
+  useDerivedSignedInUser,
+  useHasGold,
+} from '../events/signed-in-user';
 import { cmToFeetInchesStr } from '../units/units';
 import { photoUri } from '../util/photos';
 import * as _ from "lodash";
@@ -243,12 +248,12 @@ type ProfileTabScreenProps = CompositeScreenProps<
 
 const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
   const { appTheme } = useAppTheme();
-  const [signedInUser] = useSignedInUser();
+  const hasGold = useHasGold();
   const data = useProfileInfo();
 
   useEffect(() => {
     refreshProfileInfo();
-  }, [signedInUser?.hasGold === true]);
+  }, [hasGold]);
 
   const {
     onLayout,
@@ -557,7 +562,7 @@ const Options = ({ navigation, data }: {
   const [dataExportStatus, setDataExportStatus] = useState<
     'error' | 'loading' | 'ok'
   >('ok');
-  const [signedInUser] = useSignedInUser();
+  const units = useDerivedSignedInUser((signedInUser) => signedInUser?.units);
   const appThemePreference = useAppThemePreference();
 
   const withCurrent = (
@@ -580,7 +585,7 @@ const Options = ({ navigation, data }: {
       } } });
     }
     if (og.title === 'Height' && isOptionGroupSlider(og.input)) {
-      const isImperial = signedInUser?.units === 'Imperial';
+      const isImperial = units === 'Imperial';
       return _.merge({}, og, { input: { slider: {
         currentValue: data?.height,
         unitsLabel: isImperial ? '' : 'cm',
@@ -758,7 +763,7 @@ const Options = ({ navigation, data }: {
 
       <ButtonWithCenteredText
         onPress={() => {
-          const personUuid = data?.url_slug ?? signedInUser?.personUuid;
+          const personUuid = data?.url_slug ?? getSignedInUser()?.personUuid;
           if (!personUuid) return;
           navigation.navigate(
             'Prospect Profile Screen',
