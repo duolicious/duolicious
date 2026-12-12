@@ -118,6 +118,7 @@ async def store_reaction(
     is_new_visible_reaction = bool(emoji) and emoji != previous_reaction
 
     async with api_tx('read committed') as tx:
+        await lock_people(tx, ids=[reactor_id, partner_id])
         stored = await set_mam_reaction(
             tx,
             reactor_username=reactor_username,
