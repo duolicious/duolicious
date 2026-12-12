@@ -41,7 +41,7 @@ import psycopg
 from pglast import ast, parse_sql
 from pglast.visitors import Ancestor, Visitor
 
-from serviceshared.database.lock import lock_people_by_id
+from serviceshared.database.lock import lock_people
 from serviceshared.database.tx import Row, Tx
 
 
@@ -465,7 +465,7 @@ class Tracker:
                 new=captured.new,
             ))
 
-        await lock_people_by_id(tx, {
+        await lock_people(tx, ids={
             subject
             for subjects in self._stale.values()
             for subject in subjects

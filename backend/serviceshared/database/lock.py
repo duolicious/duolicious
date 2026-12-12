@@ -1,29 +1,25 @@
 from collections.abc import Iterable
+from typing import Literal
+from uuid import UUID
 
 from serviceshared.database.tx import Tx
 
+LockStrength = Literal['FOR NO KEY UPDATE', 'FOR UPDATE']
 
-async def lock_people_by_id(tx: Tx, person_ids: Iterable[int | None]) -> None:
+
+async def lock_people(
+    tx: Tx,
+    *,
+    ids: Iterable[int | None] = (),
+    uuids: Iterable[UUID] = (),
+    strength: LockStrength = 'FOR NO KEY UPDATE',
+) -> None:
     await tx.execute(
-        """
+        f"""
         SELECT 1 FROM person
-        WHERE id = ANY(%(person_ids)s)
+        WHERE id = ANY(%(ids)s::int[]) OR uuid = ANY(%(uuids)s::uuid[])
         ORDER BY id
-        FOR NO KEY UPDATE
+        {strength}
         """,
-        dict(person_ids=list(person_ids)),
-    )
-
-
-async def lock_people_by_uuid(tx: Tx, uuids: Iterable[str]) -> None:
-    await tx.execute(
-        """
-        SELECT 1 FROM person
-        WHERE uuid = ANY(
-            ARRAY(SELECT uuid_or_null(uuid) FROM unnest(%(uuids)s::text[]) AS uuid)
-        )
-        ORDER BY id
-        FOR NO KEY UPDATE
-        """,
-        dict(uuids=list(uuids)),
+        dict(ids=list(ids), uuids=list(uuids)),
     )

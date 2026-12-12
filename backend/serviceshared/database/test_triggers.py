@@ -136,8 +136,8 @@ class FakeTx:
         params: psycopg.abc.Params | None = None,
     ) -> Tx:
         assert isinstance(params, dict)
-        if 'person_ids' in params:
-            self.locked.append(sorted(params['person_ids']))
+        if 'ids' in params:
+            self.locked.append(sorted(params['ids']))
             return self
         self._row = {'value': self.values.get(
             (params['owner_id'], params['widget_id']))}
