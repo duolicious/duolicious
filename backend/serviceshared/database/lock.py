@@ -14,12 +14,29 @@ async def lock_people(
     uuids: Iterable[UUID] = (),
     strength: LockStrength = 'FOR NO KEY UPDATE',
 ) -> None:
+    params = dict(
+        ids=[id for id in ids if id is not None],
+        uuids=list(uuids),
+    )
+
+    conditions = [
+        condition
+        for key, condition in [
+            ('ids', 'id = ANY(%(ids)s::int[])'),
+            ('uuids', 'uuid = ANY(%(uuids)s::uuid[])'),
+        ]
+        if params[key]
+    ]
+
+    if not conditions:
+        return
+
     await tx.execute(
         f"""
         SELECT 1 FROM person
-        WHERE id = ANY(%(ids)s::int[]) OR uuid = ANY(%(uuids)s::uuid[])
+        WHERE {' OR '.join(conditions)}
         ORDER BY id
         {strength}
         """,
-        dict(ids=list(ids), uuids=list(uuids)),
+        params,
     )
