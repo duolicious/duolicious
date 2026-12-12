@@ -918,11 +918,30 @@ async def get_compare_answers(
         row_tx = await tx.execute(Q_ANSWER_COMPARISON, params)
         return await row_tx.fetchall()
 
+_DELETE_ACCOUNT_TRIES = 3
+
+class _SubscriptionNotCancelled(Exception):
+    pass
+
 async def delete_or_ban_account(
     s: t.SessionInfo | None,
     admin_ban_token: str | None = None,
+) -> list[Row] | tuple[str, int]:
+    for _ in range(_DELETE_ACCOUNT_TRIES):
+        try:
+            return await _delete_or_ban_account(s, admin_ban_token)
+        except psycopg.errors.DeadlockDetected:
+            pass
+        except _SubscriptionNotCancelled:
+            return 'PayPal request failed', 502
+
+    return '', 500
+
+async def _delete_or_ban_account(
+    s: t.SessionInfo | None,
+    admin_ban_token: str | None,
 ) -> list[Row]:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 30_000')  # 30 seconds
 
         if admin_ban_token:
@@ -943,6 +962,10 @@ async def delete_or_ban_account(
 
         person_ids = [r['person_id'] for r in rows if r['person_id'] is not None]
         if person_ids:
+            await tx.execute(
+                Q_LOCK_PERSON_BY_ID,
+                params=dict(person_ids=person_ids),
+            )
             row_tx = await tx.execute(
                 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID,
                 params=dict(person_ids=person_ids),
@@ -957,7 +980,7 @@ async def delete_or_ban_account(
 
         for subscription_id in await live_subscription_ids(tx, person_ids):
             if not await paypal.cancel_subscription(subscription_id):
-                raise Exception('Deletion failed; Cannot cancel subscription')
+                raise _SubscriptionNotCancelled()
 
         await tx.executemany(Q_DELETE_ACCOUNT, params_seq=rows)
 
@@ -1454,7 +1477,9 @@ async def get_admin_ban_link(token: str) -> object:
 async def get_admin_ban(token: str) -> object:
     rows = await delete_or_ban_account(s=None, admin_ban_token=token)
 
-    if rows:
+    if isinstance(rows, tuple):
+        return rows
+    elif rows:
         return f'Banned {rows}'
     else:
         return 'Ban failed; User already banned or token invalid', 401
