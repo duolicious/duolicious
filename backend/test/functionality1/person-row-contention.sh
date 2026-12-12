@@ -49,6 +49,7 @@ write_person_row_until "$writers_end" &
 writer1=$!
 write_person_row_until "$writers_end" &
 writer2=$!
+trap 'kill "$writer1" "$writer2" 2> /dev/null || true' EXIT
 
 for round in 1 2 3 4
 do
@@ -74,15 +75,18 @@ do
     request POST /search-filter-answer \
       '{ "question_id": '"$value"', "answer": true, "accept_unanswered": false }' &
     pids+=($!)
+    request POST /join-club '{ "name": "club-'"$round-$value"'" }' &
+    pids+=($!)
+    request POST /request-otp '{ "email": "user1@example.com" }' &
+    pids+=($!)
   done
 
   wait "${pids[@]}"
 done
 
-kill "$writer1" "$writer2"
-
 cat "$statuses"
 
-[[ "$(wc -l < "$statuses")" == 180 ]]
+[[ "$(wc -l < "$statuses")" == 220 ]]
 [[ "$(grep -vc '^200 ' "$statuses")" == 0 ]]
 [[ "$(q "select count_answers from person where id = $person_id")" == 80 ]]
+[[ "$(q "select count(*) from person_club where person_id = $person_id")" == 20 ]]

@@ -1341,7 +1341,7 @@ async def post_verification_selfie(
         expected_previous_status=None,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_INSERT_VERIFICATION_PHOTO_HASH, params_ok)
         if await row_tx.fetchall():
             await tx.execute(Q_DELETE_VERIFICATION_JOB, params_ok)
