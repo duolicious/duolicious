@@ -94,11 +94,6 @@ appId: app.duolicious
 - inputText: delete
 - runFlow: subflows/hide-keyboard.yaml
 - tapOn: Continue
-- runFlow:
-    when:
-      visible: Try again
-    commands:
-      - tapOn: Continue
 - extendedWaitUntil:
     visible: Use email
     timeout: 30000
