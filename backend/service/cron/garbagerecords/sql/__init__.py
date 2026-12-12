@@ -1,5 +1,18 @@
 from serviceshared.commonsql import Q_UPDATE_VERIFICATION_LEVEL_ASSIGN
 
+Q_SELECT_GARBAGE_OWNERS = """
+WITH garbage_photo AS (
+    SELECT uuid, person_id FROM photo WHERE nsfw_score_v2 > 0.95 LIMIT 50
+)
+SELECT
+    ARRAY(SELECT uuid FROM garbage_photo) AS photo_uuids,
+    ARRAY(
+        SELECT person_id FROM garbage_photo
+        UNION
+        SELECT person_id FROM gold_subscription WHERE expires_at < NOW()
+    ) AS person_ids
+"""
+
 Q_DELETE_GARBAGE_RECORDS = f"""
 WITH q1 AS (
     DELETE FROM
@@ -51,9 +64,7 @@ WITH q1 AS (
     DELETE FROM
         photo
     WHERE
-        uuid IN (
-            SELECT uuid FROM photo WHERE nsfw_score_v2 > 0.95 LIMIT 50
-        )
+        uuid = ANY(%(photo_uuids)s::text[])
     RETURNING
         uuid, person_id
 ), each_deleted_photo AS (
@@ -102,6 +113,8 @@ WITH q1 AS (
     DELETE FROM
         gold_subscription
     WHERE
+        person_id = ANY(%(person_ids)s::int[])
+    AND
         expires_at < NOW()
     RETURNING
         person_id

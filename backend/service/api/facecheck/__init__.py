@@ -16,7 +16,7 @@ from service.api.person.sql import (
 )
 from service.api.redisclient import make_redis_client
 from serviceshared import asyncboto
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, person_tx
 from serviceshared.duoenv.api import LIVENESS_ROLE_ARN
 from serviceshared.duoenv.shared import LIVENESS_REGION
 from serviceshared.rekognition import rekognition, sts
@@ -108,7 +108,7 @@ async def post_liveness_verify(
         message=V_QUEUED,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_DELETE_VERIFICATION_JOB, params)
         await tx.execute(Q_INSERT_VERIFICATION_JOB, params)
 
@@ -118,7 +118,7 @@ async def post_liveness_verify(
         Body=await run_in_threadpool(process_image_as_jpeg, selfie, 450),
     )
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_QUEUE_FACE_CHECK_JOB, params)
 
     return dict(status='queued', message=V_QUEUED)

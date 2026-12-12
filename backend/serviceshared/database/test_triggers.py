@@ -119,6 +119,7 @@ class FakeTx:
         values: dict[tuple[int, int], bool | None] | None = None,
     ) -> None:
         self.values = dict(values or {})
+        self.locked: list[list[int]] = []
         self._row: Row | None = None
 
     @property
@@ -135,6 +136,9 @@ class FakeTx:
         params: psycopg.abc.Params | None = None,
     ) -> Tx:
         assert isinstance(params, dict)
+        if 'ids' in params:
+            self.locked.append(sorted(params['ids']))
+            return self
         self._row = {'value': self.values.get(
             (params['owner_id'], params['widget_id']))}
         return self
@@ -221,6 +225,12 @@ class TestTracker(unittest.IsolatedAsyncioTestCase):
             INSERT_MEMBER, dict(owner_id=5, gadget='g'), 1)
         await self.flush()
         self.assertEqual(fired, [('member_model', 5, [])])
+
+    async def test_flush_locks_every_subject_before_firing(self) -> None:
+        self.tracker.note_after(DELETE_MEMBERS, dict(gadget='g'), 2)
+        self.tracker.attribute([12, 10])
+        await self.flush()
+        self.assertEqual(self.fake.locked, [[10, 12]])
 
     async def test_zero_rowcount_write_is_a_noop(self) -> None:
         self.tracker.note_after(

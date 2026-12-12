@@ -42,7 +42,7 @@ async def _finish_age_check(
     passed = challenge.status == 'PASS' and await _is_adult(challenge.sessionId)
     status, message = ('queued', V_FINISHING) if passed else ('failure', V_AGE)
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_FINISH_AGE_CHECK, dict(
             verification_job_id=verification_job_id,
             status=status,
@@ -88,7 +88,7 @@ async def post_age_check_claim(
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_SET_AGE_CHECK_ID, dict(
             verification_job_id=job['id'],
             kid_verification_id=challenge_id,

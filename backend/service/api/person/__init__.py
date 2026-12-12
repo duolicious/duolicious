@@ -3,6 +3,8 @@ from serviceshared.database import (
     Row,
     Tx,
     api_tx,
+    lock_people,
+    person_tx,
     row_bool,
     row_int,
     row_vector,
@@ -338,12 +340,7 @@ async def post_check_otp(
         pending_club_name=s.pending_club_name,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
-        if s.person_id is not None:
-            await tx.execute(
-                Q_LOCK_PERSON_BY_ID,
-                params=dict(person_ids=[s.person_id]),
-            )
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_MAYBE_DELETE_ONBOARDEE, params)
         await tx.execute(Q_MAYBE_SIGN_IN, params)
         row = await tx.fetchone()
@@ -448,12 +445,7 @@ async def _sign_in_with_social(
     if gate.error:
         return gate.error
 
-    async with api_tx('READ COMMITTED') as tx:
-        if person_id is not None:
-            await tx.execute(
-                Q_LOCK_PERSON_BY_ID,
-                params=dict(person_ids=[person_id]),
-            )
+    async with person_tx(person_id) as tx:
         if email_match and not needs_otp:
             await tx.execute(Q_INSERT_SOCIAL_IDENTITY, dict(
                 provider=provider,
@@ -702,7 +694,7 @@ async def post_finish_onboarding(
     s: t.SessionInfo,
     req: t.PostFinishOnboarding,
 ) -> object:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 15000') # 15 seconds
 
         finish_onboarding_params = dict(
@@ -991,10 +983,7 @@ async def _delete_or_ban_account(
 
         person_ids = [r['person_id'] for r in rows if r['person_id'] is not None]
         if person_ids:
-            await tx.execute(
-                Q_LOCK_PERSON_BY_ID,
-                params=dict(person_ids=person_ids),
-            )
+            await lock_people(tx, ids=person_ids, strength='FOR UPDATE')
             row_tx = await tx.execute(
                 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID,
                 params=dict(person_ids=person_ids),
@@ -1019,7 +1008,7 @@ async def _delete_or_ban_account(
 async def post_deactivate(s: t.SessionInfo) -> None:
     params = dict(person_id=s.person_id)
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_POST_DEACTIVATE, params)
         rows = await row_tx.fetchall()
 
@@ -1162,7 +1151,7 @@ async def post_search_filter(req: t.PostSearchFilter, s: t.SessionInfo) -> objec
     else:
         return f'Invalid field name {field_name}', 400
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(q, params)
 
         if tx.rowcount != 1:
@@ -1188,7 +1177,7 @@ async def post_search_filter_answer(
         if req.answer is None
         else Q_UPSERT_SEARCH_FILTER_ANSWER)
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         answer = (await tx.require_one(q, params)).get('j')
         if answer is None:
             return dict(error=error), 400
@@ -1225,7 +1214,7 @@ async def post_join_club(req: t.PostJoinClub, s: t.SessionInfo) -> object:
         update_event=True,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_JOIN_CLUB, params)
         if not await row_tx.fetchall():
             return f"Couldn't join {req.name}", 400
@@ -1238,7 +1227,7 @@ async def post_leave_club(req: t.PostLeaveClub, s: t.SessionInfo) -> object:
         club_name=req.name,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_LEAVE_CLUB, params)
         return dict(
             suggested_clubs=await refreshed_suggested_clubs(tx, s.person_id))
@@ -1352,7 +1341,7 @@ async def post_verification_selfie(
         expected_previous_status=None,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_INSERT_VERIFICATION_PHOTO_HASH, params_ok)
         if await row_tx.fetchall():
             await tx.execute(Q_DELETE_VERIFICATION_JOB, params_ok)

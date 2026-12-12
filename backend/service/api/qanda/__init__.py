@@ -13,9 +13,9 @@ match-percentage trigger folds the personality columns into that same
 transaction before it commits, so they all land or roll back together. The answers-channel publish
 is left to the caller, which fires it only after the transaction commits and
 only when the visible answer changed, so a rolled-back or private edit never
-reaches the wire. Two answers written truly concurrently can serialize on the
-personality columns; `_set_answer_with_retry` re-runs on a fresh snapshot,
-which is safe because nothing publishes before commit. `write_event` is False
+reaches the wire. `_write_answer` locks the person row first, so two answers
+written concurrently fold into the personality columns one after the other.
+`write_event` is False
 for pre-signup answers, which must never advertise or publish.
 
 Yes/no tallies are batched because every answer bumps the same globally hot
@@ -23,14 +23,13 @@ question row; the answerer's own row isn't hot, so it stays in `_set_answer`'s
 transaction unbatched.
 """
 from dataclasses import dataclass
-import psycopg
 from service.api.answerspush import publish_answer_update
 from serviceshared.batcher import Batcher
 from serviceshared.constants import (
     ANSWERED_QUESTION_EVENT_MIN_QUESTION_ID,
     ANSWERED_QUESTION_EVENT_REFRESH_SECONDS,
 )
-from serviceshared.database import Row, Tx, api_tx
+from serviceshared.database import Row, Tx, api_tx, person_tx
 import service.api.duotypes as t
 from serviceshared.matching.personality import Q_QUESTION_SCORE_VECTORS
 
@@ -237,35 +236,22 @@ async def _set_answer(
         visible_answer_changed=new_visible != old_visible,
     )
 
-_SET_ANSWER_TRIES = 3
-_SET_ANSWER_RETRYABLE = (
-    psycopg.errors.SerializationFailure,
-    psycopg.errors.DeadlockDetected,
-)
-
-async def _set_answer_with_retry(
+async def _write_answer(
     person_id: int,
     question_id: int,
     answer: bool | None,
     public: bool | None,
     delete: bool,
 ) -> AnswerWriteResult | None:
-    for attempt in range(_SET_ANSWER_TRIES):
-        try:
-            async with api_tx() as tx:
-                return await _set_answer(
-                    tx, person_id, question_id, answer, public, delete)
-        except _SET_ANSWER_RETRYABLE:
-            if attempt == _SET_ANSWER_TRIES - 1:
-                raise
-
-    return None
+    async with person_tx(person_id) as tx:
+        return await _set_answer(
+            tx, person_id, question_id, answer, public, delete)
 
 async def post_answer(req: t.PostAnswer, s: t.SessionInfo) -> object | None:
     if s.person_id is None:
         return '', 500
 
-    result = await _set_answer_with_retry(
+    result = await _write_answer(
         s.person_id,
         req.question_id,
         req.answer,
@@ -288,7 +274,7 @@ async def delete_answer(req: t.DeleteAnswer, s: t.SessionInfo) -> object | None:
     if s.person_id is None:
         return '', 500
 
-    result = await _set_answer_with_retry(
+    result = await _write_answer(
         s.person_id,
         req.question_id,
         None,
