@@ -17,16 +17,18 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { safeBestTextOn } from '../../util/util';
+import { Anchor } from '../overlay-host';
 
 // The floating, bobbing speech bubble shared by the app's one-time hints
 // (`AboutReplyHint`, `InboxFilterHint`). Purely presentational: each hint owns
-// its visibility (seen-flag, focus handling) and anchors the bubble by
-// rendering it inside a positioned parent, passing offsets via `style`. The
-// pointer points up at the anchor from the corner `pointerPosition` names.
+// its visibility (seen-flag, focus handling) and hangs the bubble below
+// `anchor`, passing horizontal offsets via `style`. The pointer points up at
+// the anchor from the corner `pointerPosition` names.
 //
 // `children` receives the ink colour that contrasts with the bubble, for
 // styling the hint's icon and text.
 const HintBubble = ({
+  anchor,
   color,
   pointerPosition,
   pointerInset = 8,
@@ -34,6 +36,7 @@ const HintBubble = ({
   onPress,
   children,
 }: {
+  anchor: Anchor,
   color: string,
   pointerPosition: 'left' | 'right',
   pointerInset?: number,
@@ -71,10 +74,8 @@ const HintBubble = ({
       exiting={FadeOut}
       style={{
         position: 'absolute',
-        top: '100%',
+        top: anchor.height,
         marginTop: 10,
-        zIndex: 10,
-        elevation: 10,
         ...style,
       }}
     >

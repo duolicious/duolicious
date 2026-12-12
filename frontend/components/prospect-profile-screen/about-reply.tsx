@@ -9,6 +9,7 @@ import { useAppTheme } from '../../app-theme/app-theme';
 import { setQuote, setQuoteFromSelection } from '../conversation-screen/quote';
 import { AboutReplyHint } from '../hints/about-reply-hint';
 import { NativeAboutText } from './native-about-text';
+import { OverlayAnchor, OverlayHost } from '../overlay-host';
 
 const WebAboutText = ({
   name,
@@ -111,21 +112,27 @@ const AboutText = ({
   }, []);
 
   return (
-    <View style={{ position: 'relative', zIndex: 1000, marginBottom: 20 }}>
-      {
-        Platform.OS === 'web'
-          ? <WebAboutText key={remountKey} name={name} about={about} color={textColor} />
-          : <NativeAboutText
-              key={remountKey}
-              about={about}
-              color={textColor}
-              onSelectionChange={isFocused
-                ? (selection) => setQuoteFromSelection(about, name, selection)
-                : undefined}
-            />
-      }
-      {canReply && <AboutReplyHint color={textColor} />}
-    </View>
+    <OverlayHost>
+      <OverlayAnchor
+        style={{ marginBottom: 20 }}
+        overlay={(anchor) => canReply &&
+          <AboutReplyHint anchor={anchor} color={textColor} />
+        }
+      >
+        {
+          Platform.OS === 'web'
+            ? <WebAboutText key={remountKey} name={name} about={about} color={textColor} />
+            : <NativeAboutText
+                key={remountKey}
+                about={about}
+                color={textColor}
+                onSelectionChange={isFocused
+                  ? (selection) => setQuoteFromSelection(about, name, selection)
+                  : undefined}
+              />
+        }
+      </OverlayAnchor>
+    </OverlayHost>
   );
 };
 

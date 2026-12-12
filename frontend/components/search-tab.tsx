@@ -53,6 +53,7 @@ import {
 import { SearchFiltersHint } from './hints/search-filters-hint';
 import { seenSearchFiltersHint } from '../kv-storage/seen-hints/seen-search-filters-hint';
 import { useHasRightPane } from './navigation/web-layout';
+import { OverlayAnchor, OverlayHost } from './overlay-host';
 
 type SearchScreenProps = CompositeScreenProps<
   NativeStackScreenProps<SearchParamList, 'Search Screen'>,
@@ -285,41 +286,47 @@ const SearchScreen_ = ({navigation}: SearchScreenProps) => {
   return (
     <View style={styles.safeAreaView} onLayout={onLayoutScreen}>
       {!hasFilterPanel &&
-        <DuoliciousTopNavBar>
-          {Platform.OS === 'web' &&
-            <TopNavBarButton
-              onPress={requestSearch}
-              iconName="refresh"
-              position="left"
-              secondary={true}
-              label="Refresh"
-            />
-          }
-          <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              height: '100%',
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              right: 10,
-            }}
-          >
-            <View>
+        <OverlayHost>
+          <DuoliciousTopNavBar>
+            {Platform.OS === 'web' &&
               <TopNavBarButton
-                onPress={onPressOptions}
-                iconName="options-outline"
-                position={null}
-                secondary={false}
-                label="Filters"
+                onPress={requestSearch}
+                iconName="refresh"
+                position="left"
+                secondary={true}
+                label="Refresh"
               />
-              {!isFiltersHintDismissed && !isPublic &&
-                <SearchFiltersHint onDismiss={dismissFiltersHint} />
-              }
+            }
+            <View
+              style={{
+                position: 'absolute',
+                top: 0,
+                height: '100%',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                right: 10,
+              }}
+            >
+              <OverlayAnchor
+                overlay={(anchor) => !isFiltersHintDismissed && !isPublic &&
+                  <SearchFiltersHint
+                    anchor={anchor}
+                    onDismiss={dismissFiltersHint}
+                  />
+                }
+              >
+                <TopNavBarButton
+                  onPress={onPressOptions}
+                  iconName="options-outline"
+                  position={null}
+                  secondary={false}
+                  label="Filters"
+                />
+              </OverlayAnchor>
             </View>
-          </View>
-        </DuoliciousTopNavBar>
+          </DuoliciousTopNavBar>
+        </OverlayHost>
       }
       {width !== null && <DefaultFlatList
         key={

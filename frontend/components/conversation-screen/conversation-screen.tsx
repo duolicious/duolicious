@@ -78,6 +78,7 @@ import { getProspectHint, setProspectHint } from '../../navigation/prospect-cach
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { COLUMN_MAX_WIDTH } from '../../constants/constants';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
+import { Anchor, OverlayAnchor, OverlayHost } from '../overlay-host';
 import {
   ProspectProfilePanel,
   useProspectProfile,
@@ -127,10 +128,12 @@ const firstMamId = (messageIds: string[] | null): string => {
 };
 
 const Menu = ({
+  anchor,
   name,
   personUuid,
   closeFn,
 }: {
+  anchor: Anchor,
   name: string | undefined,
   personUuid: string,
   closeFn: () => void,
@@ -209,7 +212,7 @@ const Menu = ({
       style={{
         position: 'absolute',
         top: 45,
-        right: 5,
+        right: anchor.right - 5,
         padding: 25,
         gap: 40,
         flexDirection: 'column',
@@ -217,7 +220,6 @@ const Menu = ({
         borderRadius: borderRadius,
         borderWidth: 1,
         borderColor: '#999',
-        zIndex: 999,
         overflow: 'visible',
         maxWidth: 350,
       }}
@@ -353,103 +355,110 @@ const ConversationScreenNavBar = ({
   }, []);
 
   return (
-    <TopNavBar containerStyle={styles.navBar}>
-      <TopNavBarButton
-        onPress={() => navigation.goBack()}
-        iconName="arrow-back"
-        accessibilityLabel="Back"
-        position="left"
-        secondary={true}
-      />
-      <Pressable
-        onPress={onPressName}
-        link={isAvailableUser ? { href: `/${profileHandle}` } : undefined}
-        {...nameHoverProps}
-        style={{
-          justifyContent: 'center',
-          alignItems: 'center',
-          maxWidth: 220,
-          overflow: 'visible',
-          flexDirection: 'row',
-          gap: 10,
-        }}
-      >
-        <View
+    <OverlayHost>
+      <TopNavBar containerStyle={styles.navBar}>
+        <TopNavBarButton
+          onPress={() => navigation.goBack()}
+          iconName="arrow-back"
+          accessibilityLabel="Back"
+          position="left"
+          secondary={true}
+        />
+        <Pressable
+          onPress={onPressName}
+          link={isAvailableUser ? { href: `/${profileHandle}` } : undefined}
+          {...nameHoverProps}
           style={{
-            width: 30,
-            height: 30,
+            justifyContent: 'center',
+            alignItems: 'center',
+            maxWidth: 220,
+            overflow: 'visible',
+            flexDirection: 'row',
+            gap: 10,
           }}
         >
-          <ImageBackground
-            source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
-            placeholder={photoBlurhash && { blurhash: photoBlurhash }}
-            transition={150}
+          <View
             style={{
               width: 30,
               height: 30,
-              borderRadius: 9999,
-              backgroundColor: photoUuid ? 'white' : appTheme.avatarBackgroundColor,
-              justifyContent: 'center',
-              alignItems: 'center',
-              overflow: 'hidden',
             }}
           >
-            {!photoUuid &&
-              <Ionicons
-                style={{
-                  fontSize: 14,
-                  color: appTheme.avatarColor,
-                }}
-                name={'person'}
-              />
-            }
-          </ImageBackground>
-          <OnlineIndicator
-            personUuid={personUuid}
-            size={16}
-            borderWidth={2}
+            <ImageBackground
+              source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
+              placeholder={photoBlurhash && { blurhash: photoBlurhash }}
+              transition={150}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 9999,
+                backgroundColor: photoUuid ? 'white' : appTheme.avatarBackgroundColor,
+                justifyContent: 'center',
+                alignItems: 'center',
+                overflow: 'hidden',
+              }}
+            >
+              {!photoUuid &&
+                <Ionicons
+                  style={{
+                    fontSize: 14,
+                    color: appTheme.avatarColor,
+                  }}
+                  name={'person'}
+                />
+              }
+            </ImageBackground>
+            <OnlineIndicator
+              personUuid={personUuid}
+              size={16}
+              borderWidth={2}
+              style={{
+                position: 'absolute',
+                bottom: -4,
+                right: -4,
+              }}
+            />
+          </View>
+          <DefaultText
             style={{
-              position: 'absolute',
-              bottom: -4,
-              right: -4,
+              fontWeight: '700',
+              fontSize: 20,
+              textDecorationLine: isNameHovered && isAvailableUser ? 'underline' : 'none',
+            }}
+            numberOfLines={1}
+          >
+            {name ?? '...'}
+          </DefaultText>
+          <ActivityIndicator
+            size="small"
+            color={appTheme.brandColor}
+            style={{
+              opacity: isOnline ? 0 : 1,
             }}
           />
-        </View>
-        <DefaultText
-          style={{
-            fontWeight: '700',
-            fontSize: 20,
-            textDecorationLine: isNameHovered && isAvailableUser ? 'underline' : 'none',
-          }}
-          numberOfLines={1}
-        >
-          {name ?? '...'}
-        </DefaultText>
-        <ActivityIndicator
-          size="small"
-          color={appTheme.brandColor}
-          style={{
-            opacity: isOnline ? 0 : 1,
-          }}
-        />
-      </Pressable>
-      {isAvailableUser && personUuid &&
-        <TopNavBarButton
-          onPress={toggleMenu}
-          iconName="ellipsis-vertical"
-          accessibilityLabel="More options"
-          position="right"
-          secondary={true}
-        />
-      }
-      {showMenu && personUuid &&
-        <Menu
-          name={name}
-          personUuid={personUuid}
-          closeFn={() => setShowMenu(false)}
-        />
-      }
-    </TopNavBar>
+        </Pressable>
+        {isAvailableUser && personUuid &&
+          <OverlayAnchor
+            style={styles.moreOptions}
+            overlay={(anchor) => showMenu &&
+              <Menu
+                anchor={anchor}
+                name={name}
+                personUuid={personUuid}
+                closeFn={() => setShowMenu(false)}
+              />
+            }
+          >
+            <TopNavBarButton
+              onPress={toggleMenu}
+              iconName="ellipsis-vertical"
+              accessibilityLabel="More options"
+              position={null}
+              secondary={true}
+            />
+          </OverlayAnchor>
+        }
+      </TopNavBar>
+    </OverlayHost>
   );
 };
 
@@ -1200,6 +1209,12 @@ const styles = StyleSheet.create({
   navBar: {
     maxWidth: COLUMN_MAX_WIDTH,
     alignSelf: 'center',
+  },
+  moreOptions: {
+    position: 'absolute',
+    top: 0,
+    right: 10,
+    height: '100%',
   },
   besidePanels: {
     paddingTop:

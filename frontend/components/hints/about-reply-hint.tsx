@@ -7,8 +7,12 @@ import { DefaultText } from '../default-text';
 import { HintBubble } from './hint-bubble';
 import { useQuote } from '../conversation-screen/quote';
 import { seenReplyHint } from '../../kv-storage/seen-hints/seen-reply-hint';
+import { Anchor } from '../overlay-host';
 
-const AboutReplyHint = ({ color }: { color: string }) => {
+const AboutReplyHint = ({ anchor, color }: {
+  anchor: Anchor,
+  color: string,
+}) => {
   const [visible, setVisible] = useState(false);
   const quote = useQuote();
   const isFocused = useIsFocused();
@@ -48,9 +52,10 @@ const AboutReplyHint = ({ color }: { color: string }) => {
 
   return (
     <HintBubble
+      anchor={anchor}
       color={color}
       pointerPosition="left"
-      style={{ left: 13, right: -5 }}
+      style={{ left: anchor.left + 13, right: anchor.right - 5 }}
       onPress={dismiss}
     >
       {(inkColor) => <>

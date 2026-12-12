@@ -3,13 +3,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { DefaultText } from '../default-text';
 import { HintBubble } from './hint-bubble';
 import { useAppTheme } from '../../app-theme/app-theme';
+import { Anchor } from '../overlay-host';
 
 // A one-time callout pointing up at the inbox's search-filter button, teaching
 // that the filters set on the search tab can be applied to intros here. The
 // caller decides whether it should show (the seen-flag lives in
 // `kv-storage/seen-hints/seen-inbox-filter-hint`) and marks it seen via
 // `onDismiss`.
-const InboxFilterHint = ({ onDismiss, shift }: {
+const InboxFilterHint = ({ anchor, onDismiss, shift }: {
+  anchor: Anchor,
   onDismiss: () => void,
   shift: number,
 }) => {
@@ -24,10 +26,11 @@ const InboxFilterHint = ({ onDismiss, shift }: {
 
   return (
     <HintBubble
+      anchor={anchor}
       color={appTheme.brandColor}
       pointerPosition="right"
       pointerInset={8 + shift}
-      style={{ right: -3 - shift, width: 240 }}
+      style={{ right: anchor.right - 3 - shift, width: 240 }}
       onPress={onDismiss}
     >
       {(inkColor) => <>

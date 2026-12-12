@@ -38,6 +38,7 @@ import { consumeStaleInbox } from '../events/stale-inbox';
 import { flushSearchFilterWrites } from '../events/search-filters';
 import { seenInboxFilterHint } from '../kv-storage/seen-hints/seen-inbox-filter-hint';
 import { InboxFilterHint } from './hints/inbox-filter-hint';
+import { OverlayAnchor, OverlayHost } from './overlay-host';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { offerNotificationsOnce } from './modal/notification-offer-modal';
 import { useScrollbar } from './navigation/scroll-bar-hooks';
@@ -448,21 +449,25 @@ const InboxNavBarButtons = ({
     <View style={style}>
       {!showArchive && canApplySearchFilters &&
         <Animated.View entering={FadeIn} exiting={FadeOut}>
-          <TopNavBarButton
-            onPress={onPressFilterButton}
-            iconName={applySearchFilters ? 'funnel' : 'funnel-outline'}
-            overlayIconName={applySearchFilters ? 'checkmark-circle' : undefined}
-            position={null}
-            secondary={false}
-            label="Filter"
-            loading={isRefreshingInbox}
-          />
-          {!isFilterHintDismissed &&
-            <InboxFilterHint
-              onDismiss={dismissFilterHint}
-              shift={filterHintShift}
+          <OverlayAnchor
+            overlay={(anchor) => !isFilterHintDismissed &&
+              <InboxFilterHint
+                anchor={anchor}
+                onDismiss={dismissFilterHint}
+                shift={filterHintShift}
+              />
+            }
+          >
+            <TopNavBarButton
+              onPress={onPressFilterButton}
+              iconName={applySearchFilters ? 'funnel' : 'funnel-outline'}
+              overlayIconName={applySearchFilters ? 'checkmark-circle' : undefined}
+              position={null}
+              secondary={false}
+              label="Filter"
+              loading={isRefreshingInbox}
             />
-          }
+          </OverlayAnchor>
         </Animated.View>
       }
       <TopNavBarButton
@@ -496,11 +501,13 @@ const InboxTab = () => {
 
   return (
     <View style={styles.safeAreaView}>
-      <TopNavBar>
-        {showHidden && <HiddenIntrosBackButton position="left" />}
-        <InboxTitle showConnecting={true} />
-        <InboxNavBarButtons style={styles.navBarButtons} />
-      </TopNavBar>
+      <OverlayHost>
+        <TopNavBar>
+          {showHidden && <HiddenIntrosBackButton position="left" />}
+          <InboxTitle showConnecting={true} />
+          <InboxNavBarButtons style={styles.navBarButtons} />
+        </TopNavBar>
+      </OverlayHost>
       <InboxList scrollbar={scrollbar} />
     </View>
   );
@@ -511,13 +518,15 @@ const InboxPanel = memo(({ openPersonUuid }: { openPersonUuid?: string }) => {
 
   return (
     <>
-      <View style={styles.panelHeader}>
-        <View style={styles.panelTitle}>
-          {showHidden && <HiddenIntrosBackButton position={null} />}
-          <InboxTitle showConnecting={false} />
+      <OverlayHost>
+        <View style={styles.panelHeader}>
+          <View style={styles.panelTitle}>
+            {showHidden && <HiddenIntrosBackButton position={null} />}
+            <InboxTitle showConnecting={false} />
+          </View>
+          <InboxNavBarButtons style={styles.panelButtons} filterHintShift={116} />
         </View>
-        <InboxNavBarButtons style={styles.panelButtons} filterHintShift={116} />
-      </View>
+      </OverlayHost>
       <InboxList openPersonUuid={openPersonUuid} />
     </>
   );
