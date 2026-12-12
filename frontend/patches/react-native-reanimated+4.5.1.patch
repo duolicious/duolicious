@@ -1,3 +1,18 @@
+diff --git a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js b/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
+index 462351c..ddca0c5 100644
+--- a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
++++ b/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
+@@ -23,7 +23,9 @@ export const PropsRegistryGarbageCollector = {
+     }
+   },
+   unregisterView(viewTag) {
+-    this.viewsMap.delete(viewTag);
++    if (!this.viewsMap.delete(viewTag)) {
++      return;
++    }
+     this.viewsCount--;
+     if (this.viewsCount === 0) {
+       this.unregisterInterval();
 diff --git a/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js b/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js
 index 84b6896..2a24a63 100644
 --- a/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js
@@ -96,6 +111,21 @@ index 15e9396..fb20df0 100644
    }
    const animationData = {
      name: '',
+diff --git a/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts b/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
+index f917ce5..b3561d4 100644
+--- a/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
++++ b/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
+@@ -32,7 +32,9 @@ export const PropsRegistryGarbageCollector = {
+   },
+ 
+   unregisterView(viewTag: number) {
+-    this.viewsMap.delete(viewTag);
++    if (!this.viewsMap.delete(viewTag)) {
++      return;
++    }
+     this.viewsCount--;
+     if (this.viewsCount === 0) {
+       this.unregisterInterval();
 diff --git a/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx b/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx
 index fcead1c..31464a7 100644
 --- a/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx
