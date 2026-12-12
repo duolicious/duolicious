@@ -1,3 +1,16 @@
+diff --git a/node_modules/react-native-web/dist/cjs/vendor/react-native/VirtualizedList/index.js b/node_modules/react-native-web/dist/cjs/vendor/react-native/VirtualizedList/index.js
+index 84eee17..c9b3f74 100644
+--- a/node_modules/react-native-web/dist/cjs/vendor/react-native/VirtualizedList/index.js
++++ b/node_modules/react-native-web/dist/cjs/vendor/react-native/VirtualizedList/index.js
+@@ -1354,7 +1354,7 @@ class VirtualizedList extends _StateSafePureComponent.default {
+     // First check if the user just scrolled within the end threshold
+     // and call onEndReached only once for a given content length,
+     // and only if onStartReached is not being executed
+-    if (onEndReached && this.state.cellsAroundViewport.last === getItemCount(data) - 1 && isWithinEndThreshold && this._scrollMetrics.contentLength !== this._sentEndForContentLength) {
++    if (onEndReached && !this.state.renderMask.enumerateRegions().at(-1)?.isSpacer && isWithinEndThreshold && this._scrollMetrics.contentLength !== this._sentEndForContentLength) {
+       this._sentEndForContentLength = this._scrollMetrics.contentLength;
+       onEndReached({
+         distanceFromEnd
 diff --git a/node_modules/react-native-web/dist/exports/ScrollView/ScrollViewBase.js b/node_modules/react-native-web/dist/exports/ScrollView/ScrollViewBase.js
 index 677b4a3..7cb328b 100644
 --- a/node_modules/react-native-web/dist/exports/ScrollView/ScrollViewBase.js
@@ -10,3 +23,16 @@ index 677b4a3..7cb328b 100644
    function createPreventableScrollHandler(handler) {
      return e => {
        if (scrollEnabled) {
+diff --git a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+index e561899..1d77c83 100644
+--- a/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
++++ b/node_modules/react-native-web/dist/vendor/react-native/VirtualizedList/index.js
+@@ -1348,7 +1348,7 @@ class VirtualizedList extends StateSafePureComponent {
+     // First check if the user just scrolled within the end threshold
+     // and call onEndReached only once for a given content length,
+     // and only if onStartReached is not being executed
+-    if (onEndReached && this.state.cellsAroundViewport.last === getItemCount(data) - 1 && isWithinEndThreshold && this._scrollMetrics.contentLength !== this._sentEndForContentLength) {
++    if (onEndReached && !this.state.renderMask.enumerateRegions().at(-1)?.isSpacer && isWithinEndThreshold && this._scrollMetrics.contentLength !== this._sentEndForContentLength) {
+       this._sentEndForContentLength = this._scrollMetrics.contentLength;
+       onEndReached({
+         distanceFromEnd
