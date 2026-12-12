@@ -926,13 +926,39 @@ async def delete_or_ban_account(
     admin_ban_token: str | None = None,
 ) -> list[Row] | tuple[str, int]:
     try:
-        return await _delete_or_ban_account(s, admin_ban_token)
+        cancelled = await _cancel_subscriptions(s, admin_ban_token)
+        return await _delete_or_ban_account(s, admin_ban_token, cancelled)
     except _SubscriptionNotCancelled:
         return 'PayPal request failed', 502
+
+async def _cancel_subscriptions(
+    s: t.SessionInfo | None,
+    admin_ban_token: str | None,
+) -> set[str]:
+    async with api_tx('READ COMMITTED') as tx:
+        if admin_ban_token:
+            row_tx = await tx.execute(
+                Q_PERSON_ID_BY_ADMIN_BAN_TOKEN,
+                params=dict(token=admin_ban_token)
+            )
+            person_ids = [r['person_id'] for r in await row_tx.fetchall()]
+        elif s:
+            person_ids = [s.person_id]
+        else:
+            raise ValueError('At least one parameter must not be None')
+
+        subscription_ids = await live_subscription_ids(tx, person_ids)
+
+    for subscription_id in subscription_ids:
+        if not await paypal.cancel_subscription(subscription_id):
+            raise _SubscriptionNotCancelled()
+
+    return set(subscription_ids)
 
 async def _delete_or_ban_account(
     s: t.SessionInfo | None,
     admin_ban_token: str | None,
+    cancelled: set[str],
 ) -> list[Row]:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 30_000')  # 30 seconds
@@ -971,9 +997,8 @@ async def _delete_or_ban_account(
         else:
             session_token_hashes = []
 
-        for subscription_id in await live_subscription_ids(tx, person_ids):
-            if not await paypal.cancel_subscription(subscription_id):
-                raise _SubscriptionNotCancelled()
+        if set(await live_subscription_ids(tx, person_ids)) - cancelled:
+            raise _SubscriptionNotCancelled()
 
         await tx.executemany(Q_DELETE_ACCOUNT, params_seq=rows)
 
