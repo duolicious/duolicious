@@ -37,18 +37,24 @@ type State = {
   routes: { name: string, state?: State }[]
 };
 
-const homeTabs = () => {
+const homeTabs = async () => {
   const ref = createNavigationContainerRef();
 
-  act(() => {
-    create(
-      <NavigationContainer ref={ref}>
-        <HomeTabs />
-      </NavigationContainer>
-    );
-  });
+  const renderer = await act(async () => create(
+    <NavigationContainer ref={ref}>
+      <HomeTabs />
+    </NavigationContainer>
+  ));
 
-  return ref.getRootState();
+  const state = ref.getRootState();
+
+  await act(async () => renderer.unmount());
+
+  if (!state) {
+    throw new Error('The navigation container has no state');
+  }
+
+  return state;
 };
 
 describe('the landing tab', () => {
@@ -83,8 +89,8 @@ describe('the landing tab', () => {
     });
   });
 
-  test('the home tabs open on Search, with Q&A first', () => {
-    const state = homeTabs();
+  test('the home tabs open on Search, with Q&A first', async () => {
+    const state = await homeTabs();
 
     expect(state.routes[state.index].name).toBe('Search');
     expect(state.routes.map((r) => r.name)).toEqual(
