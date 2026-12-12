@@ -29,9 +29,12 @@ wait_until () {
 }
 
 sign_in_during () {
+  local writes=$1
+  shift
+
   exec {writer}> >(PGAPPNAME=concurrent-writer db_session)
 
-  echo "begin; $1" >&$writer
+  echo "begin; $writes" >&$writer
 
   wait_until "
     select 1 from pg_stat_activity
@@ -41,7 +44,7 @@ sign_in_during () {
   local writer_pid=$(
     q "select pid from pg_stat_activity where application_name = 'concurrent-writer'")
 
-  jc POST /check-otp -d '{ "otp": "000000" }' > /dev/null &
+  "$@" > /dev/null &
   local sign_in=$!
 
   wait_until "
@@ -55,6 +58,7 @@ sign_in_during () {
 }
 
 q "delete from duo_session"
+q "delete from social_identity"
 q "delete from person"
 q "delete from club"
 
@@ -69,7 +73,8 @@ SESSION_TOKEN=$(
     | jq -r '.session_token')
 
 sign_in_during "
-  update person set last_online_time = now() where id = $person_id;"
+  update person set last_online_time = now() where id = $person_id;" \
+  jc POST /check-otp -d '{ "otp": "000000" }'
 
 c POST /check-session-token > /dev/null
 
@@ -88,9 +93,37 @@ SESSION_TOKEN=$(
 sign_in_during "
   update person
   set club_vector = array_full(64, 0)::vector(64)
-  where id = $person_id;"
+  where id = $person_id;" \
+  jc POST /check-otp -d '{ "otp": "000000" }'
 
 [[ "$(q "select count(*) from person_club where person_id = $person_id and club_name = 'knitting'")" -eq 1 ]]
 [[ "$(q "select answer from answer where person_id = $person_id and question_id = $qid")" == t ]]
 [[ "$(q "select count_answers from person where id = $person_id")" -eq "$((count_answers + 1))" ]]
 [[ "$(q "select count(*) from duo_session where answers is not null")" -eq 0 ]]
+
+echo 'Signing in with Google joins the pending club when the club embeddings cron re-pools the person mid-sign-in'
+
+SESSION_TOKEN=""
+g_token=$(mint_google_token --sub google-sub-1 --email user1@example.com)
+
+sign_in_during "
+  update person
+  set club_vector = array_full(64, 0)::vector(64)
+  where id = $person_id;" \
+  jc POST /sign-in-with-google \
+    -d '{ "id_token": "'"$g_token"'", "pending_club_name": "Crochet" }'
+
+[[ "$(q "select count(*) from person_club where person_id = $person_id and club_name = 'crochet'")" -eq 1 ]]
+[[ "$(q "select count(*) from social_identity where provider = 'google' and person_id = $person_id")" -eq 1 ]]
+
+echo 'Signing in with Apple succeeds when the chat service updates the last-online time mid-sign-in'
+
+nonce="test-nonce-0000000000000000"
+a_token=$(mint_apple_token --sub apple-sub-1 --email user1@example.com)
+
+sign_in_during "
+  update person set last_online_time = now() where id = $person_id;" \
+  jc POST /sign-in-with-apple \
+    -d '{ "identity_token": "'"$a_token"'", "nonce": "'"$nonce"'" }'
+
+[[ "$(q "select count(*) from social_identity where provider = 'apple' and person_id = $person_id")" -eq 1 ]]

@@ -448,7 +448,12 @@ async def _sign_in_with_social(
     if gate.error:
         return gate.error
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
+        if person_id is not None:
+            await tx.execute(
+                Q_LOCK_PERSON_BY_ID,
+                params=dict(person_ids=[person_id]),
+            )
         if email_match and not needs_otp:
             await tx.execute(Q_INSERT_SOCIAL_IDENTITY, dict(
                 provider=provider,
