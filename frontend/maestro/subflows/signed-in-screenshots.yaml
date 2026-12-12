@@ -101,6 +101,11 @@ appId: app.duolicious
 
 - tapOn: Profile
 - assertVisible: Verification
+- extendedWaitUntil:
+    visible: '(?!)'
+    timeout: 3000
+    optional: true
+    label: Wait 3 seconds for the Gold badge’s logo, which appears 2–3 seconds late
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-profile
 

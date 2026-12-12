@@ -4,6 +4,7 @@ appId: app.duolicious
     file: subflows/sign-in.yaml
     env:
       EMAIL: avery@example.com
+- runFlow: subflows/dismiss-hints.yaml
 - runFlow:
     file: subflows/signed-in-screenshots.yaml
     env:

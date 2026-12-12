@@ -1,17 +1,19 @@
 import { test as base, expect, FrameLocator, Page } from '@playwright/test';
-import { readFileSync } from 'fs';
-import { SEED_FILE, Seed, api, blake, signIn, viewer } from './backend';
+import {
+  SIGNED_IN_CLOCK_OFFSET_MS,
+  Seed,
+  api,
+  blake,
+  readSeed,
+  signIn,
+  steadyTimeZone,
+  viewer,
+} from './backend';
 import { patchResponse, prepare, snap } from './stable-page';
-
-const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
-
-const SIGNED_IN_CLOCK_OFFSET_MS = 2 * 60 * 60 * 1000;
 
 const test = base.extend({
   timezoneId: async ({}, provide) => {
-    const midway = new Date(readSeed().time + SIGNED_IN_CLOCK_OFFSET_MS / 2);
-    const offset = Math.round(12 - midway.getUTCHours() - midway.getUTCMinutes() / 60);
-    await provide(`Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`);
+    await provide(steadyTimeZone(readSeed()));
   },
 });
 

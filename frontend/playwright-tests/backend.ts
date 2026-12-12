@@ -1,4 +1,5 @@
 import { execFileSync } from 'child_process';
+import { readFileSync } from 'fs';
 import { subMonths, subYears, formatISO } from 'date-fns';
 
 const API_URL = 'http://localhost:5000';
@@ -11,6 +12,16 @@ const SEED_FILE = 'playwright/seed.json';
 type Seed = {
   time: number,
   uuids: Record<string, string>,
+};
+
+const SIGNED_IN_CLOCK_OFFSET_MS = 2 * 60 * 60 * 1000;
+
+const readSeed = (): Seed => JSON.parse(readFileSync(SEED_FILE, 'utf8'));
+
+const steadyTimeZone = (seed: Seed): string => {
+  const midway = new Date(seed.time + SIGNED_IN_CLOCK_OFFSET_MS / 2);
+  const offset = Math.round(12 - midway.getUTCHours() - midway.getUTCMinutes() / 60);
+  return `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
 };
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -274,6 +285,7 @@ export type { Seed };
 
 export {
   SEED_FILE,
+  SIGNED_IN_CLOCK_OFFSET_MS,
   api,
   blake,
   cameron,
@@ -282,7 +294,9 @@ export {
   emery,
   giveGold,
   markVisitorsChecked,
+  readSeed,
   sendMessage,
   signIn,
+  steadyTimeZone,
   viewer,
 };

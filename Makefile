@@ -57,6 +57,9 @@ android-e2e:  ## Maestro tests and screenshots on a running Android emulator, on
 	adb shell settings put secure spell_checker_enabled 0
 	adb shell settings put global hide_error_dialogs 1
 	adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+	adb shell settings put global auto_time 0
+	adb shell settings put global auto_time_zone 0
 	adb install -r frontend/android/app/build/outputs/apk/release/app-release.apk
 	rm -rf frontend/maestro-output
-	cd frontend && { maestro test --test-output-dir maestro-output maestro; tests=$$?; npx playwright test --config maestro/playwright.config.ts && exit $$tests; }
+	cd frontend && npx playwright test --config maestro/playwright.config.ts --project clock
+	cd frontend && { maestro test --test-output-dir maestro-output maestro; tests=$$?; npx playwright test --config maestro/playwright.config.ts --project screenshots && exit $$tests; }

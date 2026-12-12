@@ -2,7 +2,6 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: '.',
-  testMatch: 'compare-screenshots.ts',
   snapshotPathTemplate: '{testDir}/screenshots/{arg}{ext}',
   outputDir: '../maestro-output/test-results',
   reporter: [
@@ -14,4 +13,8 @@ export default defineConfig({
       maxDiffPixels: 25,
     },
   },
+  projects: [
+    { name: 'clock', testMatch: 'emulator-clock.setup.ts' },
+    { name: 'screenshots', testMatch: 'compare-screenshots.ts' },
+  ],
 });

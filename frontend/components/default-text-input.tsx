@@ -5,7 +5,6 @@ import {
 } from 'react-native';
 import { ComponentProps, Ref } from 'react';
 import { useAppTheme } from '../app-theme/app-theme';
-import { SCREENSHOT_MODE } from '../env/env';
 
 const DefaultTextInput = (props: ComponentProps<typeof TextInput> & { innerRef?: Ref<TextInput> }) => {
   const { style, innerRef, ...rest } = props;
@@ -18,7 +17,6 @@ const DefaultTextInput = (props: ComponentProps<typeof TextInput> & { innerRef?:
       placeholder="Write here..."
       placeholderTextColor="#888"
       cursorColor="#70f"
-      caretHidden={SCREENSHOT_MODE}
       returnKeyType="done"
       onSubmitEditing={() => Keyboard.dismiss()}
       style={{
