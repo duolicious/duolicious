@@ -3,6 +3,7 @@ import { Image, ImageStyle } from 'expo-image';
 import { Logo16 } from '.';
 import { LogoSizeStrings, resolveLogoSize } from './common';
 import { LOGO_SPINNERS } from './spinner';
+import { SCREENSHOT_MODE } from '../../env/env';
 
 const spinnerKey = (color: string, px: number) => `${String(processColor(color))} ${px}`;
 
@@ -55,7 +56,7 @@ const LogoActivityIndicator = ({
 
   return (
     <Image
-      source={source}
+      source={SCREENSHOT_MODE ? null : source}
       cachePolicy="memory"
       style={[{ width: sizePx, height: sizePx }, style]}
     />

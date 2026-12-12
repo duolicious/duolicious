@@ -6,6 +6,8 @@ import { AndroidConfig, ConfigPlugin, withAndroidManifest } from 'expo/config-pl
 
 const DEEP_LINK_HOSTNAME = 'get.duolicious.app';
 
+const SCREENSHOT_MODE = process.env.DUO_SCREENSHOT_MODE === '1';
+
 const config: ExpoConfig = {
   name: 'Duolicious',
   slug: 'duolicious',
@@ -38,6 +40,7 @@ const config: ExpoConfig = {
     inviteUrl: process.env.DUO_INVITE_URL,
     partnerUrl: process.env.DUO_PARTNER_URL,
     webVersion: process.env.DUO_WEB_VERSION,
+    screenshotMode: SCREENSHOT_MODE,
     klipyApiKey: process.env.DUO_KLIPY_API_KEY,
     notificationIconUrl: process.env.NOTIFICATION_ICON_URL,
     notificationSoundUrl: process.env.NOTIFICATION_SOUND_URL,

@@ -59,6 +59,7 @@ import { setOptionScreenPayload } from '../navigation/option-screen-store';
 import { showSignUp } from './modal/sign-up-modal';
 import { lastEvent, listen } from '../events/events';
 import { anonymousAnswers } from '../events/anonymous-answers';
+import { steadyActiveMembers } from '../screenshot-mode/screenshot-mode';
 
 type StatsResponse = {
   num_active_users: number,
@@ -88,10 +89,12 @@ const useSignUpMessage = (): string | null => {
 };
 
 const activeMembersText = (
-  numActiveMembers: number,
+  actualNumActiveMembers: number,
   minActiveMembers: number,
   minText: string,
 ) => {
+  const numActiveMembers = steadyActiveMembers(actualNumActiveMembers);
+
   if (numActiveMembers < minActiveMembers) {
     return minText;
   } else {

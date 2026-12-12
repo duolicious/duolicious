@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { SCREENSHOT_MODE } from '../env/env';
 
 type RandomDelay = {
   min: number;
@@ -24,7 +25,9 @@ type WithDeferredMountProps = {
 
 
 const computeDelay = (props: WithDeferredMountProps): number => {
-  if ('delay' in props) {
+  if (SCREENSHOT_MODE) {
+    return 0;
+  } else if ('delay' in props) {
     return props.delay;
   } else {
     const { min, max } = props.randomDelay;

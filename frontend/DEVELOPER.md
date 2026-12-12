@@ -140,6 +140,8 @@ make e2e-backend android-apk android-e2e
 ```
 The APK reaches the test stack through `adb reverse`, so it only works on an emulator or device connected to the machine running the stack.
 
+The flows also screenshot the screens `screens.spec.ts` and `onboarding.spec.ts` cover, in light and dark, except the face check, the paywall and the desktop-only shots. `maestro/compare-screenshots.ts` then compares each one with its PNG in `maestro/screenshots/`, using Playwright's image comparison with the web suite's tolerance, since the emulator draws some screens slightly differently on each launch. To keep them steady, `make android-apk` sets `DUO_SCREENSHOT_MODE=1`: the app then makes `Math.random` repeatable, shows every time as noon today and every elapsed time as 2 hours, shows 1,234 active members, hides text carets and one-time hints, and leaves the loading spinner blank. `make android-e2e` turns off animations and the spell checker and puts the status bar in demo mode. The committed PNGs come from CI's emulator (API 34, `google_apis`, x86_64, Pixel 7): when a screen changes on purpose, download the failed job's `maestro-output` artifact and copy each `maestro-output/test-results/**/<name>-actual.png` over the matching PNG in `maestro/screenshots/`. New screens write their first PNG into `maestro/screenshots/` in the same artifact. Locally, Playwright's report of the comparison lands in `maestro-output/report/`.
+
 GitHub Actions will run Jest, Playwright, Maestro, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
 
 ---

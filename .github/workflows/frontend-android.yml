@@ -18,7 +18,7 @@ on:
 jobs:
   test:
     name: android app
-    timeout-minutes: 60
+    timeout-minutes: 90
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -73,6 +73,8 @@ jobs:
     - uses: actions/upload-artifact@v4
       if: failure()
       with:
-        name: maestro-tests
-        path: ~/.maestro/tests/
+        name: maestro-output
+        path: |
+          frontend/maestro-output/
+          frontend/maestro/screenshots/
         retention-days: 30

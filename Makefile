@@ -45,12 +45,19 @@ android-apk: export DUO_API_URL = http://localhost:5000
 android-apk: export DUO_CHAT_URL = ws://localhost:5000/chat
 android-apk: export DUO_IMAGES_URL = http://localhost:9090/s3-mock-bucket
 android-apk: export DUO_AUDIO_URL = http://localhost:9090/s3-mock-audio-bucket
+android-apk: export DUO_SCREENSHOT_MODE = 1
 android-apk:  ## Build a release APK for an x86_64 Android emulator that talks to the test stack
 	cd frontend && npx expo prebuild --platform android --clean --no-install
 	cd frontend/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -x lintVitalRelease
 
-android-e2e:  ## Maestro tests on a running Android emulator, once e2e-backend is healthy and android-apk is built
+android-e2e:  ## Maestro tests and screenshots on a running Android emulator, once e2e-backend is healthy and android-apk is built
 	$(MAKE) frontend-e2e PROJECTS=seed
 	for port in 5000 8080 9090; do adb reverse tcp:$$port tcp:$$port; done
+	for setting in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $$setting 0; done
+	adb shell settings put secure spell_checker_enabled 0
+	adb shell settings put global sysui_demo_allowed 1
+	for command in enter 'clock -e hhmm 1200' 'battery -e level 100 -e plugged false' 'network -e wifi show -e level 4 -e fully true' 'network -e mobile hide' 'notifications -e visible false'; do \
+		adb shell am broadcast -a com.android.systemui.demo -e command $$command; done
 	adb install -r frontend/android/app/build/outputs/apk/release/app-release.apk
-	cd frontend && maestro test maestro
+	rm -rf frontend/maestro-output
+	cd frontend && { maestro test --test-output-dir maestro-output maestro; tests=$$?; npx playwright test --config maestro/playwright.config.ts && exit $$tests; }

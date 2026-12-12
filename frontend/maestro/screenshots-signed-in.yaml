@@ -1,0 +1,24 @@
+appId: app.duolicious
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: avery@example.com
+- runFlow:
+    file: subflows/signed-in-screenshots.yaml
+    env:
+      THEME: light
+
+- tapOn: Profile
+- scrollUntilVisible:
+    element: Dark Mode
+    direction: UP
+    timeout: 60000
+- tapOn: Dark Mode
+- tapOn: 'On'
+- tapOn: Continue
+- launchApp
+- runFlow:
+    file: subflows/signed-in-screenshots.yaml
+    env:
+      THEME: dark

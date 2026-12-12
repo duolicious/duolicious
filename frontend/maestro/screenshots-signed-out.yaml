@@ -1,0 +1,22 @@
+appId: app.duolicious
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: Use email
+    timeout: 60000
+- assertVisible: 1,234 active members
+- waitForAnimationToEnd
+- takeScreenshot: join-or-sign-in
+
+- tapOn: Use email
+- runFlow: subflows/hide-keyboard.yaml
+- waitForAnimationToEnd
+- takeScreenshot: email
+
+- openLink: app.duolicious://invite/snapshot%20club
+- assertVisible: Accept Invite
+- waitForAnimationToEnd
+- takeScreenshot: invite

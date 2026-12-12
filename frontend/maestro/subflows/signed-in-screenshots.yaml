@@ -1,0 +1,151 @@
+appId: app.duolicious
+---
+- tapOn: Q&A
+- assertVisible: Answer Publicly
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-qa
+
+- tapOn: Search
+- assertVisible: Blake, 26
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-search
+
+- tapOn: Filters
+- assertVisible: Other Basics
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-search-filters
+
+- scrollUntilVisible:
+    element: Q&A Answers
+- tapOn:
+    text: Q&A Answers
+    index: 1
+- assertVisible: .*added any Q&A filters.*
+- runFlow: hide-keyboard.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-qa-filters
+- back
+
+- scrollUntilVisible:
+    element: Two-way Filters
+- tapOn:
+    text: Two-way Filters
+    index: 1
+- assertVisible: Making a filter two-way.*
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-two-way-filters
+- back
+- back
+
+- tapOn: Feed
+- extendedWaitUntil:
+    visible: Cameron
+    timeout: 120000
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-feed
+
+- tapOn: Inbox
+- tapOn: Intros.*
+- assertVisible: .*I saw you like hiking.*
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-inbox-intros
+
+- tapOn: Chats.*
+- assertVisible: .*Definitely sourdough.*
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-inbox-chats
+
+- tapOn: Emery
+- assertVisible: .*Definitely sourdough.*
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-conversation
+- back
+
+- tapOn: Search
+- tapOn: Blake, 26
+- assertVisible: Engineer
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-prospect-profile
+
+- tapOn:
+    point: 50%,25%
+- assertVisible: 1/2
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-gallery
+- back
+
+- scrollUntilVisible:
+    element: Blake.s Q&A Answers
+- tapOn: Blake.s Q&A Answers
+- assertVisible: You \+ Blake
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-in-depth
+
+- tapOn: Personality
+- assertVisible: MBTI
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-in-depth-personality
+- back
+- back
+
+- tapOn: Visitors
+- tapOn: Visited You
+- assertVisible: Dakota
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-visitors
+
+- tapOn: You Visited
+- assertVisible: Blake
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-you-visited
+
+- tapOn: Profile
+- assertVisible: Verification
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-profile
+
+- tapOn: Get Verified
+- assertVisible: '(?s).*By continuing, you agree.*'
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-get-verified
+- back
+
+- repeat:
+    times: 10
+    commands:
+      - swipe:
+          direction: UP
+- assertVisible: My Account
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-my-account
+
+- tapOn: Delete My Account
+- assertVisible: '(?s).*It won’t cancel your.*'
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-delete-account
+- back
+
+- tapOn: Send Feedback
+- tapOn: Write here...
+- inputText: I'd love a way to filter by favourite games.
+- runFlow: hide-keyboard.yaml
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-feedback-form
+- tapOn: Submit
+- assertNotVisible: What’s on your mind?
+
+- tapOn: Inbox
+- tapOn: Chats.*
+- tapOn: Emery
+- tapOn: More options
+- tapOn:
+    point: 50%,15%
+- tapOn: Archive
+- tapOn: Emery
+- assertVisible: '(?s).*so you can’t message each other.*'
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-skipped-conversation
+- tapOn: Undo skip
+- assertNotVisible: '(?s).*so you can’t message each other.*'
+- back
+- tapOn: Inbox
