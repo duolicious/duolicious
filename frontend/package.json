@@ -71,6 +71,7 @@
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.10",
     "expo-store-review": "~57.0.3",
+    "expo-system-ui": "~57.0.4",
     "expo-web-browser": "~57.0.3",
     "lodash": "^4.17.21",
     "react": "19.2.3",

@@ -2,7 +2,7 @@ import { Platform, View } from 'react-native';
 import { QAndADevice } from '../q-and-a-device';
 import { Gold } from '../badges';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useSignedInUser } from '../../events/signed-in-user';
+import { useHasGold } from '../../events/signed-in-user';
 import { isMobile } from '../../util/util';
 import { DefaultText } from '../default-text';
 import { useNumVisitors } from '../../chat/application-layer/hooks/visitors';
@@ -79,7 +79,7 @@ const LabelToIcon = ({
   backgroundColor: string
   fontSize?: number
 }) => {
-  const [signedInUser] = useSignedInUser();
+  const hasGold = useHasGold();
   const numVisitors = useNumVisitors();
 
   const searchIcon =
@@ -145,7 +145,7 @@ const LabelToIcon = ({
       }
       {label === 'Profile' &&
         <View>
-          {!!signedInUser?.hasGold &&
+          {hasGold &&
             <Gold
               style={{
                 position: 'absolute',

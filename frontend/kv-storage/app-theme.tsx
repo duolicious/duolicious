@@ -1,18 +1,20 @@
-import { AppThemeName } from '../app-theme/app-theme';
+import { AppThemePreference } from '../app-theme/app-theme';
 import { storeKv } from './kv-storage';
 
-const valueToAppThemeName = (x: unknown): AppThemeName => {
-  if (x === 'dark') {
-    return 'dark';
+const valueToAppThemePreference = (x: unknown): AppThemePreference => {
+  if (x === 'dark' || x === 'system') {
+    return x;
   } else {
     return 'light';
   }
 }
 
-const appThemeName = async (value?: AppThemeName): Promise<AppThemeName> => {
-  return valueToAppThemeName(await storeKv('app_theme_name', value));
+const appThemePreference = async (
+  value?: AppThemePreference,
+): Promise<AppThemePreference> => {
+  return valueToAppThemePreference(await storeKv('app_theme_name', value));
 };
 
 export {
-  appThemeName,
+  appThemePreference,
 }
