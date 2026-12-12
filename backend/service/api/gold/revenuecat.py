@@ -41,7 +41,7 @@ async def post_revenuecat(
     updates = _updates(req.event)
     all_uuids = {uuid for _, uuid in updates}
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(
             Q_SELECT_REVENUECAT_AUTHORIZED,
             dict(token_hash_revenuecat=sha512(token)),

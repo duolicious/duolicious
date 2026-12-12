@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 logger.info('Hello from cron module')
 
 async def delete_garbage_records_once() -> None:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         cur = await tx.execute(Q_DELETE_GARBAGE_RECORDS)
         rows = await cur.fetchall()
         tx.attribute(

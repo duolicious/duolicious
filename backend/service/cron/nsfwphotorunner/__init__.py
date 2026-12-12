@@ -45,7 +45,7 @@ async def predict_nsfw_v2_photos_once() -> None:
             clip_embedding=None if embedding is None else Vector(embedding),
         ))
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.executemany(Q_SET_NSFW_SCORE_V2, params_seq)
 
 async def predict_nsfw_v2_photos_forever() -> None:

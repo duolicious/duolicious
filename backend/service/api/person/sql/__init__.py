@@ -1019,16 +1019,6 @@ AND
     expires_at > NOW()
 """
 
-Q_LOCK_PERSON_BY_ID = """
-SELECT
-    1
-FROM
-    person
-WHERE
-    id = ANY(%(person_ids)s)
-FOR UPDATE
-"""
-
 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID = """
 SELECT
     session_token_hash

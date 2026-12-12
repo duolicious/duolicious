@@ -29,7 +29,7 @@ from service.api.person.sql import *
 from serviceshared.gold.sql import Q_HAS_GOLD
 from service.api.person.urlslug import assign_url_slug
 from serviceshared.commonsql import *
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, person_tx
 from serviceshared.verification.agerules import verification_required_sql
 from serviceshared.verification.messages import V_QUEUED
 
@@ -428,12 +428,12 @@ async def delete_profile_info(req: t.DeleteProfileInfo, s: t.SessionInfo) -> Non
     ]
 
     if files_params:
-        async with api_tx() as tx:
+        async with person_tx(s.person_id) as tx:
             await tx.executemany(Q_DELETE_PROFILE_INFO_PHOTO, files_params)
             await tx.execute(Q_UPDATE_VERIFICATION_LEVEL, files_params[0])
 
     if audio_files_params:
-        async with api_tx() as tx:
+        async with person_tx(s.person_id) as tx:
             await tx.executemany(Q_DELETE_PROFILE_INFO_AUDIO, audio_files_params)
 
 
@@ -445,7 +445,7 @@ async def _patch_profile_info_about(
     SELECT about AS old_about FROM person WHERE id = %(person_id)s
     """
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         select_params = dict(
             person_id=person_id,
         )
@@ -486,7 +486,7 @@ async def _patch_photo(person_id: int, base64_file: t.Base64File) -> object:
         **photo_geometry_params(geometry),
     )
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         await tx.execute(Q_PATCH_PHOTO, params)
         await tx.execute(Q_UPDATE_VERIFICATION_LEVEL, params)
 
@@ -494,7 +494,7 @@ async def _patch_photo(person_id: int, base64_file: t.Base64File) -> object:
         await put_image_in_object_store(uuid, base64_file, crop_size)
     except:
         logger.exception('Storing image failed')
-        async with api_tx() as tx:
+        async with person_tx(person_id) as tx:
             await tx.execute(Q_DELETE_PROFILE_INFO_PHOTO, params)
         return '', 500
 
@@ -519,7 +519,7 @@ async def _patch_audio(
         uuid=uuid,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         await tx.execute(Q_PATCH_AUDIO, params)
 
     try:
@@ -563,7 +563,7 @@ async def _patch_photo_assignments(
         person_id = %(person_id)s
     """
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         await tx.execute(q1, params)
         await tx.execute(q2, params)
 
@@ -574,7 +574,7 @@ async def _patch_name(person_id: int, field_value: object) -> object:
 
     params = dict(person_id=person_id, field_value=field_value)
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         await tx.execute(
             "UPDATE person SET name = %(field_value)s WHERE id = %(person_id)s",
             params,
@@ -642,7 +642,7 @@ async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> objec
         except:
             return f'Invalid colors', 400
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(field.q1, params)
         if field.q2:
             await tx.execute(field.q2, params)

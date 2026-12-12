@@ -14,7 +14,7 @@ from service.api.chat.messagestorage.setmessaged import (
         process_set_messaged_batch,
         SetMessagedJob)
 from serviceshared.batcher import Batcher
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, lock_people
 from service.api.chatprotocol.timestamp import now_microseconds
 from service.api.chatprotocol.message import AudioMessage, ChatMessage
 from typing import Awaitable, Callable
@@ -190,6 +190,11 @@ async def _process_store_message_batch(batch: list[StoreMessageJob]) -> None:
             for job in batch]
 
     async with api_tx('read committed') as tx:
+        await lock_people(tx, {
+            person_id
+            for job in messaged_jobs
+            for person_id in (job.from_id, job.to_id)
+        })
         await process_store_mam_message_batch(tx, store_mam_message_jobs)
         await process_upsert_conversation_batch(tx, upsert_conversation_jobs)
         await process_set_messaged_batch(tx, messaged_jobs)

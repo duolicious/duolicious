@@ -36,7 +36,7 @@ class VerificationJob:
     subdivision_code: str | None
 
 async def do_verification_job(verification_job: VerificationJob) -> None:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(
             Q_SET_VERIFICATION_JOB_RUNNING,
             dict(
@@ -74,7 +74,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
     )
 
     if isinstance(verification_result, AgeCheckNeeded):
-        async with api_tx() as tx:
+        async with api_tx('READ COMMITTED') as tx:
             await tx.execute(
                 Q_SET_VERIFICATION_JOB_AGE_CHECK,
                 dict(
@@ -120,7 +120,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
             raw_json=raw_json,
         )
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_UPDATE_VERIFICATION_STATUS, params)
 
 async def verify_once() -> None:

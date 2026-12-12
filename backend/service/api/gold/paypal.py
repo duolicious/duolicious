@@ -161,7 +161,7 @@ async def post_webhook(
         return 'PayPal request failed', 502
 
     if sale is not None:
-        async with api_tx() as tx:
+        async with api_tx('READ COMMITTED') as tx:
             await tx.execute(Q_INSERT_REF_PAYMENT, dict(
                 provider='paypal',
                 provider_payment_id=sale.id,

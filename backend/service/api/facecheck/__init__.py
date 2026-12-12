@@ -108,7 +108,7 @@ async def post_liveness_verify(
         message=V_QUEUED,
     )
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_DELETE_VERIFICATION_JOB, params)
         await tx.execute(Q_INSERT_VERIFICATION_JOB, params)
 
@@ -118,7 +118,7 @@ async def post_liveness_verify(
         Body=await run_in_threadpool(process_image_as_jpeg, selfie, 450),
     )
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_QUEUE_FACE_CHECK_JOB, params)
 
     return dict(status='queued', message=V_QUEUED)
