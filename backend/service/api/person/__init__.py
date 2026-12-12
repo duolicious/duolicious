@@ -918,8 +918,6 @@ async def get_compare_answers(
         row_tx = await tx.execute(Q_ANSWER_COMPARISON, params)
         return await row_tx.fetchall()
 
-_DELETE_ACCOUNT_TRIES = 3
-
 class _SubscriptionNotCancelled(Exception):
     pass
 
@@ -927,15 +925,10 @@ async def delete_or_ban_account(
     s: t.SessionInfo | None,
     admin_ban_token: str | None = None,
 ) -> list[Row] | tuple[str, int]:
-    for _ in range(_DELETE_ACCOUNT_TRIES):
-        try:
-            return await _delete_or_ban_account(s, admin_ban_token)
-        except psycopg.errors.DeadlockDetected:
-            pass
-        except _SubscriptionNotCancelled:
-            return 'PayPal request failed', 502
-
-    return '', 500
+    try:
+        return await _delete_or_ban_account(s, admin_ban_token)
+    except _SubscriptionNotCancelled:
+        return 'PayPal request failed', 502
 
 async def _delete_or_ban_account(
     s: t.SessionInfo | None,
