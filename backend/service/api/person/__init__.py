@@ -338,7 +338,12 @@ async def post_check_otp(
         pending_club_name=s.pending_club_name,
     )
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
+        if s.person_id is not None:
+            await tx.execute(
+                Q_LOCK_PERSON_BY_ID,
+                params=dict(person_ids=[s.person_id]),
+            )
         await tx.execute(Q_MAYBE_DELETE_ONBOARDEE, params)
         await tx.execute(Q_MAYBE_SIGN_IN, params)
         row = await tx.fetchone()
