@@ -11,7 +11,7 @@ import {
 import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
 import { resetUserScopedClientState } from '../navigation/reset-client-state';
-import { X } from "react-native-feather";
+import X from "react-native-feather/lib/X";
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome'
 import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette'
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'
@@ -64,7 +64,7 @@ import { FC } from 'react';
 import { onboardingQueue } from '../api/queue';
 import { startLivenessCheck } from '../verification/liveness';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { setAppThemeName } from '../app-theme/app-theme';
+import { setAppThemePreference } from '../app-theme/app-theme';
 import { showPointOfSale } from '../components/modal/point-of-sale-modal';
 import { descriptionStyle, noneFontSize } from '../components/option-styles';
 import {
@@ -485,9 +485,10 @@ const verificationLevel = [
   'Photos',
 ];
 
-const offOn = [
+const darkModeOptions = [
   'Off',
   'On',
+  'Same as device',
 ];
 
 const VerificationDescription = () => (
@@ -1114,15 +1115,16 @@ const themePickerOptionGroups: OptionGroup<OptionGroupThemePicker | OptionGroupB
     },
     input: {
       buttons: {
-        values: offOn,
-        submit: async (input: 'On' | 'Off') => {
+        values: darkModeOptions,
+        submit: async (input: 'On' | 'Off' | 'Same as device') => {
           const { hasGold = false } = getSignedInUser() ?? {};
           if (!hasGold) {
             showPointOfSale('dark-mode');
             return false;
           }
 
-          setAppThemeName(input === 'On' ? 'dark' : 'light');
+          setAppThemePreference(
+            input === 'On' ? 'dark' : input === 'Off' ? 'light' : 'system');
           return true;
         },
       }

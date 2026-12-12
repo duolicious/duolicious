@@ -21,7 +21,7 @@ import { noSelect } from '../styles';
 import { photoUri } from '../util/photos';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { listen } from '../events/events';
-import { X } from "react-native-feather";
+import X from "react-native-feather/lib/X";
 import { PageItem } from './search-tab';
 import {
   ImageBackground as ExpoImageBackground,

@@ -105,10 +105,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    cursor: 'pointer',
   },
   upsellText: {
     textAlign: 'right',
-    cursor: 'pointer',
   },
   labelText: {
     fontWeight: '700',

@@ -29,9 +29,11 @@ const prepare = async (
   await page.addInitScript(`Math.random = (${steadyRandom.toString()})();`);
 
   await page.addInitScript((storage) => {
-    crypto.randomUUID = () => {
-      throw new Error('Screenshots show each experiment’s control');
-    };
+    if (window === window.top) {
+      crypto.randomUUID = () => {
+        throw new Error('Screenshots show each experiment’s control');
+      };
+    }
 
     for (const [key, value] of Object.entries(storage)) {
       localStorage.setItem(key, value);

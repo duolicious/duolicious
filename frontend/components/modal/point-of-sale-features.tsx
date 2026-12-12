@@ -1,14 +1,12 @@
 import { DimensionValue, TextStyle, View, ViewStyle } from 'react-native';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import {
-  faCheckDouble,
-  faGhost,
-  faMoon,
-  faPalette,
-  faPencil,
-  faUserGroup,
-} from '@fortawesome/free-solid-svg-icons';
+import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
+import { faGhost } from '@fortawesome/free-solid-svg-icons/faGhost';
+import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon';
+import { faPalette } from '@fortawesome/free-solid-svg-icons/faPalette';
+import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil';
+import { faUserGroup } from '@fortawesome/free-solid-svg-icons/faUserGroup';
 import { DefaultText } from '../default-text';
 
 const brandColor = '#7700ff';

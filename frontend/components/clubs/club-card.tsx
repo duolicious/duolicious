@@ -15,7 +15,7 @@ import type { RootParamList } from '../../navigation/linking';
 import { japi } from '../../api/api';
 import * as Clipboard from 'expo-clipboard';
 import { IMAGES_URL, INVITE_URL } from '../../env/env';
-import { useSignedInUser } from '../../events/signed-in-user';
+import { useHasGold } from '../../events/signed-in-user';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { isMobile } from '../../util/util';
 import {
@@ -373,7 +373,7 @@ const ClubCardContent = ({
   cache: ClubCardCache,
 }) => {
   const { appTheme } = useAppTheme();
-  const [signedInUser] = useSignedInUser();
+  const hasGold = useHasGold();
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
   const isMember = useIsClubMember(name);
   const response = useClubCard(name, isMember, cache);
@@ -392,7 +392,7 @@ const ClubCardContent = ({
     if (joinClub(name, rowPosition)) {
       return;
     }
-    if (signedInUser?.hasGold) {
+    if (hasGold) {
       return notifyErrorToast(`You can join up to ${clubQuota()} clubs`);
     }
     showPointOfSale('clubs');

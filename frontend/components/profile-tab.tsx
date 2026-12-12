@@ -69,7 +69,12 @@ import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
 import { resetUserScopedClientState } from '../navigation/reset-client-state';
 import { api, japi, ApiResponse } from '../api/api';
-import { useSignedInUser, setSignedInUser, getSignedInUser } from '../events/signed-in-user';
+import {
+  getSignedInUser,
+  setSignedInUser,
+  useDerivedSignedInUser,
+  useHasGold,
+} from '../events/signed-in-user';
 import { cmToFeetInchesStr } from '../units/units';
 import { photoUri } from '../util/photos';
 import * as _ from "lodash";
@@ -91,7 +96,7 @@ import { WEB_VERSION } from '../env/env';
 import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import { showFeedbackModal } from './modal/feedback-modal';
-import { useAppTheme } from '../app-theme/app-theme';
+import { useAppTheme, useAppThemePreference } from '../app-theme/app-theme';
 import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
@@ -243,12 +248,12 @@ type ProfileTabScreenProps = CompositeScreenProps<
 
 const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
   const { appTheme } = useAppTheme();
-  const [signedInUser] = useSignedInUser();
+  const hasGold = useHasGold();
   const data = useProfileInfo();
 
   useEffect(() => {
     refreshProfileInfo();
-  }, [signedInUser?.hasGold === true]);
+  }, [hasGold]);
 
   const {
     onLayout,
@@ -557,8 +562,8 @@ const Options = ({ navigation, data }: {
   const [dataExportStatus, setDataExportStatus] = useState<
     'error' | 'loading' | 'ok'
   >('ok');
-  const [signedInUser] = useSignedInUser();
-  const { appThemeName } = useAppTheme();
+  const units = useDerivedSignedInUser((signedInUser) => signedInUser?.units);
+  const appThemePreference = useAppThemePreference();
 
   const withCurrent = (
     og: OptionGroup<OptionGroupInputs>,
@@ -572,11 +577,15 @@ const Options = ({ navigation, data }: {
     }
     if (og.title === 'Dark Mode' && isOptionGroupButtons(og.input)) {
       return _.merge({}, og, { input: { buttons: {
-        currentValue: appThemeName === 'dark' ? 'On' : 'Off',
+        currentValue: {
+          dark: 'On',
+          light: 'Off',
+          system: 'Same as device',
+        }[appThemePreference],
       } } });
     }
     if (og.title === 'Height' && isOptionGroupSlider(og.input)) {
-      const isImperial = signedInUser?.units === 'Imperial';
+      const isImperial = units === 'Imperial';
       return _.merge({}, og, { input: { slider: {
         currentValue: data?.height,
         unitsLabel: isImperial ? '' : 'cm',
@@ -754,7 +763,7 @@ const Options = ({ navigation, data }: {
 
       <ButtonWithCenteredText
         onPress={() => {
-          const personUuid = data?.url_slug ?? signedInUser?.personUuid;
+          const personUuid = data?.url_slug ?? getSignedInUser()?.personUuid;
           if (!personUuid) return;
           navigation.navigate(
             'Prospect Profile Screen',
@@ -938,7 +947,7 @@ const AboutDuolicious = () => {
         used to make Duolicious is available {}
         <LinkText
           href="https://github.com/duolicious/duolicious"
-          style={{fontWeight: '600', color: '#37f'}}
+          style={styles.aboutLink}
         >
           here
         </LinkText>
@@ -960,10 +969,7 @@ const AboutDuolicious = () => {
             <LinkText
               key={path}
               href={`https://duolicious.app${path}`}
-              style={{
-                fontSize: 13,
-                color: '#37f',
-              }}
+              style={styles.aboutLink}
             >
               {label}
             </LinkText>
@@ -989,7 +995,11 @@ const AboutDuolicious = () => {
 const styles = StyleSheet.create({
   safeAreaView: {
     flex: 1,
-  }
+  },
+  aboutLink: {
+    fontWeight: '600',
+    color: '#37f',
+  },
 });
 
 export {

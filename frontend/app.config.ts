@@ -18,6 +18,7 @@ const config: ExpoConfig = {
   scheme: 'app.duolicious',
   version: "33.1.4",
   orientation: "portrait",
+  userInterfaceStyle: "automatic",
   icon: './assets/icon.png',
   updates: {
     fallbackToCacheTimeout: 0

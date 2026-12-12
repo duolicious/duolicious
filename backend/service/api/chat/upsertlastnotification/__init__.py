@@ -1,6 +1,7 @@
+from uuid import UUID
 from typing import Iterable
 from dataclasses import dataclass
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, lock_people
 from serviceshared.commonsql import (
     Q_UPSERT_LAST_INTRO_NOTIFICATION_TIME,
     Q_UPSERT_LAST_CHAT_NOTIFICATION_TIME,
@@ -26,6 +27,7 @@ async def execute_query(usernames: Iterable[str], is_intro: bool) -> None:
     params_seq = [dict(username=username) for username in usernames]
 
     async with api_tx('read committed') as tx:
+        await lock_people(tx, uuids=[UUID(username) for username in usernames])
         await tx.executemany(q, params_seq)
 
 

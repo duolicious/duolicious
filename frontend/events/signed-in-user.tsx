@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { listen, notify, lastEvent } from './events';
+import { listen, notify, lastEvent, useDerivedEvent } from './events';
 import type { ClubItem } from '../club/club';
 import { markWebVisitorAsMember } from '../api/experiments';
 
@@ -45,19 +45,31 @@ const useSignedInUser = () => {
   return [value, setSignedInUser] as const;
 };
 
+const listenSignedInUser = (
+  listener: (signedInUser: SignedInUser | undefined) => void,
+) => listen<SignedInUser | undefined>(EVENT_KEY, listener);
+
+const useDerivedSignedInUser = <U,>(
+  derive: (signedInUser: SignedInUser | undefined) => U,
+): U => useDerivedEvent<SignedInUser | undefined, U>(EVENT_KEY, derive, []);
+
+const useHasGold = (): boolean =>
+  useDerivedSignedInUser((signedInUser) => signedInUser?.hasGold ?? false);
+
 const isWebLoggedOut = (): boolean =>
   Platform.OS === 'web' && !getSignedInUser();
 
-const useIsWebLoggedOut = (): boolean => {
-  const [signedInUser] = useSignedInUser();
-  return Platform.OS === 'web' && !signedInUser;
-};
+const useIsWebLoggedOut = (): boolean =>
+  useDerivedSignedInUser((signedInUser) => Platform.OS === 'web' && !signedInUser);
 
 export {
   SignedInUser,
   getSignedInUser,
   setSignedInUser,
+  listenSignedInUser,
   useSignedInUser,
+  useDerivedSignedInUser,
+  useHasGold,
   isWebLoggedOut,
   useIsWebLoggedOut,
 };

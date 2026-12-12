@@ -2,19 +2,17 @@ import {
   Platform,
   ViewStyle,
 } from 'react-native';
-import {
-  Locale,
-  differenceInCalendarDays,
-  format,
-  formatDistanceStrict,
-  intervalToDuration,
-  isThisWeek,
-  isThisYear,
-  isToday,
-  isYesterday,
-  subDays,
-  isWithinInterval,
-} from 'date-fns'
+import type { Locale } from 'date-fns'
+import differenceInCalendarDays from 'date-fns/differenceInCalendarDays'
+import format from 'date-fns/format'
+import formatDistanceStrict from 'date-fns/formatDistanceStrict'
+import intervalToDuration from 'date-fns/intervalToDuration'
+import isThisWeek from 'date-fns/isThisWeek'
+import isThisYear from 'date-fns/isThisYear'
+import isToday from 'date-fns/isToday'
+import isYesterday from 'date-fns/isYesterday'
+import subDays from 'date-fns/subDays'
+import isWithinInterval from 'date-fns/isWithinInterval'
 import { INVITE_URL } from '../env/env';
 import { steadyDate, steadyElapsedMs } from '../screenshot-mode/screenshot-mode';
 import { notifyLinkCopiedToast } from '../components/toast';

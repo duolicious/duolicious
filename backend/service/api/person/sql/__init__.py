@@ -1008,6 +1008,17 @@ LIMIT %(n)s
 OFFSET %(o)s
 """
 
+Q_PERSON_ID_BY_ADMIN_BAN_TOKEN = """
+SELECT
+    person_id
+FROM
+    banned_person_admin_token
+WHERE
+    token = %(token)s
+AND
+    expires_at > NOW()
+"""
+
 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID = """
 SELECT
     session_token_hash

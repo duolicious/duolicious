@@ -1,13 +1,8 @@
-import { Suspense, lazy } from 'react';
+import { LivenessFrame } from './liveness-frame';
 import { AgeCheckViewProps } from './age-check-session';
 
-const KidAgeCheck = lazy(() =>
-  import('./kid-age-check').then((module) => ({ default: module.KidAgeCheck })));
-
-const AgeCheckView = (props: AgeCheckViewProps) => (
-  <Suspense fallback={null}>
-    <KidAgeCheck {...props} />
-  </Suspense>
+const AgeCheckView = ({ onMessage, ...props }: AgeCheckViewProps) => (
+  <LivenessFrame props={{ duoAgeCheck: props }} onMessage={onMessage} />
 );
 
 export { AgeCheckView };

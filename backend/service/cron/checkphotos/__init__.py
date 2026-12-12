@@ -57,7 +57,7 @@ async def update_blurhashes(uuids: list[str]) -> None:
         )
         return
 
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.executemany(q, params_seq)
 
     logger.info(f'checkphotos: updated blurhashes {params_seq}')

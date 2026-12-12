@@ -20,12 +20,10 @@ import { usePressableAnimation } from '../animation/animation';
 import { ButtonGroup } from './button-group';
 import Animated from 'react-native-reanimated';
 import { notify } from '../events/events';
-import {
-  format,
-  isThisYear,
-  isToday,
-  isYesterday,
-} from 'date-fns'
+import format from 'date-fns/format'
+import isThisYear from 'date-fns/isThisYear'
+import isToday from 'date-fns/isToday'
+import isYesterday from 'date-fns/isYesterday'
 import { ReportModalInitialData } from './modal/report-modal';
 import { ReportFlag } from './report-flag';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';

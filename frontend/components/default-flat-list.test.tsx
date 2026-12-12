@@ -1,6 +1,6 @@
 import { describe, expect, jest, test } from '@jest/globals';
 import { createRef } from 'react';
-import { FlatList, Text } from 'react-native';
+import { FlatList, ScrollView, Text } from 'react-native';
 import { DefaultFlatList } from './default-flat-list';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -14,7 +14,9 @@ type Renderer = ReturnType<typeof create>;
 
 const renderList = (pages: string[][][], fetchAheadScreens?: number) => {
   let generation = -1;
+  const requested: number[] = [];
   const fetchPage = async (pageNumber: number) => {
+    requested.push(pageNumber);
     if (pageNumber === 1) generation++;
     return pages[generation]?.[pageNumber - 1] ?? [];
   };
@@ -33,7 +35,7 @@ const renderList = (pages: string[][][], fetchAheadScreens?: number) => {
     );
   });
 
-  return { renderer: renderer!, ref };
+  return { renderer: renderer!, ref, requested };
 };
 
 const flatList = (renderer: Renderer) =>
@@ -57,6 +59,20 @@ describe('DefaultFlatList', () => {
 
     await act(async () => { await flatList(renderer).onEndReached(); });
     expect(shownItems(renderer)).toEqual(['a', 'b', 'c']);
+  });
+
+  test('shows the next page after a one-row page taller than the screen', async () => {
+    const { renderer, requested } = renderList([[['a']]]);
+    const scrollView = renderer.root.findByType(ScrollView).props;
+
+    await act(async () => {
+      scrollView.onLayout({ nativeEvent: { layout: { height: 500 } } });
+    });
+    expect(shownItems(renderer)).toEqual(['a']);
+
+    await act(async () => { scrollView.onContentSizeChange(300, 600); });
+    act(() => renderer.unmount());
+    expect(requested).toEqual([1, 2]);
   });
 
   test('fetches ahead from the last visible row', async () => {

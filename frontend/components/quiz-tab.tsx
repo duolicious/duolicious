@@ -12,12 +12,10 @@ import {
   ButtonWithCenteredTextApi,
 } from './button/centered-text';
 import { ApiInterface, QuizCardStack } from './quiz-card-stack';
-import {
-  Check,
-  FastForward,
-  Rewind,
-  X,
-} from "react-native-feather";
+import Check from "react-native-feather/lib/Check";
+import FastForward from "react-native-feather/lib/FastForward";
+import Rewind from "react-native-feather/lib/Rewind";
+import X from "react-native-feather/lib/X";
 
 interface UndoNoYesSkipApi {
   setIsUndoEnabled(value: boolean): void

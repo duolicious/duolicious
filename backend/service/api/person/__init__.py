@@ -3,6 +3,8 @@ from serviceshared.database import (
     Row,
     Tx,
     api_tx,
+    lock_people,
+    person_tx,
     row_bool,
     row_int,
     row_vector,
@@ -338,7 +340,7 @@ async def post_check_otp(
         pending_club_name=s.pending_club_name,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_MAYBE_DELETE_ONBOARDEE, params)
         await tx.execute(Q_MAYBE_SIGN_IN, params)
         row = await tx.fetchone()
@@ -443,7 +445,7 @@ async def _sign_in_with_social(
     if gate.error:
         return gate.error
 
-    async with api_tx() as tx:
+    async with person_tx(person_id) as tx:
         if email_match and not needs_otp:
             await tx.execute(Q_INSERT_SOCIAL_IDENTITY, dict(
                 provider=provider,
@@ -692,7 +694,7 @@ async def post_finish_onboarding(
     s: t.SessionInfo,
     req: t.PostFinishOnboarding,
 ) -> object:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 15000') # 15 seconds
 
         finish_onboarding_params = dict(
@@ -918,11 +920,49 @@ async def get_compare_answers(
         row_tx = await tx.execute(Q_ANSWER_COMPARISON, params)
         return await row_tx.fetchall()
 
+class _SubscriptionNotCancelled(Exception):
+    pass
+
 async def delete_or_ban_account(
     s: t.SessionInfo | None,
     admin_ban_token: str | None = None,
+) -> list[Row] | tuple[str, int]:
+    try:
+        cancelled = await _cancel_subscriptions(s, admin_ban_token)
+        return await _delete_or_ban_account(s, admin_ban_token, cancelled)
+    except _SubscriptionNotCancelled:
+        return 'PayPal request failed', 502
+
+async def _cancel_subscriptions(
+    s: t.SessionInfo | None,
+    admin_ban_token: str | None,
+) -> set[str]:
+    async with api_tx('READ COMMITTED') as tx:
+        if admin_ban_token:
+            row_tx = await tx.execute(
+                Q_PERSON_ID_BY_ADMIN_BAN_TOKEN,
+                params=dict(token=admin_ban_token)
+            )
+            person_ids = [r['person_id'] for r in await row_tx.fetchall()]
+        elif s:
+            person_ids = [s.person_id]
+        else:
+            raise ValueError('At least one parameter must not be None')
+
+        subscription_ids = await live_subscription_ids(tx, person_ids)
+
+    for subscription_id in subscription_ids:
+        if not await paypal.cancel_subscription(subscription_id):
+            raise _SubscriptionNotCancelled()
+
+    return set(subscription_ids)
+
+async def _delete_or_ban_account(
+    s: t.SessionInfo | None,
+    admin_ban_token: str | None,
+    cancelled: set[str],
 ) -> list[Row]:
-    async with api_tx() as tx:
+    async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 30_000')  # 30 seconds
 
         if admin_ban_token:
@@ -943,6 +983,7 @@ async def delete_or_ban_account(
 
         person_ids = [r['person_id'] for r in rows if r['person_id'] is not None]
         if person_ids:
+            await lock_people(tx, ids=person_ids, strength='FOR UPDATE')
             row_tx = await tx.execute(
                 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID,
                 params=dict(person_ids=person_ids),
@@ -955,9 +996,8 @@ async def delete_or_ban_account(
         else:
             session_token_hashes = []
 
-        for subscription_id in await live_subscription_ids(tx, person_ids):
-            if not await paypal.cancel_subscription(subscription_id):
-                raise Exception('Deletion failed; Cannot cancel subscription')
+        if set(await live_subscription_ids(tx, person_ids)) - cancelled:
+            raise _SubscriptionNotCancelled()
 
         await tx.executemany(Q_DELETE_ACCOUNT, params_seq=rows)
 
@@ -968,7 +1008,7 @@ async def delete_or_ban_account(
 async def post_deactivate(s: t.SessionInfo) -> None:
     params = dict(person_id=s.person_id)
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_POST_DEACTIVATE, params)
         rows = await row_tx.fetchall()
 
@@ -1111,7 +1151,7 @@ async def post_search_filter(req: t.PostSearchFilter, s: t.SessionInfo) -> objec
     else:
         return f'Invalid field name {field_name}', 400
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(q, params)
 
         if tx.rowcount != 1:
@@ -1137,7 +1177,7 @@ async def post_search_filter_answer(
         if req.answer is None
         else Q_UPSERT_SEARCH_FILTER_ANSWER)
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         answer = (await tx.require_one(q, params)).get('j')
         if answer is None:
             return dict(error=error), 400
@@ -1174,7 +1214,7 @@ async def post_join_club(req: t.PostJoinClub, s: t.SessionInfo) -> object:
         update_event=True,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_JOIN_CLUB, params)
         if not await row_tx.fetchall():
             return f"Couldn't join {req.name}", 400
@@ -1187,7 +1227,7 @@ async def post_leave_club(req: t.PostLeaveClub, s: t.SessionInfo) -> object:
         club_name=req.name,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_LEAVE_CLUB, params)
         return dict(
             suggested_clubs=await refreshed_suggested_clubs(tx, s.person_id))
@@ -1301,7 +1341,7 @@ async def post_verification_selfie(
         expected_previous_status=None,
     )
 
-    async with api_tx() as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_INSERT_VERIFICATION_PHOTO_HASH, params_ok)
         if await row_tx.fetchall():
             await tx.execute(Q_DELETE_VERIFICATION_JOB, params_ok)
@@ -1454,7 +1494,9 @@ async def get_admin_ban_link(token: str) -> object:
 async def get_admin_ban(token: str) -> object:
     rows = await delete_or_ban_account(s=None, admin_ban_token=token)
 
-    if rows:
+    if isinstance(rows, tuple):
+        return rows
+    elif rows:
         return f'Banned {rows}'
     else:
         return 'Ban failed; User already banned or token invalid', 401
