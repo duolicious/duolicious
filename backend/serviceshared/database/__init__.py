@@ -31,7 +31,7 @@ from serviceshared.duoenv.shared import (
 )
 from serviceshared.database.triggers import Tracker
 from serviceshared.database.tx import Row, Tx
-from serviceshared.database.lock import lock_people, lock_people_by_uuid
+from serviceshared.database.lock import lock_people_by_id, lock_people_by_uuid
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +187,7 @@ async def api_tx(
 @asynccontextmanager
 async def person_tx(person_id: int | None) -> AsyncIterator[Tx]:
     async with api_tx('READ COMMITTED') as tx:
-        await lock_people(tx, [person_id])
+        await lock_people_by_id(tx, [person_id])
         yield tx
 
 

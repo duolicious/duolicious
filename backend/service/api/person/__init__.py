@@ -3,7 +3,7 @@ from serviceshared.database import (
     Row,
     Tx,
     api_tx,
-    lock_people,
+    lock_people_by_id,
     person_tx,
     row_bool,
     row_int,
@@ -983,7 +983,7 @@ async def _delete_or_ban_account(
 
         person_ids = [r['person_id'] for r in rows if r['person_id'] is not None]
         if person_ids:
-            await lock_people(tx, person_ids)
+            await lock_people_by_id(tx, person_ids)
             row_tx = await tx.execute(
                 Q_SELECT_SESSION_TOKEN_HASHES_BY_PERSON_ID,
                 params=dict(person_ids=person_ids),

@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from serviceshared.database.tx import Tx
 
 
-async def lock_people(tx: Tx, person_ids: Iterable[int | None]) -> None:
+async def lock_people_by_id(tx: Tx, person_ids: Iterable[int | None]) -> None:
     await tx.execute(
         """
         SELECT 1 FROM person
