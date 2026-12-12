@@ -1,4 +1,5 @@
 import { ExpoConfig } from 'expo/config';
+import { AndroidConfig, ConfigPlugin, withAndroidManifest } from 'expo/config-plugins';
 
 // In SDK 46 and lower, use the following import instead:
 // import { ExpoConfig } from '@expo/config-types';
@@ -155,4 +156,11 @@ const config: ExpoConfig = {
   ],
 };
 
-export default config;
+const withoutGwpAsan: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (config) => {
+    AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults)
+      .$['android:gwpAsanMode'] = 'never';
+    return config;
+  });
+
+export default withoutGwpAsan(config);
