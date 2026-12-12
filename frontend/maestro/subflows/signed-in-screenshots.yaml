@@ -115,8 +115,11 @@ appId: app.duolicious
 - takeScreenshot: ${THEME}-get-verified
 - back
 
+- scrollUntilVisible:
+    element: Consumer Health Data
+    timeout: 60000
 - repeat:
-    times: 10
+    times: 2
     commands:
       - swipe:
           direction: UP

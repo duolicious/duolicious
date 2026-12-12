@@ -3,12 +3,14 @@ appId: app.duolicious
 - tapOn: Search
 - assertVisible: Blake, 26
 - tapOn:
-    point: 69%,13%
-    label: Dismiss the search filters hint, which Maestro can’t find by text
+    text: Filters
+    label: Open the search filters, which dismisses their hint
+- assertVisible: Other Basics
+- back
 
 - tapOn: Inbox
 - tapOn: Intros.*
 - assertVisible: .*I saw you like hiking.*
 - tapOn:
-    point: 58%,14%
+    point: 58%,15%
     label: Dismiss the inbox filter hint, which Maestro can’t find by text
