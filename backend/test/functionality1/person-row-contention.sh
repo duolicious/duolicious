@@ -90,3 +90,22 @@ cat "$statuses"
 [[ "$(grep -vc '^200 ' "$statuses")" == 0 ]]
 [[ "$(q "select count_answers from person where id = $person_id")" == 80 ]]
 [[ "$(q "select count(*) from person_club where person_id = $person_id")" == 20 ]]
+
+q "
+  insert into club (name)
+  select 'quota-club-' || i from generate_series(1, 79) as i"
+q "
+  insert into person_club (person_id, club_name)
+  select $person_id, 'quota-club-' || i from generate_series(1, 79) as i"
+
+[[ "$(q "select count(*) from person_club where person_id = $person_id")" == 99 ]]
+
+pids=()
+for i in 1 2 3 4 5
+do
+  jc POST /join-club -d '{ "name": "over-quota-'"$i"'" }' > /dev/null &
+  pids+=($!)
+done
+wait "${pids[@]}" || true
+
+[[ "$(q "select count(*) from person_club where person_id = $person_id")" == 100 ]]

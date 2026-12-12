@@ -1214,7 +1214,7 @@ async def post_join_club(req: t.PostJoinClub, s: t.SessionInfo) -> object:
         update_event=True,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         row_tx = await tx.execute(Q_JOIN_CLUB, params)
         if not await row_tx.fetchall():
             return f"Couldn't join {req.name}", 400
@@ -1227,7 +1227,7 @@ async def post_leave_club(req: t.PostLeaveClub, s: t.SessionInfo) -> object:
         club_name=req.name,
     )
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(s.person_id) as tx:
         await tx.execute(Q_LEAVE_CLUB, params)
         return dict(
             suggested_clubs=await refreshed_suggested_clubs(tx, s.person_id))

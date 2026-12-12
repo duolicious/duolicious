@@ -1,4 +1,4 @@
-from serviceshared.database import api_tx, row_int_list_or_none
+from serviceshared.database import api_tx, lock_people, row_int_list_or_none
 from serviceshared.gold import sync_gold
 from service.cron.garbagerecords.sql import *
 from service.cron.cronutil import log_stacktrace, MAX_RANDOM_START_DELAY
@@ -14,7 +14,9 @@ logger.info('Hello from cron module')
 
 async def delete_garbage_records_once() -> None:
     async with api_tx('READ COMMITTED') as tx:
-        cur = await tx.execute(Q_DELETE_GARBAGE_RECORDS)
+        owners = await tx.require_one(Q_SELECT_GARBAGE_OWNERS)
+        await lock_people(tx, ids=owners['person_ids'])
+        cur = await tx.execute(Q_DELETE_GARBAGE_RECORDS, owners)
         rows = await cur.fetchall()
         tx.attribute(
             int(person_id) for person_id in rows[0]['photo_person_ids'] or [])
