@@ -169,8 +169,19 @@ faceCheckTest.describe(() => {
 
   for (const theme of ['light', 'dark']) {
     faceCheckTest(`face check in the ${theme} theme`, async ({ page }) => {
+      await page.addInitScript(() => {
+        const dispatchEvent = EventTarget.prototype.dispatchEvent;
+        EventTarget.prototype.dispatchEvent = function (this: EventTarget, event: Event) {
+          if (this instanceof WebSocket && this.url.includes('amazonaws.com') && event.type === 'open') {
+            document.documentElement.dataset.websocketOpen = 'true';
+          }
+          return dispatchEvent.call(this, event);
+        };
+      });
       await startFaceCheck(page, theme);
-      await shownAfterLoading(page.frameLocator('iframe[src="/liveness"]'), 'Connecting…');
+      const frame = page.frameLocator('iframe[src="/liveness"]');
+      await shownAfterLoading(frame, 'Connecting…');
+      await expect(frame.locator('html[data-websocket-open]')).toBeAttached({ timeout: 30_000 });
       await snap(page, `${theme}-face-check`);
     });
   }
