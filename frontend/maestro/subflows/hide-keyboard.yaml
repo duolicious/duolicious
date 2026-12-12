@@ -1,0 +1,11 @@
+appId: app.duolicious
+---
+- extendedWaitUntil:
+    visible:
+      id: android:id/inputArea
+    timeout: 10000
+- hideKeyboard
+- extendedWaitUntil:
+    notVisible:
+      id: android:id/inputArea
+    timeout: 10000

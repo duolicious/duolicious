@@ -1,7 +1,8 @@
 # The commands CI runs, so a local run and CI run the same thing.
 # `make help` lists the targets.
 .PHONY: help install check backend-typecheck backend-unit backend-functionality \
-	e2e-backend frontend-lint frontend-typecheck frontend-test frontend-e2e
+	e2e-backend frontend-lint frontend-typecheck frontend-test frontend-e2e \
+	android-apk android-e2e
 
 help:  ## List the targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-24s %s\n", $$1, $$2}'
@@ -38,3 +39,22 @@ frontend-e2e:  ## Playwright, once e2e-backend is healthy; PROJECTS='desktop pho
 	curl --silent --fail --retry 300 --retry-delay 1 --retry-all-errors --output /dev/null http://localhost:5000/health \
 		|| { echo 'No healthy API at localhost:5000 after 300 tries: start it with make e2e-backend, or if it is running, see its log' >&2; exit 1; }
 	cd frontend && npx playwright test $(foreach p,$(PROJECTS),--project $(p))
+
+android-apk: export DUO_STATUS_URL = http://localhost:8080
+android-apk: export DUO_API_URL = http://localhost:5000
+android-apk: export DUO_CHAT_URL = ws://localhost:5000/chat
+android-apk: export DUO_IMAGES_URL = http://localhost:9090/s3-mock-bucket
+android-apk: export DUO_AUDIO_URL = http://localhost:9090/s3-mock-audio-bucket
+android-apk: export DUO_SCREENSHOT_MODE = 1
+android-apk:  ## Build a release APK for an x86_64 Android emulator that talks to the test stack
+	cd frontend && npx expo prebuild --platform android --clean --no-install
+	cd frontend/android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 -x lintVitalRelease
+
+android-e2e:  ## Maestro tests and screenshots on a running Android emulator, once e2e-backend is healthy and android-apk is built
+	$(MAKE) frontend-e2e PROJECTS=seed
+	for port in 5000 8080 9090; do adb reverse tcp:$$port tcp:$$port; done
+	for setting in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $$setting 0; done
+	adb shell settings put secure spell_checker_enabled 0
+	adb install -r frontend/android/app/build/outputs/apk/release/app-release.apk
+	rm -rf frontend/maestro-output
+	cd frontend && { maestro test --test-output-dir maestro-output maestro; tests=$$?; npx playwright test --config maestro/playwright.config.ts && exit $$tests; }

@@ -1,0 +1,19 @@
+appId: app.duolicious
+---
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: blake@example.com
+- assertVisible: Search
+- assertVisible: Feed
+- assertVisible: Inbox
+- assertVisible: Visitors
+- assertVisible: Profile
+- openLink: app.duolicious://chat/emery
+- tapOn: Type a message...
+- evalScript: ${output.message = 'Sent from the Android app at ' + Date.now()}
+- inputText: ${output.message}
+- tapOn: Send
+- assertVisible:
+    text: (Delivered|Seen or not\?).*
+    below: ${output.message}

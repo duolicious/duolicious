@@ -1,5 +1,6 @@
 import { storeKv } from '../kv-storage';
 import { getSignedInUser } from '../../events/signed-in-user';
+import { SCREENSHOT_MODE } from '../../env/env';
 
 // A persisted "has this account seen this one-time hint?" flag, shared by the
 // app's one-time hints (e.g. `seenReplyHint`, `seenInboxFilterHint`).
@@ -74,6 +75,10 @@ const makeSeenHint = (key: Key) => {
   };
 
   return async (value?: boolean): Promise<boolean> => {
+    if (SCREENSHOT_MODE) {
+      return true;
+    }
+
     const personUuid = getSignedInUser()?.personUuid;
 
     // Without a signed-in account there's nothing to scope the flag to: treat

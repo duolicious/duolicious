@@ -132,7 +132,17 @@ Record a new test:
 ```bash
 npx playwright codegen http://localhost:8081
 ```
-GitHub Actions will run Jest, Playwright, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
+
+### End‑to‑end tests (Android app)
+The flows in `maestro/` drive a release build of the Android app with [Maestro](https://docs.maestro.dev). You need Maestro and `adb` on your `PATH`, and one running x86_64 Android emulator. From the repository root, this starts the backend's test stack, builds an APK that talks to it, seeds it with Playwright's `seed` project, installs the APK on the emulator, then runs the flows:
+```bash
+make e2e-backend android-apk android-e2e
+```
+The APK reaches the test stack through `adb reverse`, so it only works on an emulator or device connected to the machine running the stack.
+
+The flows also screenshot the screens `screens.spec.ts` and `onboarding.spec.ts` cover, in light and dark, except the face check, the paywall and the desktop-only shots. `maestro/compare-screenshots.ts` then compares each one, without Android's status bar, with its PNG in `maestro/screenshots/`, using Playwright's image comparison with the web suite's tolerance, since the emulator draws some screens slightly differently on each launch. To keep them steady, `make android-apk` sets `DUO_SCREENSHOT_MODE=1`: the app then makes `Math.random` repeatable, shows every time as noon today and every elapsed time as 2 hours, shows 1,234 active members, and hides text carets and one-time hints. `make android-e2e` turns off animations and the spell checker. The committed PNGs come from CI's emulator (API 34, `google_apis`, x86_64, Pixel 7): when a screen changes on purpose, download the failed job's `maestro-output` artifact and copy each `maestro-output/test-results/**/<name>-actual.png` over the matching PNG in `maestro/screenshots/`. New screens write their first PNG into `maestro/screenshots/` in the same artifact. Locally, Playwright's report of the comparison lands in `maestro-output/report/`.
+
+GitHub Actions will run Jest, Playwright, Maestro, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
 
 ---
 

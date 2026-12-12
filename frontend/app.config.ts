@@ -1,9 +1,12 @@
 import { ExpoConfig } from 'expo/config';
+import { AndroidConfig, ConfigPlugin, withAndroidManifest } from 'expo/config-plugins';
 
 // In SDK 46 and lower, use the following import instead:
 // import { ExpoConfig } from '@expo/config-types';
 
 const DEEP_LINK_HOSTNAME = 'get.duolicious.app';
+
+const SCREENSHOT_MODE = process.env.DUO_SCREENSHOT_MODE === '1';
 
 const config: ExpoConfig = {
   name: 'Duolicious',
@@ -38,6 +41,7 @@ const config: ExpoConfig = {
     inviteUrl: process.env.DUO_INVITE_URL,
     partnerUrl: process.env.DUO_PARTNER_URL,
     webVersion: process.env.DUO_WEB_VERSION,
+    screenshotMode: SCREENSHOT_MODE,
     klipyApiKey: process.env.DUO_KLIPY_API_KEY,
     notificationIconUrl: process.env.NOTIFICATION_ICON_URL,
     notificationSoundUrl: process.env.NOTIFICATION_SOUND_URL,
@@ -145,6 +149,9 @@ const config: ExpoConfig = {
     [
       "expo-build-properties",
       {
+        android: {
+          usesCleartextTraffic: process.env.DUO_API_URL?.startsWith('http:'),
+        },
         ios: {
           enableSceneSupport: true,
         },
@@ -153,4 +160,11 @@ const config: ExpoConfig = {
   ],
 };
 
-export default config;
+const withoutGwpAsan: ConfigPlugin = (config) =>
+  withAndroidManifest(config, (config) => {
+    AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults)
+      .$['android:gwpAsanMode'] = 'never';
+    return config;
+  });
+
+export default withoutGwpAsan(config);

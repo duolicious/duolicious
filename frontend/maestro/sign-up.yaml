@@ -1,0 +1,99 @@
+appId: app.duolicious
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: Use email
+    timeout: 60000
+- tapOn: Use email
+- tapOn: you@example.com
+- inputText: sign-up@example.com
+- runFlow: subflows/hide-keyboard.yaml
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Resend password
+    timeout: 120000
+- runFlow: subflows/hide-keyboard.yaml
+- waitForAnimationToEnd
+- takeScreenshot: one-time-password
+- inputText: '000000'
+- assertNotVisible: Password
+- assertVisible: 'Step 1 of 5: Display Name'
+- waitForAnimationToEnd
+- takeScreenshot: display-name
+
+- tapOn: First name
+- inputText: Test
+- runFlow: subflows/hide-keyboard.yaml
+- tapOn: Continue
+- assertNotVisible: 'Step 1 of 5: Display Name'
+- waitForAnimationToEnd
+- takeScreenshot: gender
+
+- tapOn: Woman
+- tapOn: Continue
+- assertNotVisible: 'Step 2 of 5: Your Gender'
+- waitForAnimationToEnd
+- takeScreenshot: partners-gender
+
+- tapOn: Man
+- tapOn: Continue
+- assertNotVisible: 'Step 3 of 5: Your Partner’s Gender'
+- waitForAnimationToEnd
+- takeScreenshot: birth-date
+
+- tapOn: Day
+- tapOn: '1'
+- tapOn: Month
+- tapOn: Jan
+- tapOn: Year
+- evalScript: ${output.birthYear = String(new Date().getFullYear() - 26)}
+- repeat:
+    times: 30
+    while:
+      notVisible: ${output.birthYear}
+    commands:
+      - swipe:
+          start: 80%,72%
+          end: 80%,60%
+          duration: 400
+- tapOn: ${output.birthYear}
+- tapOn: Continue
+- assertVisible: Yes, I’m 26
+- waitForAnimationToEnd
+- takeScreenshot: age-confirmation
+
+- tapOn: Yes, I’m 26
+- assertNotVisible: 'Step 4 of 5: Birth Date'
+- waitForAnimationToEnd
+- takeScreenshot: location
+
+- tapOn: Manually enter my location
+- tapOn: Type a location...
+- inputText: Paris
+- tapOn: Paris, Île-de-France, France
+- runFlow: subflows/hide-keyboard.yaml
+- tapOn: Continue
+- assertNotVisible: 'Step 5 of 5: Location'
+- waitForAnimationToEnd
+- takeScreenshot: complete-sign-up
+
+- tapOn: Complete Sign Up
+- assertVisible: Q&A
+
+- tapOn: Profile
+- repeat:
+    times: 10
+    commands:
+      - swipe:
+          direction: UP
+- tapOn: Delete My Account
+- tapOn: Type here...
+- inputText: delete
+- runFlow: subflows/hide-keyboard.yaml
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: Use email
+    timeout: 30000

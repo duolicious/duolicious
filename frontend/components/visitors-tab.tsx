@@ -30,6 +30,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faGhost } from '@fortawesome/free-solid-svg-icons/faGhost';
 import { useTooltip } from './tooltip';
 import { happenedInLast7Days } from '../util/util';
+import { steadyDate } from '../screenshot-mode/screenshot-mode';
 import { useProfileLink } from '../navigation/use-profile-link';
 import {
   DataItem,
@@ -42,7 +43,9 @@ import {
   useVisitorKeys,
 } from '../chat/application-layer/hooks/visitors';
 
-const friendlyTimestamp = (date: Date): string => {
+const friendlyTimestamp = (actualDate: Date): string => {
+  const date = steadyDate(actualDate);
+
   if (isToday(date)) {
     // Format as 'hh:mm'
     return 'Today, ' + format(date, 'h:mm aaa')

@@ -14,6 +14,7 @@ import isYesterday from 'date-fns/isYesterday'
 import subDays from 'date-fns/subDays'
 import isWithinInterval from 'date-fns/isWithinInterval'
 import { INVITE_URL } from '../env/env';
+import { steadyDate, steadyElapsedMs } from '../screenshot-mode/screenshot-mode';
 import { notifyLinkCopiedToast } from '../components/toast';
 import * as Clipboard from 'expo-clipboard';
 
@@ -60,7 +61,9 @@ const jsonParseSilently = (text: string): unknown => {
   }
 }
 
-const friendlyTimestamp = (date: Date): string => {
+const friendlyTimestamp = (actualDate: Date): string => {
+  const date = steadyDate(actualDate);
+
   if (isToday(date)) {
     // Format as 'hh:mm'
     return format(date, 'h:mm aaa')
@@ -76,7 +79,9 @@ const friendlyTimestamp = (date: Date): string => {
   }
 };
 
-const longFriendlyTimestamp = (date: Date): string => {
+const longFriendlyTimestamp = (actualDate: Date): string => {
+  const date = steadyDate(actualDate);
+
   // Format as 'hh:mm'
   const timeOfDay = format(date, 'h:mm aaa');
 
@@ -87,7 +92,9 @@ const longFriendlyTimestamp = (date: Date): string => {
   }
 };
 
-const friendlyDate = (date: Date): string => {
+const friendlyDate = (actualDate: Date): string => {
+  const date = steadyDate(actualDate);
+
   if (isToday(date)) {
     return 'Today';
   }
@@ -112,7 +119,8 @@ const friendlyDate = (date: Date): string => {
 
 const getShortElapsedTime = (start: Date) => {
   const end = new Date();
-  const duration = intervalToDuration({ start, end });
+  const elapsedMs = steadyElapsedMs(end.getTime() - start.getTime());
+  const duration = intervalToDuration({ start: end.getTime() - elapsedMs, end });
 
   if (duration?.years ?? 0 > 0) return `${duration.years}y`;
   if (duration?.months ?? 0 > 0) return `${duration.months}mo`;
@@ -147,7 +155,7 @@ const shortDistanceLocale: Locale = {
 };
 
 const strictTimeSince = (elapsedMs: number, locale?: Locale): string =>
-  formatDistanceStrict(0, Math.max(MINUTE_MS, elapsedMs), {
+  formatDistanceStrict(0, Math.max(MINUTE_MS, steadyElapsedMs(elapsedMs)), {
     roundingMethod: 'floor',
     locale,
   });
