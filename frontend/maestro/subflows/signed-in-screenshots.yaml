@@ -16,7 +16,9 @@ appId: app.duolicious
 - takeScreenshot: ${THEME}-search-filters
 
 - scrollUntilVisible:
-    element: Q&A Answers
+    element:
+      text: Q&A Answers
+      index: 1
 - tapOn:
     text: Q&A Answers
     index: 1
@@ -27,7 +29,9 @@ appId: app.duolicious
 - back
 
 - scrollUntilVisible:
-    element: Two-way Filters
+    element:
+      text: Two-way Filters
+      index: 1
 - tapOn:
     text: Two-way Filters
     index: 1
