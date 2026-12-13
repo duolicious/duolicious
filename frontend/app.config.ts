@@ -16,7 +16,7 @@ const config: ExpoConfig = {
   // back into the app. expo-auth-session's Google provider derives the
   // redirect URI from the package name, so the scheme must match.
   scheme: 'app.duolicious',
-  version: "33.1.4",
+  version: "33.2.0",
   orientation: "portrait",
   userInterfaceStyle: "automatic",
   icon: './assets/icon.png',

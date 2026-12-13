@@ -1,6 +1,6 @@
 {
   "name": "duolicious",
-  "version": "33.1.4",
+  "version": "33.2.0",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
