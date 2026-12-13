@@ -167,7 +167,7 @@ const startFaceCheck = (
       height: '100%',
     });
   }
-  Object.assign(video.style, { objectFit: 'contain', transform: 'scaleX(-1)', visibility: 'hidden' });
+  Object.assign(video.style, { opacity: '0' });
   Object.assign(flash.style, { display: 'none', opacity: '0.9' });
   Object.assign(hint.style, {
     position: 'absolute',
@@ -205,6 +205,8 @@ const startFaceCheck = (
   };
 
   let stopped = false;
+  let previewing = false;
+  let shownOval: Oval | undefined;
   let camera: MediaStream | undefined;
   let recorder: MediaRecorder | undefined;
 
@@ -245,32 +247,53 @@ const startFaceCheck = (
     throw new FaceCheckError('CANCELLED');
   };
 
-  const drawOval = (oval: Oval) => {
+  const drawPreview = () => {
+    if (stopped) {
+      return;
+    }
+    requestAnimationFrame(drawPreview);
     const context = canvas.getContext('2d');
     if (!context) {
-      throw new FaceCheckError('RUNTIME_ERROR');
+      return;
     }
-    canvas.width = canvas.clientWidth;
-    canvas.height = canvas.clientHeight;
-    const { scale, left, top } = videoLayout();
+    const pixelWidth = Math.round(canvas.clientWidth * devicePixelRatio);
+    const pixelHeight = Math.round(canvas.clientHeight * devicePixelRatio);
+    if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+    }
+    context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     context.fillStyle = theme.primaryColor;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.beginPath();
-    context.ellipse(
-      left + oval.flippedCenterX * scale,
-      top + oval.centerY * scale,
-      oval.width * scale / 2,
-      oval.height * scale / 2,
-      0,
-      0,
-      2 * Math.PI,
-    );
-    context.globalCompositeOperation = 'destination-out';
-    context.fill();
-    context.globalCompositeOperation = 'source-over';
-    context.strokeStyle = theme.secondaryColor;
-    context.lineWidth = 3;
-    context.stroke();
+    context.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    if (!previewing) {
+      return;
+    }
+    const { scale, left, top } = videoLayout();
+    const ellipse = new Path2D();
+    if (shownOval) {
+      ellipse.ellipse(
+        left + shownOval.flippedCenterX * scale,
+        top + shownOval.centerY * scale,
+        shownOval.width * scale / 2,
+        shownOval.height * scale / 2,
+        0,
+        0,
+        2 * Math.PI,
+      );
+    }
+    context.save();
+    if (shownOval) {
+      context.clip(ellipse);
+    }
+    context.translate(left + video.videoWidth * scale, top);
+    context.scale(-scale, scale);
+    context.drawImage(video, 0, 0, video.videoWidth, video.videoHeight);
+    context.restore();
+    if (shownOval) {
+      context.strokeStyle = theme.secondaryColor;
+      context.lineWidth = 3;
+      context.stroke(ellipse);
+    }
   };
 
   const run = async () => {
@@ -361,7 +384,7 @@ const startFaceCheck = (
     };
 
     const faceDetector = await detector;
-    video.style.visibility = 'visible';
+    previewing = true;
     const oneFace = async () => {
       const faces = await detectFaces(faceDetector, video);
       if (faces.length !== 1) {
@@ -412,7 +435,7 @@ const startFaceCheck = (
         Left: (width - initialBox.right) / width,
       },
     };
-    drawOval(oval);
+    shownOval = oval;
     await firstChunk;
     sendChallenge({
       FaceMovementAndLightChallenge: {
@@ -430,7 +453,6 @@ const startFaceCheck = (
       if (Date.now() > deadline) {
         throw new FaceCheckError('TIMEOUT');
       }
-      drawOval(oval);
       const face = await oneFace();
       if (!face) {
         return null;
@@ -532,6 +554,7 @@ const startFaceCheck = (
     root.remove();
   };
 
+  drawPreview();
   run().then(
     () => onMessage({ type: 'complete' }),
     (error) => stopped || onMessage({
