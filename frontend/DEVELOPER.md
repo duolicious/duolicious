@@ -132,7 +132,17 @@ Record a new test:
 ```bash
 npx playwright codegen http://localhost:8081
 ```
-GitHub Actions will run Jest, Playwright, type checks, and ESLint on pull requests. Aim for green checks locally before opening a PR.
+
+### End‑to‑end tests (Android app)
+The flows in `maestro/` drive a release build of the Android app with [Maestro](https://docs.maestro.dev). You need Maestro and `adb` on your `PATH`, and one running x86_64 Android emulator. From the repository root, this starts the backend's test stack, builds an APK that talks to it, seeds it with Playwright's `seed` project, installs the APK on the emulator, then runs the flows:
+```bash
+make e2e-backend android-apk android-e2e
+```
+The APK reaches the test stack through `adb reverse`, so it only works on an emulator or device connected to the machine running the stack.
+
+The flows also screenshot the screens `screens.spec.ts` and `onboarding.spec.ts` cover, in light and dark, except the face check, the paywall and the desktop-only shots. `maestro/compare-screenshots.ts` then compares each one with its PNG in `maestro/screenshots/`, using Playwright's image comparison with the web suite's tolerance, since the emulator draws some screens slightly differently on each launch. First it paints over the parts of Android's system bars that change from run to run: the clock and every status icon except the battery, and the navigation handle. To keep the rest steady, `make android-apk` sets `DUO_SCREENSHOT_MODE=1`, which makes the app load `screenshot-mode/screenshot-mode.ts` at startup. Like the web suite's `stable-page.ts`, it makes `Math.random` repeatable, reports 1,234 active members, shows every clock time as 12:00 pm and hides text carets. `make android-e2e` sets the emulator's clock to 2 hours after the seed, in a time zone that puts the seed around noon, as the web suite does with Playwright's clock. It also turns off animations, the spell checker and the dialogs Android shows when an app stops responding. The committed PNGs come from CI's emulator (API 34, `google_apis`, x86_64, Pixel 7): when a screen changes on purpose, download the failed job's `maestro-output` artifact and copy each `maestro-output/test-results/**/<name>-actual.png` over the matching PNG in `maestro/screenshots/`. New screens write their first PNG into `maestro/screenshots/` in the same artifact. Locally, Playwright's report of the comparison lands in `maestro-output/report/`. If your emulator's status bar is shorter than CI's 136 px, every screenshot differs; `adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole` gives it CI's height.
+
+GitHub Actions will run Jest, Playwright, type checks, and ESLint on pull requests. The Maestro flows take much longer, so they only run on release pull requests, titled like `Version 1.2.3`, or when started with "Run workflow" on the Frontend Android Tests workflow in the Actions tab. Aim for green checks locally before opening a PR.
 
 ---
 

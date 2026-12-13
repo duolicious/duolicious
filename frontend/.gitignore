@@ -33,3 +33,4 @@ build-*.aab
 /playwright-report/
 /blob-report/
 /playwright/
+/maestro-output/

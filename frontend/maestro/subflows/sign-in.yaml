@@ -1,0 +1,17 @@
+appId: app.duolicious
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: Use email
+    timeout: 60000
+- tapOn: Use email
+- tapOn: you@example.com
+- inputText: ${EMAIL}
+- runFlow: hide-keyboard.yaml
+- tapOn: Continue
+- assertVisible: 'One-time pass sent to:'
+- inputText: '000000'
+- assertVisible: Q&A

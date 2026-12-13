@@ -40,6 +40,9 @@ export const PARTNER_URL = Constants.expoConfig?.extra?.partnerUrl
 export const WEB_VERSION = Constants.expoConfig?.extra?.webVersion
   ?? '000000';
 
+export const SCREENSHOT_MODE: boolean =
+  Constants.expoConfig?.extra?.screenshotMode === true;
+
 export const KLIPY_API_KEY = Constants.expoConfig?.extra?.klipyApiKey
   ?? 'zRR3mhpo6qidN2teiLQ2DcCcQqrSL8YNBzz8qaCqbGVkDe4r7vLAQc7couS48krD';
 

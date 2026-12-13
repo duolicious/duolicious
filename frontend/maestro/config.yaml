@@ -1,0 +1,7 @@
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - screenshots-signed-in
+    - sign-in-and-send-a-message
+    - screenshots-signed-out
+    - sign-up
