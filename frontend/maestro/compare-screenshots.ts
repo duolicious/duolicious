@@ -5,17 +5,21 @@ import { PNG } from 'pngjs';
 
 const OUTPUT = 'maestro-output';
 const BASELINES = 'maestro/screenshots';
-const STATUS_BAR_HEIGHT = 136;
-const NAVIGATION_HANDLE_HEIGHT = 63;
+const MAGENTA = Buffer.from([255, 0, 255, 255]);
+const CHANGING_SYSTEM_UI = {
+  statusBarIconsExceptBattery: { x: 0, y: 40, width: 976, height: 61 },
+  navigationHandle: { x: 390, y: 2356, width: 301, height: 25 },
+};
 
-const withoutSystemBars = (path: string) => {
+const withChangingSystemUiBlanked = (path: string) => {
   const screenshot = PNG.sync.read(readFileSync(path));
-  const app = new PNG({
-    width: screenshot.width,
-    height: screenshot.height - STATUS_BAR_HEIGHT - NAVIGATION_HANDLE_HEIGHT,
-  });
-  PNG.bitblt(screenshot, app, 0, STATUS_BAR_HEIGHT, app.width, app.height, 0, 0);
-  return PNG.sync.write(app);
+  for (const { x, y, width, height } of Object.values(CHANGING_SYSTEM_UI)) {
+    for (let row = y; row < y + height; row++) {
+      const start = (row * screenshot.width + x) * 4;
+      screenshot.data.fill(MAGENTA, start, start + width * 4);
+    }
+  }
+  return PNG.sync.write(screenshot);
 };
 
 const taken = new Map(
@@ -26,7 +30,7 @@ const taken = new Map(
 
 for (const [name, path] of taken) {
   test(name, () => {
-    expect(withoutSystemBars(path)).toMatchSnapshot(name);
+    expect(withChangingSystemUiBlanked(path)).toMatchSnapshot(name);
   });
 }
 
