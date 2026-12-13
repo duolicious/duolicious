@@ -1,9 +1,9 @@
-import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { subMonths, subYears, formatISO } from 'date-fns';
 
 const API_URL = 'http://localhost:5000';
 const CHAT_URL = 'ws://localhost:5000/chat';
+const REVENUECAT_MOCK_URL = 'http://localhost:3008';
 
 const CLUB = 'snapshot club';
 
@@ -193,18 +193,17 @@ const createPerson = async (person: Person): Promise<Session> => {
 };
 
 const giveGold = async (session: Session) => {
-  execFileSync('psql', [
-    '-v', 'ON_ERROR_STOP=1',
-    '-c', "UPDATE funding SET token_hash_revenuecat = encode(sha512('valid-revenuecat-token'), 'hex')",
-  ], {
-    env: {
-      PGHOST: 'localhost',
-      PGUSER: 'postgres',
-      PGPASSWORD: 'password',
-      PGDATABASE: 'duo_api',
-      ...process.env,
+  const response = await fetch(
+    `${REVENUECAT_MOCK_URL}/control/customers/${session.uuid}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify([{}]),
     },
-  });
+  );
+  if (!response.ok) {
+    throw new Error(`RevenueCat mock answered ${response.status}`);
+  }
 
   await api('POST', '/revenuecat', { token: 'valid-revenuecat-token' }, {
     event: { type: 'INITIAL_PURCHASE', app_user_id: session.uuid },
