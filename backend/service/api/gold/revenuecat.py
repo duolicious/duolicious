@@ -1,3 +1,4 @@
+import hmac
 import logging
 from datetime import datetime, timezone
 from urllib.parse import quote
@@ -11,16 +12,13 @@ from serviceshared.duoenv.api import (
     REVENUECAT_API_KEY,
     REVENUECAT_API_URL,
     REVENUECAT_PROJECT_ID,
+    REVENUECAT_WEBHOOK_TOKEN,
 )
 from serviceshared.gold import sync_gold
 from serviceshared.gold.sql import Q_GRANT_GOLD, Q_REVOKE_GOLD
 from serviceshared.httpxclient import make_http_client
 from service.api.auth.bearer import bearer_token
-from service.api.duohash import sha512
-from service.api.gold.sql import (
-    Q_INSERT_REF_PAYMENT,
-    Q_SELECT_REVENUECAT_AUTHORIZED,
-)
+from service.api.gold.sql import Q_INSERT_REF_PAYMENT
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -71,17 +69,11 @@ async def post_revenuecat(
     req: t.PostRevenuecat,
     request: Request,
 ) -> tuple[str, int] | dict[str, list[str]]:
-    token = bearer_token(request)
+    token = bearer_token(request).encode()
+    if not hmac.compare_digest(token, REVENUECAT_WEBHOOK_TOKEN.encode()):
+        return 'Unauthorized', 401
+
     uuids = _uuids(req.event)
-
-    async with api_tx('READ COMMITTED') as tx:
-        await tx.execute(
-            Q_SELECT_REVENUECAT_AUTHORIZED,
-            dict(token_hash_revenuecat=sha512(token)),
-        )
-        if not await tx.fetchone():
-            return 'Unauthorized', 401
-
     if not uuids:
         return 'Payload ignored because of its format', 200
 

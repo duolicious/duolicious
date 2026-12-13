@@ -2,6 +2,7 @@ from serviceshared.duoenv.read import (
     csv,
     float_with,
     int_with,
+    required_nonblank_str,
     required_str,
     str_with,
     stripped_str,
@@ -92,8 +93,9 @@ PAYPAL_WEB_REDIRECT_URL = str_with('DUO_PAYPAL_WEB_REDIRECT_URL', 'https://web.d
 PAYPAL_APEX_REDIRECT_URL = str_with('DUO_PAYPAL_APEX_REDIRECT_URL', 'https://duolicious.app/')
 
 REVENUECAT_API_URL = str_with('DUO_REVENUECAT_API_URL', 'https://api.revenuecat.com')
-REVENUECAT_API_KEY = required_str('DUO_REVENUECAT_API_KEY')
-REVENUECAT_PROJECT_ID = required_str('DUO_REVENUECAT_PROJECT_ID')
+REVENUECAT_API_KEY = required_nonblank_str('DUO_REVENUECAT_API_KEY')
+REVENUECAT_PROJECT_ID = required_nonblank_str('DUO_REVENUECAT_PROJECT_ID')
+REVENUECAT_WEBHOOK_TOKEN = required_nonblank_str('DUO_REVENUECAT_WEBHOOK_TOKEN')
 
 VAPID_SUBJECT = str_with('DUO_VAPID_SUBJECT', 'mailto:support@duolicious.app')
 VAPID_PRIVATE_KEY = str_with('DUO_VAPID_PRIVATE_KEY', '')

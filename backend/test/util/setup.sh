@@ -146,8 +146,6 @@ set_gold () {
     subscriptions='[{}]'
   fi
 
-  q "update funding set token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'"
-
   for uuid in $(q "select uuid from person where $2")
   do
     revenuecat_customer "$uuid" "$subscriptions"

@@ -130,6 +130,7 @@ These environment variables let the `api` container check RevenueCat before it g
 
 * `DUO_REVENUECAT_API_KEY` - A v2 secret key with the `customer_information:subscriptions:read` permission.
 * `DUO_REVENUECAT_PROJECT_ID` - The ID of the RevenueCat project, which starts with `proj`.
+* `DUO_REVENUECAT_WEBHOOK_TOKEN` - The token RevenueCat's webhook sends as `Authorization: Bearer <token>`.
 
 These environment variables let people sign in with Discord:
 

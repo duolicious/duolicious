@@ -8,14 +8,6 @@ source ../util/setup.sh
 set -xe
 
 has_gold_is_set_by_webhook() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
-
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from club"
@@ -178,14 +170,6 @@ has_gold_is_set_by_webhook() {
 }
 
 expiration_resets_settings() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
-
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from club"
@@ -296,14 +280,6 @@ check_club_counts_consistent () {
 }
 
 club_counts_survive_gold_expiry_while_deactivated() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
-
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from person_club"
