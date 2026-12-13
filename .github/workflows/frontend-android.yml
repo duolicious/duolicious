@@ -1,7 +1,7 @@
 name: Frontend Android Tests
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened]
     paths:
       - frontend/**
       - backend/**
@@ -12,7 +12,6 @@ on:
 jobs:
   release:
     name: release pull request
-    if: github.event.action != 'edited' || github.event.changes.title
     runs-on: ubuntu-latest
     outputs:
       is-release: ${{ steps.title.outputs.is-release }}
