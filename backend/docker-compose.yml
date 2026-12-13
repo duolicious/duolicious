@@ -134,6 +134,9 @@ services:
       DUO_PAYPAL_RETURN_URL: ${DUO_PAYPAL_RETURN_URL:-http://localhost:5000/paypal/return}
       DUO_PAYPAL_WEB_REDIRECT_URL: http://localhost:8081/
       DUO_PAYPAL_APEX_REDIRECT_URL: http://localhost:8081/
+      DUO_REVENUECAT_API_URL: ${DUO_REVENUECAT_API_URL:-http://revenuecatmock:3008}
+      DUO_REVENUECAT_API_KEY: ${DUO_REVENUECAT_API_KEY:-dev-revenuecat-api-key}
+      DUO_REVENUECAT_PROJECT_ID: ${DUO_REVENUECAT_PROJECT_ID:-dev-project}
 
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
@@ -292,6 +295,23 @@ services:
 
     ports:
       - "3004:3004"
+
+  revenuecatmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: revenuecatmock
+
+    volumes:
+      - ./test/revenuecatmock/index.js:/usr/src/app/index.js
+
+    environment:
+      REVENUECAT_MOCK_API_KEY: dev-revenuecat-api-key
+      REVENUECAT_MOCK_PROJECT_ID: dev-project
+
+    ports:
+      - "3008:3008"
 
   rekognitionmock:
     build:

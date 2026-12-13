@@ -129,6 +129,9 @@ services:
       DUO_PAYPAL_RETURN_URL: http://localhost:5000/paypal/return
       DUO_PAYPAL_WEB_REDIRECT_URL: http://test-web.example/
       DUO_PAYPAL_APEX_REDIRECT_URL: http://test-apex.example/
+      DUO_REVENUECAT_API_URL: http://revenuecatmock:3008
+      DUO_REVENUECAT_API_KEY: test-revenuecat-api-key
+      DUO_REVENUECAT_PROJECT_ID: test-project
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
       interval: 30s
@@ -300,6 +303,20 @@ services:
 
     ports:
       - "3004:3004"
+
+  revenuecatmock:
+    build:
+      context: .
+      dockerfile: nodemock.Dockerfile
+      args:
+        MOCK: revenuecatmock
+
+    environment:
+      REVENUECAT_MOCK_API_KEY: test-revenuecat-api-key
+      REVENUECAT_MOCK_PROJECT_ID: test-project
+
+    ports:
+      - "3008:3008"
 
   rekognitionmock:
     build:
