@@ -1,0 +1,231 @@
+diff --git a/node_modules/react-native-gesture-handler/apple/Handlers/RNNativeViewHandler.mm b/node_modules/react-native-gesture-handler/apple/Handlers/RNNativeViewHandler.mm
+index cd273b1..191dbc2 100644
+--- a/node_modules/react-native-gesture-handler/apple/Handlers/RNNativeViewHandler.mm
++++ b/node_modules/react-native-gesture-handler/apple/Handlers/RNNativeViewHandler.mm
+@@ -118,6 +118,7 @@
+ @implementation RNNativeViewGestureHandler {
+   BOOL _shouldActivateOnStart;
+   BOOL _disallowInterruption;
++  __weak UIView *_boundView;
+ }
+ 
+ - (instancetype)initWithTag:(NSNumber *)tag
+@@ -139,6 +140,8 @@
+ 
+ - (void)bindToView:(UIView *)view
+ {
++  _boundView = view;
++
+   // For UIControl based views (UIButton, UISwitch) we provide special handling that would allow
+   // for properties like `disallowInterruption` to work.
+   if ([view isKindOfClass:[UIControl class]]) {
+@@ -164,6 +167,23 @@
+   scrollView.delaysContentTouches = YES;
+ }
+ 
++- (void)unbindFromView
++{
++  if ([_boundView isKindOfClass:[UIControl class]]) {
++    [(UIControl *)_boundView removeTarget:self action:NULL forControlEvents:UIControlEventAllEvents];
++  }
++
++  // Restore React Native's behaviour of not delaying content touches
++  if (_boundView != nil) {
++    UIScrollView *scrollView = [self retrieveScrollView:_boundView];
++    scrollView.delaysContentTouches = NO;
++  }
++
++  _boundView = nil;
++
++  [super unbindFromView];
++}
++
+ - (void)handleTouchDown:(UIView *)sender forEvent:(UIEvent *)event
+ {
+   [self setCurrentPointerTypeForEvent:event];
+diff --git a/node_modules/react-native-gesture-handler/apple/RNGestureHandler.h b/node_modules/react-native-gesture-handler/apple/RNGestureHandler.h
+index 4f11824..c099147 100644
+--- a/node_modules/react-native-gesture-handler/apple/RNGestureHandler.h
++++ b/node_modules/react-native-gesture-handler/apple/RNGestureHandler.h
+@@ -73,6 +73,8 @@
+ @property (nonatomic) BOOL needsPointerData;
+ @property (nonatomic) BOOL manualActivation;
+ @property (nonatomic, copy, nullable) NSNumber *viewTag;
++/// The view registered for the tag the handler was bound to. Fabric may recycle it for another component.
++@property (nonatomic, weak, nullable) RNGHUIView *taggedView;
+ 
+ #if RCT_NEW_ARCH_ENABLED
+ - (BOOL)isViewParagraphComponent:(nullable RNGHUIView *)view;
+diff --git a/node_modules/react-native-gesture-handler/apple/RNGestureHandler.mm b/node_modules/react-native-gesture-handler/apple/RNGestureHandler.mm
+index b79554f..9e4a8dd 100644
+--- a/node_modules/react-native-gesture-handler/apple/RNGestureHandler.mm
++++ b/node_modules/react-native-gesture-handler/apple/RNGestureHandler.mm
+@@ -256,6 +256,7 @@ static NSHashTable<RNGestureHandler *> *allGestureHandlers;
+   [self.recognizer.view removeGestureRecognizer:self.recognizer];
+   self.recognizer.delegate = nil;
+   self.viewTag = nil;
++  self.taggedView = nil;
+ 
+   [self unbindManualActivation];
+ }
+diff --git a/node_modules/react-native-gesture-handler/apple/RNGestureHandlerManager.mm b/node_modules/react-native-gesture-handler/apple/RNGestureHandlerManager.mm
+index d9799b3..ae80a7d 100644
+--- a/node_modules/react-native-gesture-handler/apple/RNGestureHandlerManager.mm
++++ b/node_modules/react-native-gesture-handler/apple/RNGestureHandlerManager.mm
+@@ -52,6 +52,7 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+   NSHashTable<RNRootViewGestureRecognizer *> *_rootViewGestureRecognizers;
+   NSMutableDictionary<NSNumber *, NSNumber *> *_attachRetryCounter;
+   NSMutableSet *_droppedHandlers;
++  NSMutableDictionary<NSNumber *, NSNumber *> *_viewTagsOfBoundHandlers;
+ #ifdef RCT_NEW_ARCH_ENABLED
+   RCTModuleRegistry *_moduleRegistry;
+   RCTViewRegistry *_viewRegistry;
+@@ -92,6 +93,7 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+   _rootViewGestureRecognizers = [NSHashTable hashTableWithOptions:NSPointerFunctionsWeakMemory];
+   _attachRetryCounter = [[NSMutableDictionary alloc] init];
+   _droppedHandlers = [NSMutableSet set];
++  _viewTagsOfBoundHandlers = [NSMutableDictionary new];
+ }
+ 
+ - (void)createGestureHandler:(NSString *)handlerName tag:(NSNumber *)handlerTag config:(NSDictionary *)config
+@@ -194,6 +196,7 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+   if (view == nil || view.superview == nil) {
+     return;
+   }
++  RNGHUIView *taggedView = view;
+ 
+   // I think it should be moved to RNNativeViewHandler, but that would require
+   // additional logic for setting contentView.reactTag, this works for now
+@@ -216,6 +219,8 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+ #endif // RCT_NEW_ARCH_ENABLED
+ 
+   [_registry attachHandlerWithTag:handlerTag toView:view withActionType:actionType];
++  handler.taggedView = taggedView;
++  _viewTagsOfBoundHandlers[handlerTag] = viewTag;
+ 
+   [self registerViewWithGestureRecognizerAttachedIfNeeded:view];
+ }
+@@ -230,11 +235,13 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+ {
+   [_registry dropHandlerWithTag:handlerTag];
+   [_droppedHandlers addObject:handlerTag];
++  [_viewTagsOfBoundHandlers removeObjectForKey:handlerTag];
+ }
+ 
+ - (void)dropAllGestureHandlers
+ {
+   [_registry dropAllHandlers];
++  [_viewTagsOfBoundHandlers removeAllObjects];
+ }
+ 
+ - (void)handleSetJSResponder:(NSNumber *)viewTag blockNativeResponder:(BOOL)blockNativeResponder
+@@ -259,16 +266,23 @@ constexpr int NEW_ARCH_NUMBER_OF_ATTACH_RETRIES = 25;
+ #ifdef RCT_NEW_ARCH_ENABLED
+ - (void)reattachHandlersIfNeeded
+ {
+-  // Re-bind handlers to their current native views. On Fabric, when a parent view has
+-  // display:none and siblings change, the native UIView backing a component may be recycled
+-  // and replaced. maybeBindHandler is a no-op if the view is nil or unchanged. This is only
+-  // needed for handlers using the old api.
+-  for (RNGestureHandler *handler in _registry.handlers.objectEnumerator) {
+-    if (handler.viewTag == nil) {
++  // Handlers are bound to views by tag. On Fabric, the view of an unmounted component (e.g. under
++  // display:none) goes to the recycle pool and may be reused by another component, so detach from
++  // it and bind again once a view for the tag is mounted.
++  for (NSNumber *handlerTag in _viewTagsOfBoundHandlers.allKeys) {
++    NSNumber *viewTag = _viewTagsOfBoundHandlers[handlerTag];
++    RNGestureHandler *handler = [_registry handlerWithTag:handlerTag];
++    if (handler == nil) {
++      [_viewTagsOfBoundHandlers removeObjectForKey:handlerTag];
+       continue;
+     }
+ 
+-    [self maybeBindHandler:handler.tag toViewWithTag:handler.viewTag withActionType:handler.actionType];
++    if ([_viewRegistry viewForReactTag:viewTag] == handler.taggedView) {
++      continue;
++    }
++
++    [handler unbindFromView];
++    [self maybeBindHandler:handlerTag toViewWithTag:viewTag withActionType:handler.actionType];
+   }
+ }
+ #endif
+diff --git a/node_modules/react-native-gesture-handler/apple/RNGestureHandlerModule.mm b/node_modules/react-native-gesture-handler/apple/RNGestureHandlerModule.mm
+index 59e761f..5ee9cda 100644
+--- a/node_modules/react-native-gesture-handler/apple/RNGestureHandlerModule.mm
++++ b/node_modules/react-native-gesture-handler/apple/RNGestureHandlerModule.mm
+@@ -10,6 +10,7 @@
+ #ifdef RCT_NEW_ARCH_ENABLED
+ #import <React/RCTBridge+Private.h>
+ #import <React/RCTBridge.h>
++#import <React/RCTSurfacePresenterStub.h>
+ #import <React/RCTUtils.h>
+ #import <ReactCommon/CallInvoker.h>
+ #import <ReactCommon/RCTTurboModule.h>
+@@ -35,7 +36,7 @@ using namespace react;
+ #endif // RCT_NEW_ARCH_ENABLED
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+-@interface RNGestureHandlerModule () <RNGestureHandlerStateManager, RCTTurboModule>
++@interface RNGestureHandlerModule () <RNGestureHandlerStateManager, RCTTurboModule, RCTSurfacePresenterObserver>
+ 
+ @end
+ #else
+@@ -51,6 +52,9 @@ typedef void (^GestureHandlerOperation)(RNGestureHandlerManager *manager);
+ 
+   // Oparations called after views have been updated.
+   NSMutableArray<GestureHandlerOperation> *_operations;
++#ifdef RCT_NEW_ARCH_ENABLED
++  id<RCTSurfacePresenterStub> _surfacePresenter;
++#endif // RCT_NEW_ARCH_ENABLED
+ }
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+@@ -65,8 +69,24 @@ RCT_EXPORT_MODULE()
+   return YES;
+ }
+ 
++#ifdef RCT_NEW_ARCH_ENABLED
++- (void)setSurfacePresenter:(id<RCTSurfacePresenterStub>)surfacePresenter
++{
++  _surfacePresenter = surfacePresenter;
++}
++
++- (void)didMountComponentsWithRootTag:(NSInteger)rootTag
++{
++  [_manager reattachHandlersIfNeeded];
++}
++#endif // RCT_NEW_ARCH_ENABLED
++
+ - (void)invalidate
+ {
++#ifdef RCT_NEW_ARCH_ENABLED
++  [_surfacePresenter removeObserver:self];
++#endif // RCT_NEW_ARCH_ENABLED
++
+   RNGestureHandlerManager *handlerManager = _manager;
+   dispatch_async(dispatch_get_main_queue(), ^{
+     [handlerManager dropAllGestureHandlers];
+@@ -130,6 +150,7 @@ void decorateRuntime(jsi::Runtime &runtime)
+   _manager = [[RNGestureHandlerManager alloc] initWithModuleRegistry:self.moduleRegistry
+                                                         viewRegistry:_viewRegistry_DEPRECATED];
+   _operations = [NSMutableArray new];
++  [_surfacePresenter addObserver:self];
+ }
+ #else
+ - (void)setBridge:(RCTBridge *)bridge
+@@ -225,9 +246,11 @@ RCT_EXPORT_METHOD(flushOperations)
+     }];
+   }
+ 
+-  [self.viewRegistry_DEPRECATED addUIBlock:^(RCTViewRegistry *viewRegistry) {
+-    [self->_manager reattachHandlersIfNeeded];
+-  }];
++  if (_surfacePresenter == nil) {
++    [self.viewRegistry_DEPRECATED addUIBlock:^(RCTViewRegistry *viewRegistry) {
++      [self->_manager reattachHandlersIfNeeded];
++    }];
++  }
+ #endif // RCT_NEW_ARCH_ENABLED
+ }
+ 
