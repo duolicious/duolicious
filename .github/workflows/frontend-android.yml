@@ -1,23 +1,34 @@
 name: Frontend Android Tests
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - frontend/**
-      - backend/**
-      - Makefile
-      - .github/workflows/frontend-android.yml
   pull_request:
+    types: [opened, synchronize, reopened, edited]
     paths:
       - frontend/**
       - backend/**
       - Makefile
       - .github/workflows/frontend-android.yml
+  workflow_dispatch:
 
 jobs:
+  release:
+    name: release pull request
+    if: github.event.action != 'edited' || github.event.changes.title
+    runs-on: ubuntu-latest
+    outputs:
+      is-release: ${{ steps.title.outputs.is-release }}
+    steps:
+    - id: title
+      env:
+        TITLE: ${{ github.event.pull_request.title }}
+      run: |
+        if [[ "$TITLE" =~ ^Version\ [0-9]+\.[0-9]+\.[0-9]+$ ]]
+        then echo is-release=true >> "$GITHUB_OUTPUT"
+        fi
+
   test:
     name: android app
+    needs: release
+    if: github.event_name == 'workflow_dispatch' || needs.release.outputs.is-release == 'true'
     timeout-minutes: 90
     runs-on: ubuntu-latest
     steps:
