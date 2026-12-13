@@ -9,7 +9,7 @@
     "test": "jest --runInBand --detectOpenHandles --forceExit",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package --error-on-fail"
   },
   "jest": {
     "preset": "jest-expo",
