@@ -21,7 +21,11 @@ app.get('/v2/projects/:project/customers/:customer/subscriptions', (req, res) =>
     res.status(503).json({ type: 'server_error' });
     return;
   }
-  const items = (customers[req.params.customer] ?? []).filter(
+  if (!Object.hasOwn(customers, req.params.customer)) {
+    res.status(404).json({ type: 'resource_missing' });
+    return;
+  }
+  const items = customers[req.params.customer].filter(
     (sub) => !req.query.environment || sub.environment === req.query.environment);
   res.status(200).json({ object: 'list', items, next_page: null });
 });

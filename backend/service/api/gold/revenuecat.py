@@ -1,5 +1,6 @@
 import hmac
 import logging
+import re
 from datetime import datetime, timezone
 from urllib.parse import quote
 
@@ -23,6 +24,9 @@ from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
 
+_UUID = re.compile(
+    '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+
 
 class _Subscription(BaseModel):
     gives_access: bool
@@ -43,7 +47,7 @@ def _uuids(event: t.RevenuecatEvent | None) -> list[str]:
         case _:
             uuids = []
 
-    return list(dict.fromkeys(uuid.lower() for uuid in uuids))
+    return list(dict.fromkeys(uuids))
 
 
 async def _has_gold(app_user_id: str) -> bool | None:
@@ -77,13 +81,17 @@ async def post_revenuecat(
     if not uuids:
         return 'Payload ignored because of its format', 200
 
-    has_gold = {uuid: await _has_gold(uuid) for uuid in uuids}
+    has_gold = {
+        uuid: await _has_gold(uuid)
+        for uuid in uuids
+        if _UUID.fullmatch(uuid)
+    }
     if None in has_gold.values():
         return 'RevenueCat request failed', 502
 
     async with api_tx('READ COMMITTED') as tx:
         updated: dict[str, int] = {}
-        for uuid in uuids:
+        for uuid in has_gold:
             await tx.execute(
                 Q_GRANT_GOLD if has_gold[uuid] else Q_REVOKE_GOLD,
                 dict(

@@ -126,6 +126,7 @@ has_gold_is_set_by_webhook() {
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == t ]]
 
   say "TRANSFER naming one person in both lists leaves them with gold"
+  revenuecat_customer "${user2uuid^^}" '[]'
   export SESSION_TOKEN=""
   c POST /revenuecat \
     --header "Authorization: Bearer valid-revenuecat-token" \
@@ -442,6 +443,23 @@ gold_follows_revenuecat() {
     -H 'Content-Type: application/json' -d '{ "failing": false }' > /dev/null
   post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "An id that is no person, and unknown to RevenueCat, doesn't block the others"
+  revenuecat_customer "$newuuid" '[]'
+  revenuecat_customer "$olduuid" '[{}]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$newuuid"'", "$RCAnonymousID:0123abcd"], "transferred_to": ["'"$olduuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == t ]]
+
+  say "RevenueCat is asked about an id exactly as the event spells it"
+  revenuecat_customer "${newuuid^^}" '[{}]'
+  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"${newuuid^^}"'" }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "A person unknown to RevenueCat fails the event"
+  revenuecat_customer "$olduuid" '[]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["00000000-0000-4000-8000-000000000000"] }' && exit 1
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == t ]]
 }
 
 clean_up () {
