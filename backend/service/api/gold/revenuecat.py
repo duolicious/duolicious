@@ -58,7 +58,7 @@ async def _has_gold(app_user_id: str) -> bool | None:
         async with make_http_client() as client:
             response = await client.get(
                 f'{REVENUECAT_API_URL}{path}',
-                params=dict(environment='production', limit=100),
+                params=dict(limit=100),
                 headers=dict(Authorization=f'Bearer {REVENUECAT_API_KEY}'),
             )
         subscriptions = _Subscriptions.model_validate(

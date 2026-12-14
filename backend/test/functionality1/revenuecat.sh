@@ -417,13 +417,8 @@ gold_follows_revenuecat() {
   [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
-  say "A sandbox subscription grants no Gold"
+  say "Any event grants Gold to someone RevenueCat says has access, in the sandbox too"
   revenuecat_customer "$newuuid" '[{ "environment": "sandbox" }]'
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
-  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
-
-  say "Any event grants Gold to someone RevenueCat says has access"
-  revenuecat_customer "$newuuid" '[{ "environment": "sandbox" }, {}]'
   post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
 
