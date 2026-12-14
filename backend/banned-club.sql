@@ -2432,6 +2432,7 @@ VALUES
     ('misandrist'),
     ('misandry'),
     ('misogynist'),
+    ('mysoginist'),
     ('misogynistic'),
     ('misogynistt'),
     ('misogyny'),
