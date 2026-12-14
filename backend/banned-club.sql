@@ -1463,6 +1463,7 @@ VALUES
     ('homicidal'),
     ('homicide'),
     ('homophobe'),
+    ('homophobia'),
     ('homophobic'),
     ('homophobic and gay'),
     ('homophobic asf'),
