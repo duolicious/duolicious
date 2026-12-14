@@ -1980,6 +1980,7 @@ VALUES
     ('islamophobe'),
     ('islamophobia'),
     ('islamophobic'),
+    ('islamphobic'),
     ('israel defence force'),
     ('israel defense force'),
     ('israel hater'),
