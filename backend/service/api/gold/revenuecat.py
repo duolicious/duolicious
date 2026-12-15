@@ -40,35 +40,17 @@ def _is_uuid(s: str) -> bool:
         return False
 
 
-def _uuids(event: t.RevenuecatEvent | None) -> list[str]:
-    match event:
-        case t.AppUserEvent(app_user_id=app_user_id):
-            uuids = [app_user_id]
-        case t.TransferEvent(
-                transferred_to=transferred_to,
-                transferred_from=transferred_from):
-            uuids = transferred_from + transferred_to
-        case _:
-            uuids = []
-
-    return list(dict.fromkeys(uuids))
-
-
 def _lagging(
     event: t.RevenuecatEvent | None,
     has_gold: dict[str, bool | None],
 ) -> bool:
     match event:
-        case t.AppUserEvent(type='EXPIRATION', app_user_id=app_user_id):
-            return has_gold.get(app_user_id) is True
-        case t.AppUserEvent(app_user_id=app_user_id):
-            return has_gold.get(app_user_id) is False
         case t.TransferEvent(
                 transferred_from=transferred_from,
                 transferred_to=transferred_to):
             return (
-                any(has_gold.get(uuid) for uuid in transferred_from) and
-                not any(has_gold.get(uuid) for uuid in transferred_to))
+                any(has_gold[uuid] for uuid in transferred_from) and
+                not any(has_gold[uuid] for uuid in transferred_to))
         case _:
             return False
 
@@ -92,6 +74,23 @@ async def _has_gold(app_user_id: str) -> bool | None:
         return None
 
 
+async def _gold_by_uuid(
+    event: t.RevenuecatEvent | None,
+) -> dict[str, bool | None]:
+    match event:
+        case t.AppUserEvent(type=event_type, app_user_id=app_user_id):
+            return {app_user_id: event_type != 'EXPIRATION'}
+        case t.TransferEvent(
+                transferred_from=transferred_from,
+                transferred_to=transferred_to):
+            return {
+                uuid: _is_uuid(uuid) and await _has_gold(uuid)
+                for uuid in dict.fromkeys(transferred_from + transferred_to)
+            }
+        case _:
+            return {}
+
+
 async def post_revenuecat(
     req: t.PostRevenuecat,
     request: Request,
@@ -100,15 +99,10 @@ async def post_revenuecat(
     if not hmac.compare_digest(token, REVENUECAT_WEBHOOK_TOKEN.encode()):
         return 'Unauthorized', 401
 
-    uuids = _uuids(req.event)
-    if not uuids:
+    has_gold = await _gold_by_uuid(req.event)
+    if not has_gold:
         return 'Payload ignored because of its format', 200
 
-    has_gold = {
-        uuid: await _has_gold(uuid)
-        for uuid in uuids
-        if _is_uuid(uuid)
-    }
     if None in has_gold.values():
         return 'RevenueCat request failed', 502
 
@@ -148,7 +142,7 @@ async def post_revenuecat(
             ))
 
     return dict(
-        all_uuids=sorted(uuids),
+        all_uuids=sorted(has_gold),
         updated_uuids=sorted(updated),
-        ignored_uuids=sorted(set(uuids) - updated.keys()),
+        ignored_uuids=sorted(has_gold.keys() - updated.keys()),
     )

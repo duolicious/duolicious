@@ -3,7 +3,6 @@ import { subMonths, subYears, formatISO } from 'date-fns';
 
 const API_URL = 'http://localhost:5000';
 const CHAT_URL = 'ws://localhost:5000/chat';
-const REVENUECAT_MOCK_URL = 'http://localhost:3008';
 
 const CLUB = 'snapshot club';
 
@@ -193,18 +192,6 @@ const createPerson = async (person: Person): Promise<Session> => {
 };
 
 const giveGold = async (session: Session) => {
-  const response = await fetch(
-    `${REVENUECAT_MOCK_URL}/control/customers/${session.uuid}`,
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([{}]),
-    },
-  );
-  if (!response.ok) {
-    throw new Error(`RevenueCat mock answered ${response.status}`);
-  }
-
   await api('POST', '/revenuecat', { token: 'valid-revenuecat-token' }, {
     event: { type: 'INITIAL_PURCHASE', app_user_id: session.uuid },
   });

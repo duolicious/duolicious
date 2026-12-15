@@ -47,7 +47,6 @@ has_gold_is_set_by_webhook() {
     && exit 1
 
   say "INITIAL_PURCHASE sets has_gold=true for existing user"
-  revenuecat_customer "$user1uuid" '[{}]'
   pre2_before_ip=$(has_gold "uuid = '$user2uuid'::uuid")
   response=$(post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" }')
 
@@ -61,7 +60,6 @@ has_gold_is_set_by_webhook() {
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == "$pre2_before_ip" ]]
 
   say "EXPIRATION sets has_gold=false for existing user"
-  revenuecat_customer "$user1uuid" '[]'
   pre2_before_exp=$(has_gold "uuid = '$user2uuid'::uuid")
   response=$(post_event '{ "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" }')
 
@@ -75,7 +73,6 @@ has_gold_is_set_by_webhook() {
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == "$pre2_before_exp" ]]
 
   say "RENEWAL sets has_gold=true for existing user"
-  revenuecat_customer "$user1uuid" '[{}]'
   pre2_before_ren=$(has_gold "uuid = '$user2uuid'::uuid")
   response=$(post_event '{ "type": "RENEWAL", "app_user_id": "'"$user1uuid"'" }')
 
@@ -155,7 +152,6 @@ expiration_resets_settings() {
   useruuid=$(get_uuid 'rcuser3@example.com')
 
   say "Grant gold via INITIAL_PURCHASE so theme can be customized"
-  revenuecat_customer "$useruuid" '[{}]'
   post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   say "Sign in as user to update profile settings"
@@ -184,7 +180,6 @@ expiration_resets_settings() {
   [[ "$(q "select browse_invisibly from person where uuid = '$useruuid'::uuid")" == t ]]
 
   say "EXPIRATION resets theme and privacy settings"
-  revenuecat_customer "$useruuid" '[]'
   post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ "$(has_gold "uuid = '$useruuid'::uuid")" == f ]]
@@ -276,7 +271,6 @@ club_counts_survive_gold_expiry_while_deactivated() {
   check_club_counts_consistent
 
   say "EXPIRATION while deactivated evicts over-quota clubs without corrupting counts"
-  revenuecat_customer "$useruuid" '[]'
   post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ $(q "\
@@ -319,8 +313,6 @@ payments_are_attributed_to_refs() {
 
   ref_uuid=$(get_uuid 'rcref1@example.com')
   no_ref_uuid=$(get_uuid 'rcref2@example.com')
-  revenuecat_customer "$ref_uuid" '[{}]'
-  revenuecat_customer "$no_ref_uuid" '[{}]'
 
   say "A free trial grants gold but records no payment"
   post_purchase INITIAL_PURCHASE "$ref_uuid" txn-1 0
@@ -383,39 +375,20 @@ gold_follows_revenuecat() {
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
   set_gold false "uuid = '$newuuid'::uuid"
 
-  say "A purchase RevenueCat doesn't show yet fails and grants nothing"
-  revenuecat_customer "$newuuid" '[]'
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' && exit 1
-  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
-
-  say "A sandbox subscription grants Gold"
+  say "A sandbox subscription is transferred like any other"
+  revenuecat_customer "$olduuid" '[]'
   revenuecat_customer "$newuuid" '[{ "environment": "sandbox" }]'
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+  set_gold false "uuid = '$newuuid'::uuid"
 
-  say "A renewal RevenueCat doesn't show yet fails and keeps Gold"
-  revenuecat_customer "$newuuid" '[]'
-  post_event '{ "type": "RENEWAL", "app_user_id": "'"$newuuid"'" }' && exit 1
-  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
-
-  say "An expiration RevenueCat doesn't show yet fails and keeps Gold"
-  revenuecat_customer "$newuuid" '[{}]'
-  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' && exit 1
-  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
-
-  say "An expiration removes Gold once RevenueCat shows it"
-  revenuecat_customer "$newuuid" '[]'
-  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' > /dev/null
-  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
-
-  say "When RevenueCat is down the event fails and nothing changes"
-  revenuecat_customer "$newuuid" '[{}]'
+  say "When RevenueCat is down a transfer fails and moves nothing"
   revenuecat_failing true
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' && exit 1
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' && exit 1
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
   revenuecat_failing false
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
 
   say "An id that is no person, and unknown to RevenueCat, doesn't block the others"
@@ -427,7 +400,7 @@ gold_follows_revenuecat() {
 
   say "RevenueCat is asked about an id exactly as the event spells it"
   revenuecat_customer "${newuuid^^}" '[{}]'
-  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"${newuuid^^}"'" }' > /dev/null
+  post_event '{ "type": "TRANSFER", "transferred_from": [], "transferred_to": ["'"${newuuid^^}"'"] }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
 
   say "A person unknown to RevenueCat fails the event"

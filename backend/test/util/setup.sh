@@ -147,16 +147,10 @@ revenuecat_failing () {
 
 set_gold () {
   local event_type=EXPIRATION
-  local subscriptions='[]'
-  if [[ "$1" = true ]]
-  then
-    event_type=INITIAL_PURCHASE
-    subscriptions='[{}]'
-  fi
+  [[ "$1" = true ]] && event_type=INITIAL_PURCHASE
 
   for uuid in $(q "select uuid from person where $2")
   do
-    revenuecat_customer "$uuid" "$subscriptions"
     SESSION_TOKEN="" jc POST /revenuecat \
       --header "Authorization: Bearer valid-revenuecat-token" \
       -d '{ "event": { "type": "'"$event_type"'", "app_user_id": "'"$uuid"'" } }' \
