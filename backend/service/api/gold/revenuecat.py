@@ -1,8 +1,8 @@
 import hmac
 import logging
-import re
 from datetime import datetime, timezone
 from urllib.parse import quote
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel
@@ -24,16 +24,20 @@ from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
 
-_UUID = re.compile(
-    '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
-
-
 class _Subscription(BaseModel):
     gives_access: bool
 
 
 class _Subscriptions(BaseModel):
     items: list[_Subscription]
+
+
+def _is_uuid(s: str) -> bool:
+    try:
+        UUID(s)
+        return True
+    except ValueError:
+        return False
 
 
 def _uuids(event: t.RevenuecatEvent | None) -> list[str]:
@@ -103,7 +107,7 @@ async def post_revenuecat(
     has_gold = {
         uuid: await _has_gold(uuid)
         for uuid in uuids
-        if _UUID.fullmatch(uuid)
+        if _is_uuid(uuid)
     }
     if None in has_gold.values():
         return 'RevenueCat request failed', 502
