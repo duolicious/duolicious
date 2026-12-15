@@ -27,9 +27,11 @@ import {
   searchOrderOptionGroups,
   defaultSearchFilters,
   getCurrentValue,
+  isOptionGroupButtons,
   isOptionGroupCheckChips,
   isOptionGroupRangeSlider,
   isOptionGroupSlider,
+  sortByDescription,
   twoWayFilterList,
 } from '../data/option-groups';
 import {
@@ -38,6 +40,10 @@ import {
 } from '@react-navigation/native-stack';
 import type { SearchFilterParamList } from '../navigation/linking';
 import { OptionScreen, OptionScreenHeader } from './option-screen';
+import {
+  reportSortByTrialExposure,
+  sortByTrialValues,
+} from '../data/sort-by-trial';
 import { Toggle } from './toggle';
 import { sliderLabel } from './slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -236,6 +242,18 @@ const withCurrentValue = (
       valueRewriter: isImperial ? cmToFeetInchesStr : undefined,
     } } });
   }
+  if (og.title === 'Sort By' && isOptionGroupButtons(og.input)) {
+    const values = sortByTrialValues(og.input.buttons.values, signedInUser);
+    return {
+      ...og,
+      description: sortByDescription(values),
+      input: { buttons: {
+        ...og.input.buttons,
+        values,
+        ...(typeof value === 'string' ? { currentValue: value } : {}),
+      } },
+    };
+  }
   if (value === undefined) return og;
   const inputKey = Object.keys(og.input)[0];
   return _.merge({}, og, { input: { [inputKey]: { currentValue: value } } });
@@ -369,6 +387,10 @@ const SearchFilterList = ({
   const [signedInUser] = useSignedInUser();
   const isSignedOut = useIsWebLoggedOut();
   const data = useSearchFilters();
+
+  useEffect(() => {
+    reportSortByTrialExposure(signedInUser);
+  }, [signedInUser]);
 
   const answers = data?.answer ?? [];
 
