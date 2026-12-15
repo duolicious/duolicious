@@ -417,6 +417,21 @@ gold_follows_revenuecat() {
   [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
+  say "A transfer RevenueCat doesn't show yet fails and moves nothing"
+  revenuecat_customer "$olduuid" '[{}]'
+  revenuecat_customer "$newuuid" '[]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' && exit 1
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+
+  say "A transfer moves Gold once RevenueCat shows it"
+  revenuecat_customer "$olduuid" '[]'
+  revenuecat_customer "$newuuid" '[{}]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+  set_gold false "uuid = '$newuuid'::uuid"
+
   say "A purchase RevenueCat doesn't show yet fails and grants nothing"
   revenuecat_customer "$newuuid" '[]'
   post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' && exit 1

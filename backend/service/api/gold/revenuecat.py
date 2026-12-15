@@ -59,6 +59,12 @@ def _lagging(
             return has_gold.get(app_user_id) is True
         case t.AppUserEvent(app_user_id=app_user_id):
             return has_gold.get(app_user_id) is False
+        case t.TransferEvent(
+                transferred_from=transferred_from,
+                transferred_to=transferred_to):
+            return (
+                any(has_gold.get(uuid) for uuid in transferred_from) and
+                not any(has_gold.get(uuid) for uuid in transferred_to))
         case _:
             return False
 
