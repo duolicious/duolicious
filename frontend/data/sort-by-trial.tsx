@@ -4,7 +4,7 @@ import type { SignedInUser } from '../events/signed-in-user';
 
 const SORT_BY_TRIAL = 'search-sort-without-longer-conversations';
 
-const LAST_PERSON_ID_BEFORE_SORT_BY_TRIAL = 413275;
+const LAST_PERSON_ID_BEFORE_SORT_BY_TRIAL = 413285;
 
 const SORT_BY_TRIAL_VARIANTS = ['control', 'removed'] as const;
 
