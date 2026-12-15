@@ -417,14 +417,29 @@ gold_follows_revenuecat() {
   [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
-  say "Any event grants Gold to someone RevenueCat says has access, in the sandbox too"
+  say "A purchase RevenueCat doesn't show yet fails and grants nothing"
+  revenuecat_customer "$newuuid" '[]'
+  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' && exit 1
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+
+  say "A sandbox subscription grants Gold"
   revenuecat_customer "$newuuid" '[{ "environment": "sandbox" }]'
-  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' > /dev/null
+  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
 
-  say "Any event removes Gold from someone RevenueCat says has no access"
+  say "A renewal RevenueCat doesn't show yet fails and keeps Gold"
   revenuecat_customer "$newuuid" '[]'
-  post_event '{ "type": "RENEWAL", "app_user_id": "'"$newuuid"'" }' > /dev/null
+  post_event '{ "type": "RENEWAL", "app_user_id": "'"$newuuid"'" }' && exit 1
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "An expiration RevenueCat doesn't show yet fails and keeps Gold"
+  revenuecat_customer "$newuuid" '[{}]'
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' && exit 1
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "An expiration removes Gold once RevenueCat shows it"
+  revenuecat_customer "$newuuid" '[]'
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$newuuid"'" }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
   say "When RevenueCat is down the event fails and nothing changes"

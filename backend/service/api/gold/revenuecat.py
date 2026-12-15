@@ -50,6 +50,19 @@ def _uuids(event: t.RevenuecatEvent | None) -> list[str]:
     return list(dict.fromkeys(uuids))
 
 
+def _lagging(
+    event: t.RevenuecatEvent | None,
+    has_gold: dict[str, bool | None],
+) -> bool:
+    match event:
+        case t.AppUserEvent(type='EXPIRATION', app_user_id=app_user_id):
+            return has_gold.get(app_user_id) is True
+        case t.AppUserEvent(app_user_id=app_user_id):
+            return has_gold.get(app_user_id) is False
+        case _:
+            return False
+
+
 async def _has_gold(app_user_id: str) -> bool | None:
     path = (
         f'/v2/projects/{quote(REVENUECAT_PROJECT_ID, safe="")}'
@@ -88,6 +101,9 @@ async def post_revenuecat(
     }
     if None in has_gold.values():
         return 'RevenueCat request failed', 502
+
+    if _lagging(req.event, has_gold):
+        return 'RevenueCat does not show this event yet', 503
 
     async with api_tx('READ COMMITTED') as tx:
         updated: dict[str, int] = {}
