@@ -7,6 +7,13 @@ source ../util/setup.sh
 
 set -xe
 
+post_event () {
+  SESSION_TOKEN="" c POST /revenuecat \
+    --header "Authorization: Bearer valid-revenuecat-token" \
+    --header "Content-Type: application/json" \
+    -d "{ \"event\": $1 }"
+}
+
 has_gold_is_set_by_webhook() {
   say "Reset core tables to a clean state"
   q "delete from person"
@@ -42,13 +49,7 @@ has_gold_is_set_by_webhook() {
   say "INITIAL_PURCHASE sets has_gold=true for existing user"
   revenuecat_customer "$user1uuid" '[{}]'
   pre2_before_ip=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "api_version": "1", "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -62,13 +63,7 @@ has_gold_is_set_by_webhook() {
   say "EXPIRATION sets has_gold=false for existing user"
   revenuecat_customer "$user1uuid" '[]'
   pre2_before_exp=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -82,13 +77,7 @@ has_gold_is_set_by_webhook() {
   say "RENEWAL sets has_gold=true for existing user"
   revenuecat_customer "$user1uuid" '[{}]'
   pre2_before_ren=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "RENEWAL", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "RENEWAL", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -102,13 +91,7 @@ has_gold_is_set_by_webhook() {
   say "TRANSFER moves gold from user1 -> user2"
   revenuecat_customer "$user1uuid" '[]'
   revenuecat_customer "$user2uuid" '[{}]'
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"$user1uuid"'" ] } }' \
-  )
+  response=$(post_event '{ "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"$user1uuid"'" ] }')
 
   # Both UUIDs are referenced
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 2
@@ -127,11 +110,7 @@ has_gold_is_set_by_webhook() {
 
   say "TRANSFER naming one person in both lists leaves them with gold"
   revenuecat_customer "${user2uuid^^}" '[]'
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"${user2uuid^^}"'" ] } }' > /dev/null
+  post_event '{ "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"${user2uuid^^}"'" ] }' > /dev/null
 
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == t ]]
   [[ "$(q "select count(*) from gold_subscription where person_id = (select id from person where uuid = '$user2uuid'::uuid)")" == 1 ]]
@@ -157,13 +136,7 @@ has_gold_is_set_by_webhook() {
   say "Unknown/ignored events return 200 and perform no updates"
   pre1=$(has_gold "uuid = '$user1uuid'::uuid")
   pre2=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  c \
-    POST \
-    /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "SOME_UNKNOWN_EVENT", "foo": "bar" } }' > /dev/null
+  post_event '{ "type": "SOME_UNKNOWN_EVENT", "foo": "bar" }' > /dev/null
   post1=$(has_gold "uuid = '$user1uuid'::uuid")
   post2=$(has_gold "uuid = '$user2uuid'::uuid")
   [[ "$pre1" == "$post1" ]]
@@ -183,11 +156,7 @@ expiration_resets_settings() {
 
   say "Grant gold via INITIAL_PURCHASE so theme can be customized"
   revenuecat_customer "$useruuid" '[{}]'
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   say "Sign in as user to update profile settings"
   assume_role rcuser3
@@ -216,11 +185,7 @@ expiration_resets_settings() {
 
   say "EXPIRATION resets theme and privacy settings"
   revenuecat_customer "$useruuid" '[]'
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ "$(has_gold "uuid = '$useruuid'::uuid")" == f ]]
   [[ "$(q "select title_color from person where uuid = '$useruuid'::uuid")" == "#000000" ]]
@@ -312,11 +277,7 @@ club_counts_survive_gold_expiry_while_deactivated() {
 
   say "EXPIRATION while deactivated evicts over-quota clubs without corrupting counts"
   revenuecat_customer "$useruuid" '[]'
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ $(q "\
     select count(*) \
@@ -330,10 +291,7 @@ club_counts_survive_gold_expiry_while_deactivated() {
 }
 
 post_purchase () {
-  SESSION_TOKEN="" c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": {
+  post_event '{
       "type": "'"$1"'",
       "app_user_id": "'"$2"'",
       "environment": "'"${5:-PRODUCTION}"'",
@@ -343,7 +301,7 @@ post_purchase () {
       "purchased_at_ms": 1767225600000,
       "price_in_purchased_currency": '"${4:-9.99}"',
       "currency": "EUR"
-    } }' > /dev/null
+    }' > /dev/null
 }
 
 ref_payment () {
@@ -388,13 +346,6 @@ payments_are_attributed_to_refs() {
   c DELETE /account
   post_purchase RENEWAL "$ref_uuid" txn-5
   [[ "$(ref_payment txn-5)" == 'partner gold_monthly 9.99 EUR 2026-01-01 00:00:00' ]]
-}
-
-post_event () {
-  SESSION_TOKEN="" c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d "{ \"event\": $1 }"
 }
 
 gold_follows_revenuecat() {
@@ -459,13 +410,11 @@ gold_follows_revenuecat() {
 
   say "When RevenueCat is down the event fails and nothing changes"
   revenuecat_customer "$newuuid" '[{}]'
-  curl -sf -X PUT http://localhost:3008/control/failing \
-    -H 'Content-Type: application/json' -d '{ "failing": true }' > /dev/null
+  revenuecat_failing true
   post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' && exit 1
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
 
-  curl -sf -X PUT http://localhost:3008/control/failing \
-    -H 'Content-Type: application/json' -d '{ "failing": false }' > /dev/null
+  revenuecat_failing false
   post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$newuuid"'" }' > /dev/null
   [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
 

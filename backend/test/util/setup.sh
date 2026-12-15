@@ -137,6 +137,14 @@ revenuecat_customer () {
     -d "$2" > /dev/null
 }
 
+# Make the RevenueCat mock fail every lookup, or stop failing.
+# Example: revenuecat_failing true
+revenuecat_failing () {
+  curl -sf -X PUT http://localhost:3008/control/failing \
+    -H 'Content-Type: application/json' \
+    -d '{ "failing": '"$1"' }' > /dev/null
+}
+
 set_gold () {
   local event_type=EXPIRATION
   local subscriptions='[]'
