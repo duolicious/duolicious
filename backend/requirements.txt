@@ -21,7 +21,7 @@ pytricia
 PyYAML
 redis
 regex
-tokenizers
+tokenizers<1
 uvicorn[standard]
 webpush==1.0.6
 websockets

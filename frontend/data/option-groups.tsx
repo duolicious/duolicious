@@ -464,19 +464,11 @@ const lastOnlineValues = [
 
 const sortByDefault = 'Match percentage';
 
-const sortByHints: Record<string, string> = {
-  [sortByDefault]: '“Match percentage” shows people with Q&A answers like yours first.',
-  'Similar clubs': '“Similar clubs” shows members with clubs like yours first.',
-  'Longer conversations': '“Longer conversations” shows the people most likely to hold a conversation with you first.',
-  'Distance': '“Distance” shows the people nearest to you first.',
-};
-
-const sortByValues = Object.keys(sortByHints);
-
-const sortByDescription = (values: string[]): string => [
-  'How should search results be sorted?',
-  ...values.map((value) => sortByHints[value]),
-].join(' ');
+const sortByValues = [
+  sortByDefault,
+  'Similar clubs',
+  'Distance',
+];
 
 const immediacy = [
   'Immediately',
@@ -1892,7 +1884,7 @@ const searchOrderOptionGroups: OptionGroup<OptionGroupInputs>[] = [
         style={{ color }}
       />
     ),
-    description: sortByDescription(sortByValues),
+    description: "How should search results be sorted? “Match percentage” shows people with Q&A answers like yours first. “Similar clubs” shows members with clubs like yours first. “Distance” shows the people nearest to you first.",
     input: {
       buttons: {
         values: sortByValues,
@@ -2358,7 +2350,6 @@ export {
   searchInteractionsOptionGroups,
   searchOrderOptionGroups,
   socialAccountOptionGroups,
-  sortByDescription,
   twoWayFilterList,
   themePickerOptionGroups,
   verificationOptionGroups,
