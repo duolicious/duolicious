@@ -19,7 +19,11 @@ from serviceshared.gold import sync_gold
 from serviceshared.gold.sql import Q_GRANT_GOLD, Q_REVOKE_GOLD
 from serviceshared.httpxclient import make_http_client
 from service.api.auth.bearer import bearer_token
-from service.api.gold.sql import Q_INSERT_REF_PAYMENT
+from service.api.duohash import sha512
+from service.api.gold.sql import (
+    Q_INSERT_REF_PAYMENT,
+    Q_SELECT_REVENUECAT_AUTHORIZED,
+)
 from starlette.requests import Request
 
 logger = logging.getLogger(__name__)
@@ -74,6 +78,18 @@ async def _has_gold(app_user_id: str) -> bool | None:
         return None
 
 
+async def _authorized(token: str) -> bool:
+    if hmac.compare_digest(token.encode(), REVENUECAT_WEBHOOK_TOKEN.encode()):
+        return True
+
+    async with api_tx('READ COMMITTED') as tx:
+        await tx.execute(
+            Q_SELECT_REVENUECAT_AUTHORIZED,
+            dict(token_hash_revenuecat=sha512(token)),
+        )
+        return await tx.fetchone() is not None
+
+
 async def _gold_by_uuid(
     event: t.RevenuecatEvent | None,
 ) -> dict[str, bool | None]:
@@ -95,8 +111,7 @@ async def post_revenuecat(
     req: t.PostRevenuecat,
     request: Request,
 ) -> tuple[str, int] | dict[str, list[str]]:
-    token = bearer_token(request).encode()
-    if not hmac.compare_digest(token, REVENUECAT_WEBHOOK_TOKEN.encode()):
+    if not await _authorized(bearer_token(request)):
         return 'Unauthorized', 401
 
     has_gold = await _gold_by_uuid(req.event)
