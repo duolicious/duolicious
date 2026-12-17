@@ -51,6 +51,7 @@ SortBy: TypeAlias = Literal[
     'Similar clubs',
     'Longer conversations',
     'Distance',
+    'Recently online',
 ]
 
 SatisfactionSurveyMoment: TypeAlias = Literal[

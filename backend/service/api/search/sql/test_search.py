@@ -15,6 +15,7 @@ from service.api.search.sql.search import (
     search_only_filters,
 )
 from service.api.searchfilters import (
+    SHOWS_ONLINE_STATUS,
     _TWO_WAY_ENUM_COLUMNS,
     ENUM_FILTERS,
     TWO_WAY_FILTER_KEYS,
@@ -163,6 +164,59 @@ class TestMatchesSearchFiltersMirrorsSearch(unittest.TestCase):
             sql,
         )
         self.assertEqual(params['searcher_coordinates'], 'POINT(0 0)')
+
+    def test_recency_ordering_ranks_newest_first(self) -> None:
+        prefs = maximal_prefs()
+        prefs['sort_by'] = 'Recently online'
+
+        sql, params = build_uncached_search(1, prefs, False)
+
+        self.assertNotIn('sort_vector', params)
+        self.assertIn('prospect.last_online_time AS sort_distance', sql)
+        self.assertEqual(sql.count('sort_distance DESC'), 2)
+        self.assertNotIn('sort_distance ASC', sql)
+
+    def test_only_recency_ordering_ranks_descending(self) -> None:
+        for sort_by in ('Match percentage', 'Similar clubs', 'Distance'):
+            prefs = maximal_prefs()
+            prefs['sort_by'] = sort_by
+
+            sql, _ = build_uncached_search(1, prefs, False)
+
+            self.assertEqual(sql.count('sort_distance ASC'), 2)
+            self.assertNotIn('sort_distance DESC', sql)
+
+    def test_recency_ordering_hides_people_who_hide_online_status(self) -> None:
+        prefs = maximal_prefs()
+        prefs['max_last_online_seconds'] = None
+        match_sql, _ = build_uncached_search(1, prefs, False)
+
+        prefs['sort_by'] = 'Recently online'
+        recency_sql, _ = build_uncached_search(1, prefs, False)
+        quiz_sql, _ = build_uncached_search(1, prefs, True)
+
+        self.assertIn(SHOWS_ONLINE_STATUS, recency_sql)
+        self.assertNotIn(SHOWS_ONLINE_STATUS, match_sql)
+        self.assertNotIn(SHOWS_ONLINE_STATUS, quiz_sql)
+
+    def test_recency_ordering_applies_the_online_status_filter_once(self) -> None:
+        prefs = maximal_prefs()
+        prefs['sort_by'] = 'Recently online'
+
+        sql, _ = build_uncached_search(1, prefs, False)
+
+        self.assertEqual(sql.count(SHOWS_ONLINE_STATUS), 1)
+
+    def test_recency_ordering_outranks_messages_received(self) -> None:
+        prefs = maximal_prefs()
+        prefs['searcher_count_answers'] = 0
+        match_sql, _ = build_uncached_search(1, prefs, False)
+
+        prefs['sort_by'] = 'Recently online'
+        recency_sql, _ = build_uncached_search(1, prefs, False)
+
+        self.assertIn('object_person_id = prospect_person_id', match_sql)
+        self.assertNotIn('object_person_id = prospect_person_id', recency_sql)
 
     def test_ignoring_the_club_sort_selects_match_candidates(self) -> None:
         clubs_prefs = maximal_prefs()

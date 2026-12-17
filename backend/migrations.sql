@@ -13,3 +13,7 @@
 -- from this file: init-api.sql already carries the change for fresh databases.
 
 ALTER TABLE location DROP COLUMN IF EXISTS verification_required;
+
+INSERT INTO sort_by (name)
+SELECT 'Recently online'
+WHERE NOT EXISTS (SELECT 1 FROM sort_by WHERE name = 'Recently online');

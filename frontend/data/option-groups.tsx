@@ -1,6 +1,7 @@
 import * as _ from "lodash";
 import { api, japi } from '../api/api';
 import { webVisitorId } from '../api/experiments';
+import { startSortByTrial } from './sort-by-trial';
 import { applyAuthenticatedResponse, AuthResult } from '../api/auth';
 import { navigationContainerRef } from '../App';
 import {
@@ -468,6 +469,7 @@ const sortByValues = [
   sortByDefault,
   'Similar clubs',
   'Distance',
+  'Recently online',
 ];
 
 const immediacy = [
@@ -1430,6 +1432,7 @@ const createAccountOptionGroups: OptionGroup<OptionGroupInputs>[] = [
 
           if (response.ok) {
             await savePublicSearchAge();
+            await startSortByTrial(response.json);
           }
 
           await applyAuthenticatedResponse(
@@ -1884,7 +1887,7 @@ const searchOrderOptionGroups: OptionGroup<OptionGroupInputs>[] = [
         style={{ color }}
       />
     ),
-    description: "How should search results be sorted? “Match percentage” shows people with Q&A answers like yours first. “Similar clubs” shows members with clubs like yours first. “Distance” shows the people nearest to you first.",
+    description: "How should search results be sorted?",
     input: {
       buttons: {
         values: sortByValues,
@@ -2000,7 +2003,7 @@ const privacySettingsOptionGroups: OptionGroup<OptionGroupInputs>[] = [
         style={{ color }}
       />
     ),
-    description: "With this option set to ‘No’, other people won’t see your online indicator or when you were last online, and you won’t appear when they filter their search for people who are online now. You can still appear when they filter by less recent activity, though.",
+    description: "With this option set to ‘No’, other people won’t see your online indicator or when you were last online, and you won’t appear when they filter their search for people who are online now or sort it by who was online recently. You can still appear when they filter by less recent activity, though.",
     input: {
       buttons: {
         values: yesNo,
