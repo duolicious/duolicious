@@ -818,14 +818,6 @@ CREATE TABLE IF NOT EXISTS banned_person (
     PRIMARY KEY (normalized_email, ip_address)
 );
 
-CREATE TABLE IF NOT EXISTS funding (
-    id SMALLINT PRIMARY KEY,
-
-    token_hash_revenuecat TEXT NOT NULL DEFAULT '',
-
-    CONSTRAINT id CHECK (id = 1)
-);
-
 --------------------------------------------------------------------------------
 -- TABLES TO CONNECT PEOPLE TO THEIR SEARCH PREFERENCES
 --------------------------------------------------------------------------------
@@ -1597,10 +1589,6 @@ WHERE
             name IN ('MBTI', 'Big 5', 'Attachment', 'Politics')
     )
 ON CONFLICT DO NOTHING;
-
-INSERT INTO funding (id)
-VALUES (1)
-ON CONFLICT (id) DO NOTHING;
 
 --------------------------------------------------------------------------------
 -- FUNCTIONS (2)

@@ -46,15 +46,6 @@ has_gold_is_set_by_webhook() {
     -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" } }' \
     && exit 1
 
-  say "The token whose hash is in the funding table is also accepted"
-  set_gold false "uuid = '$user1uuid'::uuid"
-  q "update funding set token_hash_revenuecat = '$(printf 'old-revenuecat-token' | sha512sum | cut -d' ' -f1)'"
-  SESSION_TOKEN="" c POST /revenuecat \
-    --header "Authorization: Bearer old-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" } }'
-  [[ "$(has_gold "uuid = '$user1uuid'::uuid")" == t ]]
-
   say "INITIAL_PURCHASE sets has_gold=true for existing user"
   pre2_before_ip=$(has_gold "uuid = '$user2uuid'::uuid")
   response=$(post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" }')
