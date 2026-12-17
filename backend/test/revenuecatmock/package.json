@@ -1,0 +1,10 @@
+{
+  "name": "revenuecatmock",
+  "version": "1.0.0",
+  "description": "Mocks RevenueCat's customer subscriptions endpoint during tests.",
+  "main": "index.js",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}

@@ -864,12 +864,8 @@ class ValidDatetime(BaseModel):
 class RevenuecatBase(BaseModel):
     model_config = ConfigDict(extra='ignore')
 
-class InitialPurchaseEvent(RevenuecatBase):
-    type: Literal['INITIAL_PURCHASE']
-    app_user_id: str
-
-class RenewalEvent(RevenuecatBase):
-    type: Literal['RENEWAL']
+class AppUserEvent(RevenuecatBase):
+    type: Literal['INITIAL_PURCHASE', 'RENEWAL', 'EXPIRATION']
     app_user_id: str
 
 class RevenuecatPayment(RevenuecatBase):
@@ -883,17 +879,13 @@ class RevenuecatPayment(RevenuecatBase):
     price_in_purchased_currency: Decimal = Field(gt=0)
     currency: str
 
-class ExpirationEvent(RevenuecatBase):
-    type: Literal['EXPIRATION']
-    app_user_id: str
-
 class TransferEvent(RevenuecatBase):
     type: Literal['TRANSFER']
     transferred_to: List[str]
     transferred_from: List[str]
 
 RevenuecatEvent = Annotated[
-    Union[InitialPurchaseEvent, RenewalEvent, ExpirationEvent, TransferEvent],
+    Union[AppUserEvent, TransferEvent],
     Field(discriminator='type'),
 ]
 

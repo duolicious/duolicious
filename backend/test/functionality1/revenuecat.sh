@@ -7,15 +7,14 @@ source ../util/setup.sh
 
 set -xe
 
-has_gold_is_set_by_webhook() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
+post_event () {
+  SESSION_TOKEN="" c POST /revenuecat \
+    --header "Authorization: Bearer valid-revenuecat-token" \
+    --header "Content-Type: application/json" \
+    -d "{ \"event\": $1 }"
+}
 
+has_gold_is_set_by_webhook() {
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from club"
@@ -47,15 +46,18 @@ has_gold_is_set_by_webhook() {
     -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" } }' \
     && exit 1
 
+  say "The token whose hash is in the funding table is also accepted"
+  set_gold false "uuid = '$user1uuid'::uuid"
+  q "update funding set token_hash_revenuecat = '$(printf 'old-revenuecat-token' | sha512sum | cut -d' ' -f1)'"
+  SESSION_TOKEN="" c POST /revenuecat \
+    --header "Authorization: Bearer old-revenuecat-token" \
+    --header "Content-Type: application/json" \
+    -d '{ "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" } }'
+  [[ "$(has_gold "uuid = '$user1uuid'::uuid")" == t ]]
+
   say "INITIAL_PURCHASE sets has_gold=true for existing user"
   pre2_before_ip=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "api_version": "1", "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -68,13 +70,7 @@ has_gold_is_set_by_webhook() {
 
   say "EXPIRATION sets has_gold=false for existing user"
   pre2_before_exp=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "EXPIRATION", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -87,13 +83,7 @@ has_gold_is_set_by_webhook() {
 
   say "RENEWAL sets has_gold=true for existing user"
   pre2_before_ren=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "RENEWAL", "app_user_id": "'"$user1uuid"'" } }'
-  )
+  response=$(post_event '{ "type": "RENEWAL", "app_user_id": "'"$user1uuid"'" }')
 
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 1
   j_assert_length "$(echo "$response" | jq '.updated_uuids')" 1
@@ -105,14 +95,9 @@ has_gold_is_set_by_webhook() {
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == "$pre2_before_ren" ]]
 
   say "TRANSFER moves gold from user1 -> user2"
-  # Ensure user2 ends up with gold, user1 without
-  export SESSION_TOKEN=""
-  response=$(
-    c POST /revenuecat \
-      --header "Authorization: Bearer valid-revenuecat-token" \
-      --header "Content-Type: application/json" \
-      -d '{ "event": { "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"$user1uuid"'" ] } }' \
-  )
+  revenuecat_customer "$user1uuid" '[]'
+  revenuecat_customer "$user2uuid" '[{}]'
+  response=$(post_event '{ "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"$user1uuid"'" ] }')
 
   # Both UUIDs are referenced
   j_assert_length "$(echo "$response" | jq '.all_uuids')" 2
@@ -130,11 +115,8 @@ has_gold_is_set_by_webhook() {
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == t ]]
 
   say "TRANSFER naming one person in both lists leaves them with gold"
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"${user2uuid^^}"'" ] } }' > /dev/null
+  revenuecat_customer "${user2uuid^^}" '[]'
+  post_event '{ "type": "TRANSFER", "transferred_to": ["'"$user2uuid"'"], "transferred_from": ["'"${user2uuid^^}"'" ] }' > /dev/null
 
   [[ "$(has_gold "uuid = '$user2uuid'::uuid")" == t ]]
   [[ "$(q "select count(*) from gold_subscription where person_id = (select id from person where uuid = '$user2uuid'::uuid)")" == 1 ]]
@@ -160,13 +142,7 @@ has_gold_is_set_by_webhook() {
   say "Unknown/ignored events return 200 and perform no updates"
   pre1=$(has_gold "uuid = '$user1uuid'::uuid")
   pre2=$(has_gold "uuid = '$user2uuid'::uuid")
-  export SESSION_TOKEN=""
-  c \
-    POST \
-    /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "SOME_UNKNOWN_EVENT", "foo": "bar" } }' > /dev/null
+  post_event '{ "type": "SOME_UNKNOWN_EVENT", "foo": "bar" }' > /dev/null
   post1=$(has_gold "uuid = '$user1uuid'::uuid")
   post2=$(has_gold "uuid = '$user2uuid'::uuid")
   [[ "$pre1" == "$post1" ]]
@@ -174,14 +150,6 @@ has_gold_is_set_by_webhook() {
 }
 
 expiration_resets_settings() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
-
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from club"
@@ -193,11 +161,7 @@ expiration_resets_settings() {
   useruuid=$(get_uuid 'rcuser3@example.com')
 
   say "Grant gold via INITIAL_PURCHASE so theme can be customized"
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "INITIAL_PURCHASE", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   say "Sign in as user to update profile settings"
   assume_role rcuser3
@@ -225,11 +189,7 @@ expiration_resets_settings() {
   [[ "$(q "select browse_invisibly from person where uuid = '$useruuid'::uuid")" == t ]]
 
   say "EXPIRATION resets theme and privacy settings"
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ "$(has_gold "uuid = '$useruuid'::uuid")" == f ]]
   [[ "$(q "select title_color from person where uuid = '$useruuid'::uuid")" == "#000000" ]]
@@ -290,14 +250,6 @@ check_club_counts_consistent () {
 }
 
 club_counts_survive_gold_expiry_while_deactivated() {
-  say "Configure RevenueCat auth token"
-  q "\
-  update
-    funding
-  set
-    token_hash_revenuecat = '$(printf 'valid-revenuecat-token' | sha512sum | cut -d' ' -f1)'
-  "
-
   say "Reset core tables to a clean state"
   q "delete from person"
   q "delete from person_club"
@@ -328,11 +280,7 @@ club_counts_survive_gold_expiry_while_deactivated() {
   check_club_counts_consistent
 
   say "EXPIRATION while deactivated evicts over-quota clubs without corrupting counts"
-  export SESSION_TOKEN=""
-  c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": { "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" } }' > /dev/null
+  post_event '{ "type": "EXPIRATION", "app_user_id": "'"$useruuid"'" }' > /dev/null
 
   [[ $(q "\
     select count(*) \
@@ -346,10 +294,7 @@ club_counts_survive_gold_expiry_while_deactivated() {
 }
 
 post_purchase () {
-  SESSION_TOKEN="" c POST /revenuecat \
-    --header "Authorization: Bearer valid-revenuecat-token" \
-    --header "Content-Type: application/json" \
-    -d '{ "event": {
+  post_event '{
       "type": "'"$1"'",
       "app_user_id": "'"$2"'",
       "environment": "'"${5:-PRODUCTION}"'",
@@ -359,7 +304,7 @@ post_purchase () {
       "purchased_at_ms": 1767225600000,
       "price_in_purchased_currency": '"${4:-9.99}"',
       "currency": "EUR"
-    } }' > /dev/null
+    }' > /dev/null
 }
 
 ref_payment () {
@@ -404,14 +349,86 @@ payments_are_attributed_to_refs() {
   [[ "$(ref_payment txn-5)" == 'partner gold_monthly 9.99 EUR 2026-01-01 00:00:00' ]]
 }
 
+gold_follows_revenuecat() {
+  say "Reset core tables to a clean state"
+  q "delete from person"
+  q "delete from club"
+  q "delete from banned_person"
+
+  ../util/create-user.sh rcuser8 0 0
+  ../util/create-user.sh rcuser9 0 0
+  set_gold false "name in ('rcuser8', 'rcuser9')"
+
+  olduuid=$(get_uuid 'rcuser8@example.com')
+  newuuid=$(get_uuid 'rcuser9@example.com')
+
+  say "Restoring an expired subscription grants no Gold"
+  revenuecat_customer "$olduuid" '[]'
+  revenuecat_customer "$newuuid" '[{ "gives_access": false, "status": "expired" }]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+
+  say "A transfer RevenueCat doesn't show yet fails and moves nothing"
+  revenuecat_customer "$olduuid" '[{}]'
+  revenuecat_customer "$newuuid" '[]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' && exit 1
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+
+  say "A transfer moves Gold once RevenueCat shows it"
+  revenuecat_customer "$olduuid" '[]'
+  revenuecat_customer "$newuuid" '[{}]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+  set_gold false "uuid = '$newuuid'::uuid"
+
+  say "A sandbox subscription is transferred like any other"
+  revenuecat_customer "$olduuid" '[]'
+  revenuecat_customer "$newuuid" '[{ "environment": "sandbox" }]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+  set_gold false "uuid = '$newuuid'::uuid"
+
+  say "When RevenueCat is down a transfer fails and moves nothing"
+  revenuecat_failing true
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' && exit 1
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+
+  revenuecat_failing false
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["'"$newuuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "An id that is no person, and unknown to RevenueCat, doesn't block the others"
+  revenuecat_customer "$newuuid" '[]'
+  revenuecat_customer "$olduuid" '[{}]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$newuuid"'", "$RCAnonymousID:0123abcd"], "transferred_to": ["'"$olduuid"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == f ]]
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == t ]]
+
+  say "RevenueCat is asked about an id exactly as the event spells it"
+  revenuecat_customer "${newuuid^^}" '[{}]'
+  post_event '{ "type": "TRANSFER", "transferred_from": [], "transferred_to": ["'"${newuuid^^}"'"] }' > /dev/null
+  [[ "$(has_gold "uuid = '$newuuid'::uuid")" == t ]]
+
+  say "A person unknown to RevenueCat fails the event"
+  revenuecat_customer "$olduuid" '[]'
+  post_event '{ "type": "TRANSFER", "transferred_from": ["'"$olduuid"'"], "transferred_to": ["00000000-0000-4000-8000-000000000000"] }' && exit 1
+  [[ "$(has_gold "uuid = '$olduuid'::uuid")" == t ]]
+}
+
 clean_up () {
   q "select setval(pg_get_serial_sequence('person','id'), 1, true)"
 }
+
+curl -sf -X DELETE http://localhost:3008/control > /dev/null
 
 has_gold_is_set_by_webhook
 expiration_resets_settings
 premium_features_require_gold
 club_counts_survive_gold_expiry_while_deactivated
 payments_are_attributed_to_refs
+gold_follows_revenuecat
 
 clean_up
