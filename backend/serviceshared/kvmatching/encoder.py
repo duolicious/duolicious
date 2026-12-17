@@ -70,8 +70,9 @@ class Encoder:
 
     def pre_answers(self, x: np.ndarray) -> np.ndarray:
         """The answer blocks' share: what `person.kv_who_pre` caches."""
-        return sum(to_steps(x[..., start:stop]) @ self.w0[:, start:stop].T
-                   for start, stop in self.answer_blocks)
+        return np.asarray(sum(
+            to_steps(x[..., start:stop]) @ self.w0[:, start:stop].T
+            for start, stop in self.answer_blocks))
 
     def pre_delta(self, pre: np.ndarray, column: int, delta: int) -> np.ndarray:
         """Apply a single changed input coordinate, in input steps."""
