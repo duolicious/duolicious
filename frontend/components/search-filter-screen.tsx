@@ -38,6 +38,7 @@ import {
 } from '@react-navigation/native-stack';
 import type { SearchFilterParamList } from '../navigation/linking';
 import { OptionScreen, OptionScreenHeader } from './option-screen';
+import { sortByTrialDefaults } from '../data/sort-by-trial';
 import { Toggle } from './toggle';
 import { sliderLabel } from './slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -337,7 +338,10 @@ const countChangedAdvancedFilters = (
   data: SearchFilters,
   signedInUser: SignedInUser | undefined,
 ): number => {
-  const defaults = defaultSearchFilters();
+  const defaults = {
+    ...defaultSearchFilters(),
+    ...sortByTrialDefaults(signedInUser),
+  };
   const label = (og: OptionGroup<OptionGroupInputs>, d: SearchFilters) =>
     getCurrentValueAsLabel(withCurrentValue(og, d, signedInUser), signedInUser);
 

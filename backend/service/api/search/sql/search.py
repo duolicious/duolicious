@@ -16,6 +16,7 @@ from serviceshared.database import (
 from serviceshared.kvmatching.encoder import searcher_vector
 from service.api.duotypes import SortBy
 from service.api.searchfilters import (
+    SHOWS_ONLINE_STATUS,
     ProspectFilters,
     SearchParam,
     and_clauses,
@@ -275,7 +276,13 @@ Q_CLUB_MEMBERS_FIRST_RANK = _q_club_members(
 )
 
 _SORT_BYS: tuple[SortBy, ...] = get_args(SortBy)
-SORT_MATCH_PERCENTAGE, SORT_CLUBS, SORT_KV, SORT_DISTANCE = _SORT_BYS
+(
+    SORT_MATCH_PERCENTAGE,
+    SORT_CLUBS,
+    SORT_KV,
+    SORT_DISTANCE,
+    SORT_RECENTLY_ONLINE,
+) = _SORT_BYS
 
 _SortColumn: TypeAlias = Literal['personality', 'club_vector', 'kv_vector']
 
@@ -313,7 +320,20 @@ def _sort(sort_by: SortBy, prefs: Row) -> _Sort:
             'prospect.coordinates <-> %(searcher_coordinates)s::GEOGRAPHY',
             dict(searcher_coordinates=row_str(prefs, 'searcher_coordinates')),
         )
+    if sort_by == SORT_RECENTLY_ONLINE:
+        return 'prospect.last_online_time', {}
     raise ValueError('invalid sort_by value')
+
+
+def _sort_direction(sort_by: SortBy) -> Literal['ASC', 'DESC']:
+    # Sorting on the bare column, newest first, lets the planner walk
+    # idx__person__last_online_time backwards
+    return 'DESC' if sort_by == SORT_RECENTLY_ONLINE else 'ASC'
+
+
+def _sort_clauses(sort_by: SortBy) -> list[str]:
+    # Ranking someone by when they were last online would reveal it
+    return [SHOWS_ONLINE_STATUS] if sort_by == SORT_RECENTLY_ONLINE else []
 
 
 def _prospect_select(sort_expression: str) -> str:
@@ -347,7 +367,10 @@ def _mutual_club_count(sort_by: SortBy, prefs: Row) -> _Sort:
     return '0', {}
 
 
-def _ranked_prospect_ids(by_messages_received: bool) -> str:
+def _ranked_prospect_ids(
+    by_messages_received: bool,
+    sort_direction: Literal['ASC', 'DESC'],
+) -> str:
     messages_received = """(
         SELECT
             count(*)
@@ -388,7 +411,7 @@ ORDER BY
 
     {messages_received}
     mutual_club_count DESC,
-    sort_distance
+    sort_distance {sort_direction}
 LIMIT
     500
 """
@@ -426,7 +449,10 @@ def search_only_filters(prefs: Row) -> ProspectFilters:
     return ProspectFilters(clauses=clauses, params=params)
 
 
-def _search_from_where(prefs: Row) -> tuple[str, dict[str, SearchParam]]:
+def _search_from_where(
+    prefs: Row,
+    sort_clauses: list[str],
+) -> tuple[str, dict[str, SearchParam]]:
     clauses: list[str] = []
     from_clause, params = _search_from(prefs)
 
@@ -437,6 +463,8 @@ def _search_from_where(prefs: Row) -> tuple[str, dict[str, SearchParam]]:
     ]:
         clauses.extend(filters.clauses)
         params.update(filters.params)
+
+    clauses.extend(c for c in sort_clauses if c not in clauses)
 
     return f"""    FROM
 {from_clause}
@@ -449,7 +477,7 @@ def build_prospect_count(
     prefs: Row,
     limit: int,
 ) -> tuple[str, dict[str, SearchParam]]:
-    from_where, params = _search_from_where(prefs)
+    from_where, params = _search_from_where(prefs, [])
 
     sql = f"""
 SELECT
@@ -482,7 +510,15 @@ def build_uncached_search(
     sort_expression, sort_params = _sort(sort_by, prefs)
     params.update(sort_params)
 
-    from_where, from_where_params = _search_from_where(prefs)
+    sort_direction = _sort_direction(sort_by)
+
+    # Without answers there's no match percentage to rank by, so the most
+    # messaged people come first instead. Recency doesn't depend on answers.
+    by_messages_received = (
+        searcher_count_answers == 0 and sort_by != SORT_RECENTLY_ONLINE)
+
+    from_where, from_where_params = _search_from_where(
+        prefs, _sort_clauses(sort_by))
     params.update(from_where_params)
 
     mutual_club_count, mutual_club_params = _mutual_club_count(sort_by, prefs)
@@ -494,7 +530,7 @@ WITH nearest AS (
 {from_where}
 
     ORDER BY
-        sort_distance
+        sort_distance {sort_direction}
 
     LIMIT
         750
@@ -504,7 +540,7 @@ WITH nearest AS (
         {mutual_club_count} AS mutual_club_count
     FROM
         nearest
-{_ranked_prospect_ids(searcher_count_answers == 0)}"""
+{_ranked_prospect_ids(by_messages_received, sort_direction)}"""
 
     return sql, params
 

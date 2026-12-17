@@ -141,6 +141,36 @@ jc POST /search-filter -d '{ "sort_by": "Longer conversations" }'
 kv_order=$(search_names_in_order)
 [[ "$(c GET '/search?n=1&o=0' | jq -r '.[0].name') $(c GET '/search?n=1&o=1' | jq -r '.[0].name')" = "$kv_order" ]]
 
+echo 'Ordering by Recently online puts the most recently online prospect first'
+q "update person set last_online_time = now() - interval '2 hours' where name = 'matchy'"
+q "update person set last_online_time = now() - interval '1 hour' where name = 'clubby'"
+jc POST /search-filter -d '{ "sort_by": "Recently online" }'
+[[ "$(c GET /search-filters | jq -r '.sort_by')" = 'Recently online' ]]
+[[ "$(search_names_in_order)" = 'clubby matchy' ]]
+
+echo 'Cached pages preserve the recency ordering'
+[[ "$(c GET '/search?n=1&o=0' | jq -r '.[0].name')" = 'clubby' ]]
+[[ "$(c GET '/search?n=1&o=1' | jq -r '.[0].name')" = 'matchy' ]]
+
+echo 'Coming online re-ranks the prospect'
+q "update person set last_online_time = now() where name = 'matchy'"
+[[ "$(search_names_in_order)" = 'matchy clubby' ]]
+
+echo 'Playing Q&A ignores the recency ordering and its online status filter'
+assume_role clubby
+jc PATCH /profile-info -d '{ "show_my_online_status": "No" }'
+assume_role searcher
+[[ "$(c GET '/search?n=2' | jq -r '[.[].name] | join(" ")')" = 'matchy clubby' ]]
+
+echo 'People who hide their online status are left out of the recency ordering'
+[[ "$(search_names_in_order)" = 'matchy' ]]
+
+echo 'People who hide their online status still appear in other orderings'
+jc POST /search-filter -d '{ "sort_by": "Match percentage" }'
+[[ "$(search_names_sorted)" = 'clubby matchy' ]]
+assume_role clubby
+jc PATCH /profile-info -d '{ "show_my_online_status": "Yes" }'
+
 echo 'Ordering by Distance puts the nearest prospect first'
 assume_role matchy
 jc PATCH /profile-info -d '{ "location": "Los Angeles, California, United States" }'
