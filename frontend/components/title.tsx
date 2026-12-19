@@ -4,6 +4,8 @@ import { DefaultText } from './default-text';
 const Title = ({children, style}: {children?: React.ReactNode, style?: TextStyle}) => {
   return (
     <DefaultText
+      role="heading"
+      aria-level={2}
       style={{
         fontSize: 18,
         fontWeight: '700',
@@ -18,6 +20,25 @@ const Title = ({children, style}: {children?: React.ReactNode, style?: TextStyle
   );
 };
 
+const HiddenTitle = ({children, level}: {children: string, level: number}) => {
+  return (
+    <DefaultText
+      role="heading"
+      aria-level={level}
+      style={{
+        position: 'absolute',
+        width: 1,
+        height: 1,
+        overflow: 'hidden',
+        opacity: 0,
+      }}
+    >
+      {children}
+    </DefaultText>
+  );
+};
+
 export {
+  HiddenTitle,
   Title,
 };
