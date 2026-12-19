@@ -2437,26 +2437,8 @@ WITH token AS (
     SET
         shadow_banned_at = NULL,
         shadow_banned_by = NULL,
-        pre_automod_verification_level_id = NULL,
-        required_verification_level_id = GREATEST(
-            COALESCE(
-                pre_automod_verification_level_id,
-                required_verification_level_id
-            ),
-            CASE
-                WHEN EXISTS (
-                    SELECT
-                        1
-                    FROM
-                        location
-                    WHERE
-                        location.long_friendly = person.location_long_friendly
-                    AND
-                        {verification_required_sql('location')}
-                ) THEN 2
-                ELSE 1
-            END
-        )
+        automod_required_verification_level_id = 1,
+        age_verification_required_at = NULL
     FROM
         token
     WHERE
@@ -2607,7 +2589,9 @@ SELECT json_build_object(
                 to_jsonb(t)
                 - 'shadow_banned_at'
                 - 'shadow_banned_by'
-                - 'pre_automod_verification_level_id')
+                - 'pre_automod_verification_level_id'
+                - 'automod_required_verification_level_id'
+                - 'age_verification_required_at')
         FROM (
             SELECT
                 person.*,

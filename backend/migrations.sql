@@ -12,4 +12,20 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DROP TABLE IF EXISTS funding;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'person'::regclass
+        AND attname = 'automod_required_verification_level_id'
+        AND NOT attisdropped
+    ) THEN
+        ALTER TABLE person
+            ADD COLUMN automod_required_verification_level_id SMALLINT NOT NULL DEFAULT 1,
+            ADD COLUMN age_verification_required_at TIMESTAMP,
+            ADD COLUMN age_verified_at TIMESTAMP,
+            ADD CONSTRAINT person_automod_required_verification_level_id_fkey
+                FOREIGN KEY (automod_required_verification_level_id)
+                REFERENCES verification_level(id) NOT VALID;
+    END IF;
+END $$;

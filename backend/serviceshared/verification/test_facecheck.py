@@ -22,15 +22,20 @@ class TestIsVerifiedAge(unittest.TestCase):
 
 class TestAgeDecision(unittest.TestCase):
     def test_looks_younger_than_the_challenge_age(self) -> None:
-        self.assertEqual(age_decision(13, 19, False, 21), 'age-check')
-        self.assertEqual(age_decision(16, 24, False, 21), 'age-check')
-        self.assertEqual(age_decision(18, 24, False, 21), 'adult')
-        self.assertEqual(age_decision(13, 19, False, 18), 'age-check')
-        self.assertEqual(age_decision(15, 21, False, 18), 'adult')
+        self.assertEqual(age_decision(13, 19, False, False, 21), 'age-check')
+        self.assertEqual(age_decision(16, 24, False, False, 21), 'age-check')
+        self.assertEqual(age_decision(18, 24, False, False, 21), 'adult')
+        self.assertEqual(age_decision(13, 19, False, False, 18), 'age-check')
+        self.assertEqual(age_decision(15, 21, False, False, 18), 'adult')
 
-    def test_passed_age_check(self) -> None:
-        self.assertEqual(age_decision(13, 19, True, 21), 'adult')
-        self.assertEqual(age_decision(13, 19, True, 18), 'adult')
+    def test_age_verification_required(self) -> None:
+        self.assertEqual(age_decision(30, 40, False, True, 18), 'age-check')
+        self.assertEqual(age_decision(13, 19, False, True, 21), 'age-check')
+
+    def test_age_verified(self) -> None:
+        self.assertEqual(age_decision(13, 19, True, False, 21), 'adult')
+        self.assertEqual(age_decision(13, 19, True, False, 18), 'adult')
+        self.assertEqual(age_decision(13, 19, True, True, 21), 'adult')
 
 
 class TestIsVerifiedGender(unittest.TestCase):

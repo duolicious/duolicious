@@ -57,10 +57,14 @@ def is_verified_age(claimed_age: int, low: int, high: int) -> bool:
 def age_decision(
     low: int,
     high: int,
-    age_checked: bool,
+    age_verified: bool,
+    age_verification_required: bool,
     challenge_age: int,
 ) -> Literal['adult', 'age-check']:
-    if not age_checked and (low + high) / 2 < challenge_age:
+    if age_verified:
+        return 'adult'
+
+    if age_verification_required or (low + high) / 2 < challenge_age:
         return 'age-check'
 
     return 'adult'
@@ -123,7 +127,8 @@ async def _verify_face_check(
     claimed_age: int,
     claimed_gender: str,
     claimed_ethnicity: str | None,
-    age_checked: bool,
+    age_verified: bool,
+    age_verification_required: bool,
     challenge_age: int,
 ) -> VerificationResult | AgeCheckNeeded:
     proof = await get_image_bytes(proof_uuid)
@@ -153,7 +158,8 @@ async def _verify_face_check(
     if not is_verified_gender(claimed_gender, detected_gender):
         return failure(V_GENDER, json.dumps(audit))
 
-    decision = age_decision(low, high, age_checked, challenge_age)
+    decision = age_decision(
+        low, high, age_verified, age_verification_required, challenge_age)
 
     if decision == 'age-check':
         return AgeCheckNeeded(raw_json=json.dumps(audit))
@@ -193,12 +199,14 @@ async def verify_face_check(
     claimed_gender: str,
     claimed_ethnicity: str | None,
     liveness_confidence: float,
-    age_checked: bool,
+    age_verified: bool,
+    age_verification_required: bool,
     challenge_age: int,
 ) -> VerificationResult | AgeCheckNeeded:
     audit: dict[str, Json] = dict(
         liveness_confidence=liveness_confidence,
-        age_checked=age_checked,
+        age_verified=age_verified,
+        age_verification_required=age_verification_required,
         challenge_age=challenge_age,
     )
 
@@ -210,7 +218,8 @@ async def verify_face_check(
             claimed_age=claimed_age,
             claimed_gender=claimed_gender,
             claimed_ethnicity=claimed_ethnicity,
-            age_checked=age_checked,
+            age_verified=age_verified,
+            age_verification_required=age_verification_required,
             challenge_age=challenge_age,
         )
     except Exception:

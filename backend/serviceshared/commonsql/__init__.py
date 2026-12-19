@@ -256,6 +256,30 @@ def computed_flair_sql(person: str) -> str:
         e IS NOT NULL
 """
 
+def required_verification_level_sql(person: str) -> str:
+    return f"""
+        GREATEST(
+            {person}.required_verification_level_id,
+            {person}.automod_required_verification_level_id
+        )
+    """
+
+
+def verification_requirements_met_sql(person: str) -> str:
+    return f"""
+        (
+            {person}.verification_level_id >=
+                {required_verification_level_sql(person)}
+        AND
+            (
+                {person}.age_verification_required_at IS NULL
+            OR
+                {person}.age_verified_at IS NOT NULL
+            )
+        )
+    """
+
+
 def visitors_tab_shows_sql(prospect: str, checker_id: str) -> str:
     return f"""
         {prospect}.activated
@@ -319,6 +343,5 @@ def visitors_tab_shows_sql(prospect: str, checker_id: str) -> str:
             {prospect}.public_profile
         )
     AND
-        {prospect}.verification_level_id >=
-            {prospect}.required_verification_level_id
+        {verification_requirements_met_sql(prospect)}
 """

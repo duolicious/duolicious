@@ -126,7 +126,7 @@ import json
 from serviceshared.antiabuse.antirude.chat import is_rude
 from serviceshared.introscore import Q_PEOPLE, Person, score
 from service.api.chat.verification import (
-    missing_verification_level,
+    missing_verification,
 )
 
 Q_HAS_MESSAGE = """
@@ -297,12 +297,12 @@ async def _chat_interaction_blocked(
     renders its own stanza (`MessageBlocked` or `ReactionBlocked`); only the
     gating rules are shared.
     """
-    missing_level = await missing_verification_level(person_id=from_id)
-    if missing_level is not None:
+    missing = await missing_verification(person_id=from_id)
+    if missing is not None:
         return (
             True,
             'age-verification',
-            'unverified-photos' if missing_level == 3 else None,
+            'unverified-photos' if missing == 'photos' else None,
         )
 
     if await fetch_is_skipped(from_id=from_id, to_id=to_id):

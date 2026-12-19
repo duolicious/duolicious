@@ -253,7 +253,10 @@ SELECT
     CASE
         WHEN shadow_banned_at IS NOT NULL
         THEN 'shadow banned'
-        WHEN pre_automod_verification_level_id IS NOT NULL
+        WHEN age_verification_required_at IS NOT NULL
+        AND age_verified_at IS NULL
+        THEN 'age verification required'
+        WHEN automod_required_verification_level_id > 1
         THEN 'verification required'
     END AS moderation
 FROM
@@ -267,7 +270,7 @@ ORDER BY
     (id = (SELECT id FROM object_person_id)) ASC
 """
 
-Q_INSERT_SKIPPED = f"""
+Q_INSERT_SKIPPED = """
 WITH subject_person_id AS (
     SELECT
         id
@@ -308,26 +311,13 @@ WITH subject_person_id AS (
         %(report_reason)s
     ) ON CONFLICT DO NOTHING
 )
-UPDATE
-    person
-SET
-    pre_automod_verification_level_id = COALESCE(
-        person.pre_automod_verification_level_id,
-        person.required_verification_level_id
-    ),
-    required_verification_level_id =
-        GREATEST(person.required_verification_level_id, 2)
+SELECT
+    object_person_id.id AS object_person_id
 FROM
+    object_person_id,
     verification_report
 WHERE
     verification_report.is_trustworthy
-AND
-    person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
-AND EXISTS (
-    SELECT unnest(%(verification_violations)s::violation[])
-    EXCEPT
-    {safe_violations_sql('person.id', 'member report')}
-)
 """
 
 Q_TRUSTWORTHY_REPORTS = f"""

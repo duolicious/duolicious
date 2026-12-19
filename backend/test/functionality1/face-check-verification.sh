@@ -322,6 +322,7 @@ EOF
 )"
 
   [[ "$(q "select kid_verification_id is not null and age_checked from verification_job")" == t ]]
+  [[ "$(q "select age_verified_at is not null from person where name = 'user1'")" == t ]]
 }
 
 test_age_check_pass_found_on_restart () {
@@ -370,6 +371,7 @@ test_age_check_pass_under_18 () {
     '{status: "failure", message: "Our AI couldn’t verify your age."}')" ]]
 
   [[ "$(q "select age_checked from verification_job")" == f ]]
+  [[ "$(q "select age_verified_at is null from person where name = 'user1'")" == t ]]
 }
 
 test_age_check_pending () {
@@ -453,6 +455,68 @@ test_underage_looking_gets_age_check_where_not_required () {
   wait_for_verification_result "$(age_check_result)"
 
   [[ "$(jc POST /age-check | jq -S .)" == "$(age_check_props DE DE-BE)" ]]
+}
+
+test_age_verification_required_gets_age_check () {
+  setup
+  assume_role user1
+
+  jc PATCH /profile-info -d '{ "location": "Berlin, Berlin, Germany" }'
+  q "update person set age_verification_required_at = now() where name = 'user1'"
+
+  reach_age_check
+
+  wait_for_verification_result "$(age_check_result)"
+
+  claim_age_check
+  echo '{ "status": "PASS", "verifiedAge": 30 }' | set_kid_response
+
+  jc POST /age-check/finish
+
+  wait_for_verification_result "$(cat <<EOF
+{
+  "message": "",
+  "status": "success",
+  "verified_age": true,
+  "verified_ethnicity": false,
+  "verified_gender": true,
+  "verified_photos": {
+    "1": true,
+    "2": false,
+    "3": false
+  }
+}
+EOF
+)"
+
+  [[ "$(q "select age_verified_at is not null from person where name = 'user1'")" == t ]]
+}
+
+test_age_verified_skips_age_check () {
+  setup
+  assume_role user1
+
+  q "update person
+     set age_verified_at = now(), age_verification_required_at = now()
+     where name = 'user1'"
+
+  look_underage
+
+  wait_for_verification_result "$(cat <<EOF
+{
+  "message": "",
+  "status": "success",
+  "verified_age": true,
+  "verified_ethnicity": false,
+  "verified_gender": true,
+  "verified_photos": {
+    "1": true,
+    "2": false,
+    "3": false
+  }
+}
+EOF
+)"
 }
 
 face () {
@@ -560,3 +624,5 @@ test_no_age_check_where_not_required
 test_underage_looking_adult_gets_age_check
 test_underage_looking_gets_age_check_where_not_required
 test_moving_during_age_check
+test_age_verification_required_gets_age_check
+test_age_verified_skips_age_check

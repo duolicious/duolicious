@@ -47,7 +47,7 @@ async def _finish_age_check(
             verification_job_id=verification_job_id,
             status=status,
             message=message,
-            age_checked=passed,
+            passed=passed,
         ))
 
     return dict(status=status, message=message)

@@ -316,6 +316,9 @@ CREATE TABLE IF NOT EXISTS person (
     verified_ethnicity BOOLEAN NOT NULL DEFAULT FALSE,
     required_verification_level_id SMALLINT REFERENCES verification_level(id) NOT NULL DEFAULT 1,
     pre_automod_verification_level_id SMALLINT,
+    automod_required_verification_level_id SMALLINT REFERENCES verification_level(id) NOT NULL DEFAULT 1,
+    age_verification_required_at TIMESTAMP,
+    age_verified_at TIMESTAMP,
 
     -- Basics
     orientation_id SMALLINT REFERENCES orientation(id) NOT NULL DEFAULT 1,

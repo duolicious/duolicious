@@ -1,4 +1,8 @@
-from serviceshared.commonsql import PHOTO_GEOMETRY, computed_flair_sql
+from serviceshared.commonsql import (
+    PHOTO_GEOMETRY,
+    computed_flair_sql,
+    verification_requirements_met_sql,
+)
 from serviceshared.gold.sql import has_gold_sql
 from service.api.qanda import ANSWER_VISIBLE_TO_OTHERS
 
@@ -124,8 +128,7 @@ def _facepile(pool: str, member_condition: str = 'TRUE') -> str:
                     member.privacy_verification_level_id <=
                         searcher.verification_level_id
                 AND
-                    member.verification_level_id >=
-                        member.required_verification_level_id
+                    {verification_requirements_met_sql('member')}
             ))
             ORDER BY
                 -- The event's subject leads, so the frontend can seat their
@@ -638,10 +641,8 @@ WITH searcher AS (
         AND
             reported
     ) < 2
-    -- Exclude users who aren't verified but are required to be
     AND
-        prospect.verification_level_id >=
-            prospect.required_verification_level_id
+        {verification_requirements_met_sql('prospect')}
     -- Exclude users who don't seem human. A user seems human if:
     --   * They're verified; or
     --   * Their account is more than a week old; or

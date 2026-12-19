@@ -430,7 +430,11 @@ shadow_ban_link_expires () {
 }
 
 accused_required_level () {
-  q "select required_verification_level_id from person where id = ${accused_id}"
+  q "select automod_required_verification_level_id from person where id = ${accused_id}"
+}
+
+accused_requires_age_verification () {
+  q "select age_verification_required_at is not null from person where id = ${accused_id}"
 }
 
 mark_safe_link_undoes_the_high_risk_models_actions () {
@@ -440,8 +444,8 @@ mark_safe_link_undoes_the_high_risk_models_actions () {
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
 
   q "update person
-     set required_verification_level_id = 3,
-         pre_automod_verification_level_id = 2,
+     set automod_required_verification_level_id = 3,
+         age_verification_required_at = now(),
          shadow_banned_at = now(),
          shadow_banned_by = 'model'
      where id = ${accused_id}"
@@ -456,10 +460,12 @@ mark_safe_link_undoes_the_high_risk_models_actions () {
   c GET "/admin/mark-safe-link/$(ban_token)"
   [[ "$(accused_is_shadow_banned)" == t ]]
   [[ "$(accused_required_level)" == 3 ]]
+  [[ "$(accused_requires_age_verification)" == t ]]
 
   c GET "/admin/mark-safe/$(ban_token)"
   [[ "$(accused_is_shadow_banned)" == f ]]
-  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
   [[ "$(network_shadow_bans)" == 0 ]]
   [[ "$(q "select count(*) from marked_safe")" == 0 ]]
 }
@@ -500,7 +506,8 @@ mark_safe_link_undoes_report_automod () {
   assume_role 'reporter@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "they are 16" }'
   [[ "$(accused_is_shadow_banned)" == f ]]
-  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == t ]]
 }
 
 mark_safe_link_lifts_human_shadow_bans () {
@@ -623,7 +630,8 @@ automod_ignores_reporters_who_answered_few_questions () {
 }
 
 # The reporter has been around for over a month and is photo-verified, which
-# makes their bot and underage reports require the accused to get verified
+# makes their bot reports require the accused to get verified and their
+# underage reports require the accused to get age-verified
 setup_verified_reporter () {
   setup
 
@@ -635,29 +643,37 @@ setup_verified_reporter () {
   assume_role 'reporter@gmail.com'
 }
 
-accused_requires_verification () {
-  q "select required_verification_level_id = 2 from person where id = ${accused_id}"
-}
-
 bot_report_requires_verification () {
   setup_verified_reporter
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
-  [[ "$(accused_requires_verification)" == t ]]
+  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
 }
 
-underage_report_requires_verification () {
+underage_report_requires_age_verification () {
   setup_verified_reporter
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "They are a minor and arent 18" }'
-  [[ "$(accused_requires_verification)" == t ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == t ]]
+}
+
+underage_report_spares_the_age_verified () {
+  setup_verified_reporter
+
+  q "update person set age_verified_at = now() where id = ${accused_id}"
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_requires_age_verification)" == f ]]
 }
 
 other_reports_do_not_require_verification () {
   setup_verified_reporter
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "rude to me" }'
-  [[ "$(accused_requires_verification)" == f ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
 }
 
 unverified_reporters_do_not_require_verification () {
@@ -666,12 +682,14 @@ unverified_reporters_do_not_require_verification () {
   q "update person set verification_level_id = 1 where email = 'reporter@gmail.com'"
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
-  [[ "$(accused_requires_verification)" == f ]]
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
 }
 
 # Execute tests
 bot_report_requires_verification
-underage_report_requires_verification
+underage_report_requires_age_verification
+underage_report_spares_the_age_verified
 other_reports_do_not_require_verification
 unverified_reporters_do_not_require_verification
 automod_shadow_bans_after_two_bot_reports
