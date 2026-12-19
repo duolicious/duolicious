@@ -45,7 +45,7 @@ import {
 } from '../../data/option-groups';
 import { remap } from './logic';
 import { photoQueue } from '../../api/queue';
-import { japi } from '../../api/api';
+import { japi, uriToBase64 } from '../../api/api';
 import * as _ from "lodash";
 import { useAppTheme } from '../../app-theme/app-theme';
 import { Flair } from '../../components/badges';
@@ -373,7 +373,6 @@ const addImage = async (
     mediaTypes: 'images',
     quality: 1,
     selectionLimit: 1,
-    base64: true,
   });
 
   if (result.canceled && Platform.OS !== 'web') {
@@ -387,16 +386,12 @@ const addImage = async (
   const width = result.assets[0].width;
   const height = result.assets[0].height;
   const mimeType = result.assets[0].mimeType;
-  const base64 = result.assets[0].base64;
   if (!width) return;
   if (!height) return;
   if (!mimeType) return;
-  if (!base64) {
-    console.warn('Unexpected output from launchImageLibraryAsync');
-    return;
-  }
 
-  const base64Uri = `data:${mimeType};base64,${base64}`;
+  const base64Uri =
+    `data:${mimeType};base64,${await uriToBase64(result.assets[0].uri)}`;
 
   setIsImageLoading(fileNumber, true);
 
