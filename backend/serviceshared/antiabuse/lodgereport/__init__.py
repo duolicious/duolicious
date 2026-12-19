@@ -1,4 +1,9 @@
+from serviceshared.antiabuse.requireverification import (
+    require_age_verification,
+    require_verification_level,
+)
 from serviceshared.database import (
+    Row,
     Tx,
     api_tx,
     row_bool,
@@ -387,6 +392,25 @@ async def _automod_shadow_ban(
     return await shadow_ban(tx, object_uuid, 'human')
 
 
+async def _automod_require_verification(
+    tx: Tx,
+    trustworthy_report: Row | None,
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> None:
+    if source != 'member report' or trustworthy_report is None:
+        return
+
+    person_id = row_int(trustworthy_report, 'object_person_id')
+
+    if 'underage' in violations:
+        await require_age_verification(tx, person_id, source)
+
+    if 'fake' in violations:
+        await require_verification_level(
+            tx, person_id, 'Basics only', source, 'fake')
+
+
 async def skip_by_uuid(
     subject_uuid: str,
     object_uuid: str,
@@ -401,12 +425,12 @@ async def skip_by_uuid(
         object_uuid=object_uuid,
         reported=bool(reason),
         report_reason=reason or '',
-        verification_violations=(
-            list(violations) if source == 'member report' else []),
     )
 
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_INSERT_SKIPPED, params=params)
+        await _automod_require_verification(
+            tx, await tx.fetchone(), source, violations)
 
         banned_ids = await _automod_shadow_ban(tx, object_uuid, reason, source)
 

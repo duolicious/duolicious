@@ -19,12 +19,14 @@ from serviceshared.antiabuse.lodgereport import lodge_report
 from serviceshared.antiabuse.networkactivity.count import (
     count_network_activity,
 )
+from serviceshared.antiabuse.requireverification import (
+    require_verification_level,
+)
 from serviceshared.antiabuse.sql import Q_SHADOW_BAN
 from serviceshared.database import api_tx
 from service.cron.cronutil import MAX_RANDOM_START_DELAY, log_stacktrace
 from service.cron.highrisk.sql import (
     Q_INSERT_SCORE,
-    Q_REQUIRE_PHOTO_VERIFICATION,
     Q_SELECT_NEW_PEOPLE,
 )
 from serviceshared.duoenv.cron import (
@@ -139,9 +141,8 @@ async def check(person: NewPerson) -> None:
 
     async with api_tx('read committed') as tx:
         if acts and act == 'photo verification':
-            cur = await tx.execute(Q_REQUIRE_PHOTO_VERIFICATION, dict(
-                person_id=person.person_id))
-            is_acted = cur.rowcount > 0
+            is_acted = await require_verification_level(
+                tx, person.person_id, 'Photos', 'high-risk model', 'fake')
 
         if acts and act == 'shadow ban':
             cur = await tx.execute(Q_SHADOW_BAN, dict(

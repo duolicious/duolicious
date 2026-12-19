@@ -13,6 +13,7 @@ from serviceshared.database import (
     row_str_or_none,
     row_vector,
 )
+from serviceshared.commonsql import verification_requirements_met_sql
 from serviceshared.kvmatching.encoder import searcher_vector
 from service.api.duotypes import SortBy
 from service.api.searchfilters import (
@@ -111,10 +112,8 @@ _SEARCHER_DIDNT_MESSAGE_PROSPECT = sql_fragment("""
     )
 """)
 
-_VERIFICATION_SATISFIED = sql_fragment("""
-    -- Exclude users who should be verified but aren't
-    prospect.verification_level_id >= prospect.required_verification_level_id
-""")
+_VERIFICATION_SATISFIED = sql_fragment(
+    verification_requirements_met_sql('prospect'))
 
 _REPLY_RATE_PRIOR_REPLIES = 0.5
 _REPLY_RATE_PRIOR_INTROS = 1.5625

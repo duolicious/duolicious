@@ -48,7 +48,9 @@ SELECT
             ethnicity.name <> 'Unanswered'
     ) AS claimed_ethnicity,
     verification_job.liveness_confidence,
-    verification_job.age_checked,
+    verification_job.kid_verification_id IS NOT NULL AS resumed_after_age_check,
+    person.age_verified_at IS NOT NULL AS age_verified,
+    person.age_verification_required_at IS NOT NULL AS age_verification_required,
     location.country_code,
     location.subdivision_code
 FROM

@@ -220,3 +220,76 @@ EOF
 diff -u --color --ignore-trailing-space \
   <(curl -sX GET http://localhost:3001/pop | jq -r 'del(.duo_message_delivered."@stamp", .duo_message_delivered."@mam_id")') \
   <(jq -r <<< "$expected")
+
+
+
+
+
+user3_sends () {
+  local id=$1
+  local expected=$2
+
+  curl -sX GET http://localhost:3001/pop > /dev/null
+
+  local payload
+  payload=$(jq -nc --arg from "${user3uuid}@duolicious.app" \
+    --arg to "${user4uuid}@duolicious.app" --arg id "$id" '{
+      message: {
+        "@type": "chat",
+        "@from": $from,
+        "@to": $to,
+        "@id": $id,
+        "@xmlns": "jabber:client",
+        body: "checking automod verification requirements",
+        request: { "@xmlns": "urn:xmpp:receipts" }
+      }
+    }')
+
+  curl -sX POST http://localhost:3001/send -H "Content-Type: application/json" -d "$payload"
+
+  sleep 1
+
+  diff -u --color --ignore-trailing-space \
+    <(curl -sX GET http://localhost:3001/pop | jq -S 'del(.duo_message_delivered."@stamp", .duo_message_delivered."@mam_id")') \
+    <(jq -S <<< "$expected")
+}
+
+echo "user 3 requires photo verification because of automod"
+
+q "update person
+   set verification_level_id = 2, automod_required_verification_level_id = 3
+   where name = 'user3'"
+sleep 4
+
+chat_auth "$user3uuid" "$user3token"
+
+sleep 1
+
+user3_sends id5 '{
+  "duo_message_blocked": {
+    "@id": "id5",
+    "@reason": "age-verification",
+    "@subreason": "unverified-photos"
+  }
+}'
+
+echo "user 3 is photo-verified but requires age verification"
+
+q "update person
+   set verification_level_id = 3, age_verification_required_at = now()
+   where name = 'user3'"
+sleep 4
+
+user3_sends id6 '{
+  "duo_message_blocked": {
+    "@id": "id6",
+    "@reason": "age-verification"
+  }
+}'
+
+echo "user 3 passed the age check"
+
+q "update person set age_verified_at = now() where name = 'user3'"
+sleep 4
+
+user3_sends id7 '{ "duo_message_delivered": { "@id": "id7" } }'
