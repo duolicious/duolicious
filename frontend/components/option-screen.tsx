@@ -104,7 +104,13 @@ import {
   startAgeCheck,
 } from '../verification/age-check';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { NavigationProp, ParamListBase, useNavigation, useRoute } from '@react-navigation/native';
+import {
+  NavigationProp,
+  ParamListBase,
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
 import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -1615,8 +1621,18 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
   const isClearAction = showSkipButton && canClearField && fieldHasValue;
 
   const inputRef = useRef<SubmitHandle | null>(null);
+  const hasAdvanced = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    hasAdvanced.current = false;
+  }, []));
 
   const _onSubmitSuccess = useCallback(async () => {
+    if (hasAdvanced.current) {
+      return;
+    }
+    hasAdvanced.current = true;
+
     onSubmitSuccess && onSubmitSuccess();
 
     // Successful submits update the profile-info store, so reading from it
