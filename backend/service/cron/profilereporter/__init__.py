@@ -59,6 +59,7 @@ seeks_money examples:
 "I sell content, link on request"
 "my throne is: mooncat"
 "commissions open, dates and nudes included"
+"hiiii buy a cute girl things? 💕💕"
 
 offers_money examples:
 "looking for a sugar baby"
@@ -85,6 +86,7 @@ All false examples:
 "looking for an artist to commission my fursona"
 "top priority right now is a new Fortnite skin"
 "so lonely I've thought about paying an escort just to talk"
+"a pack of marlboro reds nd i'll do unspeakable things"
 """.strip()
 
 

@@ -76,6 +76,7 @@ jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
 assert_eventually 2 report_subjects 'Report:'
 [[ "$(report_subjects '[profile reporter]')" == 2 ]]
 [[ "$(report_subjects '[profile reporter] [shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[asking for money]')" == 2 ]]
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qxF 'Automatically lodged report: asking for money'
 
@@ -88,6 +89,7 @@ assume_role user5
 jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
 
 assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
+[[ "$(report_subjects '[offering money]')" == 1 ]]
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qxF 'Automatically lodged report: offering money'
 

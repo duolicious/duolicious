@@ -117,15 +117,17 @@ class TestIsOffensive(unittest.TestCase):
                 'profile reporter',
                 ['underage', 'asking for money'],
                 'shadow banned'),
-            "Report: (5) 12 - 34 [profile reporter] [shadow banned] [underage]",
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned] [underage] "
+            "[asking for money]",
         )
         self.assertEqual(
             subject('profile reporter', ['offering money'], 'shadow banned'),
-            "Report: (5) 12 - 34 [profile reporter] [shadow banned]",
+            "Report: (5) 12 - 34 [profile reporter] [shadow banned] "
+            "[offering money]",
         )
         self.assertEqual(
             subject('profile reporter', ['asking for money'], None),
-            "Report: (5) 12 - 34 [profile reporter]",
+            "Report: (5) 12 - 34 [profile reporter] [asking for money]",
         )
         self.assertEqual(
             subject('high-risk model', ['fake'], 'verification required'),
