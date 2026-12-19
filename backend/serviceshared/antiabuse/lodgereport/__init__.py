@@ -215,8 +215,8 @@ def report_subject(
         f"Report: ({row_int(accused, 'times_reported')})",
         f" {row_int(reporter, 'id')} - {row_int(accused, 'id')}",
         '' if is_ordinary else f' [{source}]',
-        f' [{state}]' if state else '',
         *(f' [{violation}]' for violation in violations),
+        f' [{state}]' if state else '',
     ])
 
 
