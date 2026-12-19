@@ -8,16 +8,24 @@ const EVENT_KEY_RESULT = 'liveness-result';
 
 type LivenessResult = LivenessMessage & { sessionId: string };
 
-const startLivenessCheck = async (): Promise<boolean> => {
+const requestLivenessSession = async (
+): Promise<LivenessSession | 'rate-limited' | undefined> => {
   const response = await japi<LivenessSession>('post', '/liveness-session');
+
+  if (response.status === 429) {
+    return 'rate-limited';
+  }
 
   if (!response.ok || !response.json) {
     notify('toast', SomethingWentWrongToast);
-    return false;
+    return undefined;
   }
 
-  notify<LivenessSession>(EVENT_KEY_SESSION, response.json);
-  return true;
+  return response.json;
+};
+
+const showLivenessCheck = (session: LivenessSession) => {
+  notify<LivenessSession>(EVENT_KEY_SESSION, session);
 };
 
 const listenLivenessSession = (
@@ -40,5 +48,6 @@ export {
   listenLivenessResult,
   listenLivenessSession,
   notifyLivenessResult,
-  startLivenessCheck,
+  requestLivenessSession,
+  showLivenessCheck,
 };

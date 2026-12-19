@@ -43,7 +43,9 @@ import { LocationSelector as LocationSelector_ } from './location-selector';
 import { VerificationBadge } from './verification-badge';
 import {
   VerificationEvent,
+  dailyLimitMessage,
   listenUpdatedVerification,
+  maxDailySelfies,
 } from '../verification/verification';
 import {
   OptionGroup,
@@ -73,7 +75,6 @@ import {
   isOptionGroupTextShort,
   isOptionGroupThemePicker,
   isOptionGroupVerificationChecker,
-  maxDailySelfies,
 } from '../data/option-groups';
 import { getProfileInfo } from '../events/profile-info';
 import { descriptionStyle, noneFontSize } from './option-styles';
@@ -91,7 +92,11 @@ import { listen, notify } from '../events/events';
 import { Title } from './title';
 import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-modal';
 import { isMobile } from '../util/util';
-import { listenLivenessResult } from '../verification/liveness';
+import {
+  listenLivenessResult,
+  requestLivenessSession,
+  showLivenessCheck,
+} from '../verification/liveness';
 import {
   AgeCheckResult,
   finishAgeCheck,
@@ -99,7 +104,13 @@ import {
   startAgeCheck,
 } from '../verification/age-check';
 import { notifyUpdatedVerification } from '../verification/verification';
-import { NavigationProp, ParamListBase, useNavigation, useRoute } from '@react-navigation/native';
+import {
+  NavigationProp,
+  ParamListBase,
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
 import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -838,8 +849,8 @@ const onAgeCheckResult = (result: AgeCheckResult | undefined) => {
     return;
   }
 
-  if (result?.status === 'failure') {
-    notifyUpdatedVerification({ status: 'failure', message: result.message });
+  if (result?.status === 'failure' || result?.status === 'rate-limited') {
+    notifyUpdatedVerification({ status: result.status, message: result.message });
   }
 };
 
@@ -851,6 +862,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     | 'success'
     | 'failure'
     | 'age-check'
+    | 'rate-limited'
   >('uploading-photo');
   const { appTheme } = useAppTheme();
   const [message, setMessage] = useState('Loading...');
@@ -858,8 +870,13 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   const [verifiedThings, setVerifiedThings] = useState<string[]>([]);
   const [unverifiedThings, setUnverifiedThings] = useState<string[]>([]);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const isRateLimited = useRef(false);
 
-  const isDone = status === 'success' || status === 'failure';
+  const isDone = (
+    status === 'success' ||
+    status === 'failure' ||
+    status === 'rate-limited'
+  );
 
   const submit = useCallback(async () => {
     if (status === 'age-check') {
@@ -895,6 +912,11 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     if (message === undefined) {
       return;
     }
+    if (isRateLimited.current) {
+      return;
+    }
+
+    isRateLimited.current = status === 'rate-limited';
 
     const hasVerifiedPhotos = Object.values(photos ?? {}).some(Boolean);
 
@@ -923,6 +945,35 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     return listenUpdatedVerification(
       onVerificationEvent,
     );
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    requestLivenessSession().then((session) => {
+      if (!isMounted) {
+        return;
+      }
+
+      if (session === undefined) {
+        navigation.goBack();
+        return;
+      }
+
+      if (session === 'rate-limited') {
+        notifyUpdatedVerification({
+          status: 'rate-limited',
+          message: dailyLimitMessage,
+        });
+        return;
+      }
+
+      showLivenessCheck(session);
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -1056,7 +1107,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
               />
             </>
           }
-          {status === 'failure' && <>
+          {(status === 'failure' || status === 'rate-limited') && <>
               <View
                 style={{
                   alignItems: 'center',
@@ -1078,7 +1129,9 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
                     fontSize: 22,
                   }}
                 >
-                  We Couldn’t Verify You
+                  {status === 'failure'
+                    ? 'We Couldn’t Verify You'
+                    : 'Daily Limit Reached'}
                 </DefaultText>
               </View>
               <View style={{ gap: 15, flex: 1, width: '100%' }}>
@@ -1092,15 +1145,17 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
                   {message}
                 </DefaultText>
 
-                <DefaultText
-                  style={{
-                    fontSize: 16,
-                    width: '100%',
-                    textAlign: 'center',
-                  }}
-                >
-                  Not to worry! You can try up to {maxDailySelfies} times per day.
-                </DefaultText>
+                {status === 'failure' &&
+                  <DefaultText
+                    style={{
+                      fontSize: 16,
+                      width: '100%',
+                      textAlign: 'center',
+                    }}
+                  >
+                    Not to worry! You can try up to {maxDailySelfies} times per day.
+                  </DefaultText>
+                }
               </View>
             </>
           }
@@ -1566,8 +1621,18 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
   const isClearAction = showSkipButton && canClearField && fieldHasValue;
 
   const inputRef = useRef<SubmitHandle | null>(null);
+  const hasAdvanced = useRef(false);
+
+  useFocusEffect(useCallback(() => {
+    hasAdvanced.current = false;
+  }, []));
 
   const _onSubmitSuccess = useCallback(async () => {
+    if (hasAdvanced.current) {
+      return;
+    }
+    hasAdvanced.current = true;
+
     onSubmitSuccess && onSubmitSuccess();
 
     // Successful submits update the profile-info store, so reading from it

@@ -2,13 +2,19 @@ import { japi } from '../api/api';
 import { listen, notify } from '../events/events';
 import { SomethingWentWrongToast } from '../components/toast';
 import { AgeCheckSession } from './age-check-session';
+import { dailyLimitMessage } from './verification';
 
 const EVENT_KEY_SESSION = 'age-check-session';
 const EVENT_KEY_CLOSED = 'age-check-closed';
 
 type AgeCheckResult = {
-  status: 'queued' | 'failure' | 'age-check'
+  status: 'queued' | 'failure' | 'age-check' | 'rate-limited'
   message: string
+};
+
+const rateLimitedResult: AgeCheckResult = {
+  status: 'rate-limited',
+  message: dailyLimitMessage,
 };
 
 const startAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
@@ -16,6 +22,10 @@ const startAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
     'post',
     '/age-check',
   );
+
+  if (response.status === 429) {
+    return rateLimitedResult;
+  }
 
   if (!response.ok || !response.json) {
     notify('toast', SomethingWentWrongToast);
@@ -49,6 +59,10 @@ const finishAgeCheck = async (): Promise<AgeCheckResult | undefined> => {
     undefined,
     { maxRetries: 0 },
   );
+
+  if (response.status === 429) {
+    return rateLimitedResult;
+  }
 
   if (!response.ok || !response.json) {
     notify('toast', SomethingWentWrongToast);

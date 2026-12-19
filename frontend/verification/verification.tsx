@@ -21,7 +21,7 @@ type VerificationEvent = {
   gender?: boolean
   age?: boolean
   ethnicity?: boolean
-  status?: VerificationStatus
+  status?: VerificationStatus | 'rate-limited'
   message?: string
 };
 
@@ -38,12 +38,17 @@ type GetVerificationResponse = {
 
 const EV_UPDATED_VERIFICATION = 'updated-verification';
 
+const maxDailySelfies = 'eight';
+
+const dailyLimitMessage =
+  `You can try up to ${maxDailySelfies} times per day. Please try again tomorrow.`;
+
 const notifyUpdatedVerification = (e: VerificationEvent) => {
   notify<VerificationEvent>(EV_UPDATED_VERIFICATION, e);
 };
 
 const listenUpdatedVerification = (f: (e: VerificationEvent) => void) => {
-  listen<VerificationEvent>(EV_UPDATED_VERIFICATION, f);
+  return listen<VerificationEvent>(EV_UPDATED_VERIFICATION, f);
 };
 
 const verificationWatcher = async () => {
@@ -115,7 +120,9 @@ const verificationWatcher = async () => {
 export {
   VerificationEvent,
   VerificationStatus,
+  dailyLimitMessage,
   listenUpdatedVerification,
+  maxDailySelfies,
   notifyUpdatedVerification,
   verificationWatcher,
 };
