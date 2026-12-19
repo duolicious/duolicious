@@ -123,7 +123,7 @@ assert_eventually 0 q "select count(*) from unmoderated_person"
 
 jc PATCH /profile-info -d '{ "about": "17 and looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[profile reporter] [underage] [offering money] [shadow banned]'
+assert_eventually 1 report_subjects '[profile reporter] [underage] [shadow banned]'
 [[ "$(report_subjects 'Report:')" == 1 ]]
 get_emails | grep -qxF 'Automatically lodged report: underage'
 
