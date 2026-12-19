@@ -209,15 +209,14 @@ def report_subject(
     reporter, *_, accused = report_obj
 
     state = row_str_or_none(accused, 'moderation')
-    tags = [violation for violation in violations if violation != 'fake']
-    is_ordinary = source == 'member report' and not state and not tags
+    is_ordinary = source == 'member report' and not state and not violations
 
     return ''.join([
         f"Report: ({row_int(accused, 'times_reported')})",
         f" {row_int(reporter, 'id')} - {row_int(accused, 'id')}",
         '' if is_ordinary else f' [{source}]',
         f' [{state}]' if state else '',
-        *(f' [{tag}]' for tag in tags),
+        *(f' [{violation}]' for violation in violations),
     ])
 
 

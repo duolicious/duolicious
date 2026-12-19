@@ -102,7 +102,12 @@ class TestIsOffensive(unittest.TestCase):
         )
         self.assertEqual(
             subject('member report', ['fake'], 'verification required'),
-            "Report: (5) 12 - 34 [member report] [verification required]",
+            "Report: (5) 12 - 34 [member report] [verification required] "
+            "[fake]",
+        )
+        self.assertEqual(
+            subject('member report', ['fake'], None),
+            "Report: (5) 12 - 34 [member report] [fake]",
         )
         self.assertEqual(
             subject('member report', ['underage'], None),
@@ -131,11 +136,12 @@ class TestIsOffensive(unittest.TestCase):
         )
         self.assertEqual(
             subject('high-risk model', ['fake'], 'verification required'),
-            "Report: (5) 12 - 34 [high-risk model] [verification required]",
+            "Report: (5) 12 - 34 [high-risk model] [verification required] "
+            "[fake]",
         )
         self.assertEqual(
             subject('high-risk model', ['fake'], None),
-            "Report: (5) 12 - 34 [high-risk model]",
+            "Report: (5) 12 - 34 [high-risk model] [fake]",
         )
 
     def test_report_template_sections(self) -> None:
