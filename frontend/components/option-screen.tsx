@@ -44,6 +44,7 @@ import { VerificationBadge } from './verification-badge';
 import {
   VerificationEvent,
   listenUpdatedVerification,
+  maxDailySelfies,
 } from '../verification/verification';
 import {
   OptionGroup,
@@ -73,7 +74,6 @@ import {
   isOptionGroupTextShort,
   isOptionGroupThemePicker,
   isOptionGroupVerificationChecker,
-  maxDailySelfies,
 } from '../data/option-groups';
 import { getProfileInfo } from '../events/profile-info';
 import { descriptionStyle, noneFontSize } from './option-styles';
@@ -91,7 +91,10 @@ import { listen, notify } from '../events/events';
 import { Title } from './title';
 import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-modal';
 import { isMobile } from '../util/util';
-import { listenLivenessResult } from '../verification/liveness';
+import {
+  listenLivenessResult,
+  startLivenessCheck,
+} from '../verification/liveness';
 import {
   AgeCheckResult,
   finishAgeCheck,
@@ -838,8 +841,8 @@ const onAgeCheckResult = (result: AgeCheckResult | undefined) => {
     return;
   }
 
-  if (result?.status === 'failure') {
-    notifyUpdatedVerification({ status: 'failure', message: result.message });
+  if (result?.status === 'failure' || result?.status === 'rate-limited') {
+    notifyUpdatedVerification({ status: result.status, message: result.message });
   }
 };
 
@@ -851,6 +854,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     | 'success'
     | 'failure'
     | 'age-check'
+    | 'rate-limited'
   >('uploading-photo');
   const { appTheme } = useAppTheme();
   const [message, setMessage] = useState('Loading...');
@@ -859,7 +863,11 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   const [unverifiedThings, setUnverifiedThings] = useState<string[]>([]);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
 
-  const isDone = status === 'success' || status === 'failure';
+  const isDone = (
+    status === 'success' ||
+    status === 'failure' ||
+    status === 'rate-limited'
+  );
 
   const submit = useCallback(async () => {
     if (status === 'age-check') {
@@ -923,6 +931,10 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     return listenUpdatedVerification(
       onVerificationEvent,
     );
+  }, []);
+
+  useEffect(() => {
+    startLivenessCheck().then((ok) => ok || navigation.goBack());
   }, []);
 
   useEffect(() => {
@@ -1056,7 +1068,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
               />
             </>
           }
-          {status === 'failure' && <>
+          {(status === 'failure' || status === 'rate-limited') && <>
               <View
                 style={{
                   alignItems: 'center',
@@ -1078,7 +1090,9 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
                     fontSize: 22,
                   }}
                 >
-                  We Couldn’t Verify You
+                  {status === 'failure'
+                    ? 'We Couldn’t Verify You'
+                    : 'Daily Limit Reached'}
                 </DefaultText>
               </View>
               <View style={{ gap: 15, flex: 1, width: '100%' }}>
@@ -1092,15 +1106,17 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
                   {message}
                 </DefaultText>
 
-                <DefaultText
-                  style={{
-                    fontSize: 16,
-                    width: '100%',
-                    textAlign: 'center',
-                  }}
-                >
-                  Not to worry! You can try up to {maxDailySelfies} times per day.
-                </DefaultText>
+                {status === 'failure' &&
+                  <DefaultText
+                    style={{
+                      fontSize: 16,
+                      width: '100%',
+                      textAlign: 'center',
+                    }}
+                  >
+                    Not to worry! You can try up to {maxDailySelfies} times per day.
+                  </DefaultText>
+                }
               </View>
             </>
           }

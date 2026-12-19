@@ -63,7 +63,6 @@ import {
 } from 'react-native';
 import { FC } from 'react';
 import { onboardingQueue } from '../api/queue';
-import { startLivenessCheck } from '../verification/liveness';
 import { notifyUpdatedVerification } from '../verification/verification';
 import { setAppThemePreference } from '../app-theme/app-theme';
 import { showPointOfSale } from '../components/modal/point-of-sale-modal';
@@ -74,8 +73,6 @@ import {
 import {
   shouldNormalizeMaxDistanceAfterUnitChange,
 } from '../units/distance';
-
-const maxDailySelfies = 'eight';
 
 const maxOutDistanceFilter = () => {
   setSearchFilter('furthest_distance', null);
@@ -2281,9 +2278,7 @@ const verificationOptionGroups: OptionGroup<OptionGroupInputs>[] = [
       none: {
         description: VerificationDescription,
         textAlign: 'left',
-        submit: async () => {
-          return await startLivenessCheck();
-        },
+        submit: async () => true,
       }
     }
   },
@@ -2344,7 +2339,6 @@ export {
   isOptionGroupTextShort,
   isOptionGroupThemePicker,
   isOptionGroupVerificationChecker,
-  maxDailySelfies,
   noneFontSize,
   notificationSettingsOptionGroups,
   privacySettingsOptionGroups,
