@@ -43,6 +43,7 @@ import { LocationSelector as LocationSelector_ } from './location-selector';
 import { VerificationBadge } from './verification-badge';
 import {
   VerificationEvent,
+  dailyLimitMessage,
   listenUpdatedVerification,
   maxDailySelfies,
 } from '../verification/verification';
@@ -93,7 +94,8 @@ import { ShowColorPickerEvent } from './modal/color-picker-modal/color-picker-mo
 import { isMobile } from '../util/util';
 import {
   listenLivenessResult,
-  startLivenessCheck,
+  requestLivenessSession,
+  showLivenessCheck,
 } from '../verification/liveness';
 import {
   AgeCheckResult,
@@ -862,6 +864,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   const [verifiedThings, setVerifiedThings] = useState<string[]>([]);
   const [unverifiedThings, setUnverifiedThings] = useState<string[]>([]);
   const navigation = useNavigation<NavigationProp<ParamListBase>>();
+  const isRateLimited = useRef(false);
 
   const isDone = (
     status === 'success' ||
@@ -903,6 +906,11 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
     if (message === undefined) {
       return;
     }
+    if (isRateLimited.current) {
+      return;
+    }
+
+    isRateLimited.current = status === 'rate-limited';
 
     const hasVerifiedPhotos = Object.values(photos ?? {}).some(Boolean);
 
@@ -934,7 +942,32 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
   }, []);
 
   useEffect(() => {
-    startLivenessCheck().then((ok) => ok || navigation.goBack());
+    let isMounted = true;
+
+    requestLivenessSession().then((session) => {
+      if (!isMounted) {
+        return;
+      }
+
+      if (session === undefined) {
+        navigation.goBack();
+        return;
+      }
+
+      if (session === 'rate-limited') {
+        notifyUpdatedVerification({
+          status: 'rate-limited',
+          message: dailyLimitMessage,
+        });
+        return;
+      }
+
+      showLivenessCheck(session);
+    });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {

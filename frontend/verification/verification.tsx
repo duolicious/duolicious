@@ -48,7 +48,7 @@ const notifyUpdatedVerification = (e: VerificationEvent) => {
 };
 
 const listenUpdatedVerification = (f: (e: VerificationEvent) => void) => {
-  listen<VerificationEvent>(EV_UPDATED_VERIFICATION, f);
+  return listen<VerificationEvent>(EV_UPDATED_VERIFICATION, f);
 };
 
 const verificationWatcher = async () => {
