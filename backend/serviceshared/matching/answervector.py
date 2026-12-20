@@ -56,7 +56,8 @@ WHERE
 
 Q_BACKFILL_BATCH = """
 SELECT
-    id
+    id,
+    count_answers
 FROM
     person
 WHERE
@@ -191,7 +192,9 @@ async def backfill() -> None:
             await tx.execute(
                 Q_BACKFILL_BATCH,
                 dict(after_id=after_id, limit=_BACKFILL_BATCH))
-            person_ids = [row['id'] for row in await tx.fetchall()]
+            count_answers = {
+                row['id']: row['count_answers'] for row in await tx.fetchall()}
+            person_ids = list(count_answers)
             if not person_ids:
                 break
 
@@ -204,7 +207,10 @@ async def backfill() -> None:
 
             await tx.executemany(
                 Q_SET,
-                [_row(person_id, total) for person_id, total in totals.items()])
+                [
+                    _row(person_id, total, count_answers[person_id])
+                    for person_id, total in totals.items()
+                ])
 
         after_id = person_ids[-1]
         filled += len(person_ids)
