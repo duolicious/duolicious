@@ -84,7 +84,7 @@ describe('SatisfactionSurveyModal', () => {
     jest.replaceProperty(Platform, 'OS', 'ios');
     serverAnswers(true);
 
-    await maybeShowSatisfactionSurvey('app open', 0);
+    await maybeShowSatisfactionSurvey('new member app open', 0);
 
     expect(mockJapi).not.toHaveBeenCalled();
   });
@@ -92,7 +92,7 @@ describe('SatisfactionSurveyModal', () => {
   it('never asks when someone else signs in before the request', async () => {
     serverAnswers(true);
 
-    const pending = maybeShowSatisfactionSurvey('app open', 50);
+    const pending = maybeShowSatisfactionSurvey('new member app open', 50);
     mockPersonUuid = 'someone else';
     await pending;
 
@@ -103,10 +103,10 @@ describe('SatisfactionSurveyModal', () => {
     serverAnswers(false);
     const root = await render();
 
-    await act(() => maybeShowSatisfactionSurvey('app open', 0));
+    await act(() => maybeShowSatisfactionSurvey('new member app open', 0));
 
     expect(mockJapi).toHaveBeenCalledWith(
-      'post', '/satisfaction-survey', { moment: 'app open' }, { maxRetries: 0 });
+      'post', '/satisfaction-survey', { moment: 'new member app open' }, { maxRetries: 0 });
     expect(texts(root)).not.toContain('How are we doing?');
   });
 
@@ -150,7 +150,7 @@ describe('SatisfactionSurveyModal', () => {
     serverAnswers(true);
     const root = await render();
 
-    await act(() => maybeShowSatisfactionSurvey('relationship', 0));
+    await act(() => maybeShowSatisfactionSurvey('verification', 0));
     await act(async () => pressText(root, 'Not now'));
 
     expect(mockJapi).toHaveBeenLastCalledWith(
@@ -161,7 +161,7 @@ describe('SatisfactionSurveyModal', () => {
     serverAnswers(true);
     const root = await render();
 
-    await act(() => maybeShowSatisfactionSurvey('relationship', 0));
+    await act(() => maybeShowSatisfactionSurvey('verification', 0));
     mockJapi.mockClear();
     await act(async () => resetSatisfactionSurvey());
     await act(async () => { await delay(300); });
@@ -208,7 +208,7 @@ describe('SatisfactionSurveyModal', () => {
 
     expect(mockJapi).toHaveBeenCalledTimes(1);
     expect(mockJapi).toHaveBeenCalledWith(
-      'post', '/satisfaction-survey', { moment: 'app open' }, { maxRetries: 0 });
+      'post', '/satisfaction-survey', { moment: 'new member app open' }, { maxRetries: 0 });
 
     now.mockRestore();
   });

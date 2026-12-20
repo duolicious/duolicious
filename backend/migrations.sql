@@ -12,4 +12,13 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DROP TABLE IF EXISTS funding;
+ALTER TYPE satisfaction_survey_moment
+    ADD VALUE IF NOT EXISTS 'new member mutual conversation';
+ALTER TYPE satisfaction_survey_moment
+    ADD VALUE IF NOT EXISTS 'high match intro reply';
+ALTER TYPE satisfaction_survey_moment
+    ADD VALUE IF NOT EXISTS 'long sitting';
+ALTER TYPE satisfaction_survey_moment
+    ADD VALUE IF NOT EXISTS 'own personality';
+ALTER TYPE satisfaction_survey_moment
+    ADD VALUE IF NOT EXISTS 'new member app open';

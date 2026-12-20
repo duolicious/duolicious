@@ -12,25 +12,17 @@ q "delete from person"
 q "delete from onboardee"
 q "delete from satisfaction_survey"
 
+q "select setval('person_id_seq', (nextval('person_id_seq') / 8 + 1) * 8)"
+
 ../util/create-user.sh 'survey@gmail.com' 0 0
 assume_role 'survey@gmail.com'
 
-person_id=$(q "select id from person where email = 'survey@gmail.com'")
+asked='new member app open'
+never_asked='mutual conversation'
 
-moments=(
-  'mutual conversation'
-  'intro reply'
-  'club invite'
-  'relationship'
-  'qa answers'
-  'verification'
-  'gold purchase'
-  'app open'
-)
-
-asked_index=$(( (8 - (person_id + 1) % 8) % 8 ))
-asked="${moments[asked_index]}"
-never_asked="${moments[(asked_index + 1) % 8]}"
+signed_up_days_ago () {
+  q "update person set sign_up_time = now() - interval '$1 days'"
+}
 
 survey () {
   jc POST /satisfaction-survey -d "{ \"moment\": \"$1\" }"
@@ -43,6 +35,14 @@ answer () {
 ! survey 'bogus' || exit 1
 
 [[ "$(survey "$never_asked")" == false ]]
+
+signed_up_days_ago 1
+[[ "$(survey "$asked")" == false ]]
+
+signed_up_days_ago 15
+[[ "$(survey "$asked")" == false ]]
+
+signed_up_days_ago 3
 [[ "$(survey "$asked")" == true ]]
 [[ "$(survey "$asked")" == false ]]
 

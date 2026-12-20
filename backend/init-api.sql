@@ -771,7 +771,12 @@ DO $$ BEGIN
         'qa answers',
         'verification',
         'gold purchase',
-        'app open'
+        'app open',
+        'new member mutual conversation',
+        'high match intro reply',
+        'long sitting',
+        'own personality',
+        'new member app open'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;

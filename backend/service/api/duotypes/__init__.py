@@ -56,13 +56,13 @@ SortBy: TypeAlias = Literal[
 
 SatisfactionSurveyMoment: TypeAlias = Literal[
     'mutual conversation',
-    'intro reply',
-    'club invite',
-    'relationship',
     'qa answers',
     'verification',
-    'gold purchase',
-    'app open',
+    'new member mutual conversation',
+    'high match intro reply',
+    'long sitting',
+    'own personality',
+    'new member app open',
 ]
 
 LookingFor: TypeAlias = Literal[
