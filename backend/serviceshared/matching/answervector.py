@@ -9,6 +9,7 @@ from pgvector import Vector
 
 from serviceshared.database.triggers import Capture, CapturedChange, Watch
 from serviceshared.database.tx import Tx
+from serviceshared.matching.personality import answer_count_weight
 
 IntArray = npt.NDArray[numpy.int64]
 FloatArray = npt.NDArray[numpy.float64]
@@ -17,7 +18,8 @@ _ARTIFACT = os.path.join(os.path.dirname(__file__), 'answer_vector.npz')
 
 Q_GET_SUM = """
 SELECT
-    answer_vector_sum
+    answer_vector_sum,
+    count_answers
 FROM
     person
 WHERE
@@ -76,20 +78,27 @@ def accumulate(answers: Iterable[tuple[int, bool | None]]) -> IntArray:
     return total
 
 
-def answer_vector(total: Sequence[int] | IntArray) -> FloatArray:
+def answer_vector(
+    total: Sequence[int] | IntArray,
+    count_answers: int,
+) -> FloatArray:
     weights = _weights()
     s = numpy.array(total, dtype=numpy.float64) * weights.quantum
     length = numpy.linalg.norm(s)
     if length == 0:
         return numpy.zeros(len(weights.bias))
     e = s / length + weights.bias
-    return e / numpy.linalg.norm(e)
+    return e / numpy.linalg.norm(e) * answer_count_weight(count_answers)
 
 
-def _row(person_id: int, total: IntArray) -> dict[str, object]:
+def _row(
+    person_id: int,
+    total: IntArray,
+    count_answers: int,
+) -> dict[str, object]:
     return dict(
         person_id=person_id,
-        answer_vector=Vector(answer_vector(total)),
+        answer_vector=Vector(answer_vector(total, count_answers)),
         answer_vector_sum=total.tolist(),
     )
 
@@ -116,8 +125,8 @@ class _AnswerVectorModel:
         if not changes:
             return
 
-        stored = (await tx.require_one(
-            Q_GET_SUM, dict(person_id=person_id)))['answer_vector_sum']
+        person = await tx.require_one(Q_GET_SUM, dict(person_id=person_id))
+        stored = person['answer_vector_sum']
 
         if stored is None:
             return
@@ -129,7 +138,8 @@ class _AnswerVectorModel:
                 + given(change.key, change.new)
                 - given(change.key, change.old))
 
-        await tx.execute(Q_SET, _row(person_id, total))
+        await tx.execute(
+            Q_SET, _row(person_id, total, person['count_answers']))
 
 
 MODEL = _AnswerVectorModel()

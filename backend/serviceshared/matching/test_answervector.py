@@ -8,6 +8,7 @@ from serviceshared.matching.answervector import (
     answer_vector,
     given,
 )
+from serviceshared.matching.personality import answer_count_weight
 
 
 class TestAnswerVector(unittest.TestCase):
@@ -27,11 +28,20 @@ class TestAnswerVector(unittest.TestCase):
 
     def test_no_answers_matches_everyone_at_fifty_percent(self) -> None:
         numpy.testing.assert_array_equal(
-            answer_vector(accumulate([])), numpy.zeros(64))
+            answer_vector(accumulate([]), 0), numpy.zeros(64))
 
-    def test_answers_give_a_unit_vector(self) -> None:
-        vector = answer_vector(accumulate([(1, True), (2, False)]))
-        self.assertAlmostEqual(float(numpy.linalg.norm(vector)), 1.0)
+    def test_length_grows_with_answer_count_until_250(self) -> None:
+        total = accumulate([(1, True), (2, False)])
+        for count_answers, length in [
+            (2, answer_count_weight(2)),
+            (250, 1.0),
+            (1000, 1.0),
+        ]:
+            self.assertAlmostEqual(
+                float(numpy.linalg.norm(answer_vector(total, count_answers))),
+                length)
+        self.assertLess(answer_count_weight(2), answer_count_weight(100))
+        self.assertLess(answer_count_weight(100), 1.0)
 
     def test_skips_and_unknown_questions_contribute_nothing(self) -> None:
         numpy.testing.assert_array_equal(

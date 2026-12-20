@@ -42,7 +42,8 @@ jc DELETE /answer -d '{ "question_id": 3 }'
 
 [[ "$(answer_vector_sum user1)" != "$zero_sum" ]]
 [[ "$(answer_vector_sum user1)" = "$(answer_vector_sum user2)" ]]
-[[ "$(q "select round(vector_norm(answer_vector)::numeric, 4) from person where name = 'user1'")" = 1.0000 ]]
+[[ "$(q "select round(vector_norm(answer_vector)::numeric, 4) from person where name = 'user1'")" = \
+   "$(q "select round((ln(ln(2 + 1) + 1) / ln(ln(250 + 1) + 1))::numeric, 4)")" ]]
 
 # Removing every answer gives the zero vector
 assume_role user1
