@@ -345,7 +345,6 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
     (r: ApiResponse<ProfileInfoPatchResponse>): boolean =>
   {
     if (r.json?.url_slug) {
-      patchProfileInfo({ url_slug: r.json.url_slug });
       setTakenSlug(r.json.is_random ? r.json.url_slug : null);
     }
 
@@ -386,7 +385,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
       if (name.length > 64) { setNameState('too long'); return; }
 
       if (responseHandler(setNameState)(r)) {
-        patchProfileInfo({ name });
+        patchProfileInfo({ name, url_slug: r.json?.url_slug });
         notify<string>('updated-name', name);
       }
     };
