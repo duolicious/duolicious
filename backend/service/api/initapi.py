@@ -65,11 +65,13 @@ async def init_db() -> None:
     from service.api import bootstrap
     from service.api import location
     from service.api.qanda import question
+    from serviceshared.matching import answervector
 
     init_funcs = [
         bootstrap.init_db,
         location.init_db,
         question.init_db,
+        answervector.backfill,
     ]
 
     await open_db_pool()

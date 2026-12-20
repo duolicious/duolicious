@@ -12,13 +12,28 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-ALTER TYPE satisfaction_survey_moment
-    ADD VALUE IF NOT EXISTS 'new member mutual conversation';
-ALTER TYPE satisfaction_survey_moment
-    ADD VALUE IF NOT EXISTS 'high match intro reply';
-ALTER TYPE satisfaction_survey_moment
-    ADD VALUE IF NOT EXISTS 'long sitting';
-ALTER TYPE satisfaction_survey_moment
-    ADD VALUE IF NOT EXISTS 'own personality';
-ALTER TYPE satisfaction_survey_moment
-    ADD VALUE IF NOT EXISTS 'new member app open';
+ALTER TABLE person
+    ADD COLUMN IF NOT EXISTS answer_vector VECTOR(64) NOT NULL
+        DEFAULT array_full(64, 0),
+    ADD COLUMN IF NOT EXISTS answer_vector_sum INT[],
+    ADD COLUMN IF NOT EXISTS answer_vector_trial BOOLEAN NOT NULL
+        DEFAULT FALSE;
+
+CREATE OR REPLACE FUNCTION match_percentage(
+    answer_vector_trial BOOLEAN,
+    personality_1 VECTOR,
+    personality_2 VECTOR,
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS SMALLINT AS $$
+    SELECT CLAMP(
+        0,
+        99,
+        100 * (1 - CASE
+            WHEN answer_vector_trial
+            THEN answer_vector_1 <#> answer_vector_2
+            ELSE personality_1 <#> personality_2
+        END) / 2
+    )::SMALLINT;
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;

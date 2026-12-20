@@ -7,10 +7,11 @@ adding a module here and appending it to `MODELS` -- the entrypoints
 install that tuple at startup, and no call site anywhere changes.
 """
 from serviceshared.database.triggers import Trigger
-from serviceshared.matching import clubs, kv, personality
+from serviceshared.matching import answervector, clubs, kv, personality
 
 MODELS: tuple[Trigger, ...] = (
     personality.MODEL,
+    answervector.MODEL,
     clubs.MODEL,
     kv.MODEL,
 )
