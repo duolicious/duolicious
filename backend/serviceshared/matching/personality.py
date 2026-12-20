@@ -119,6 +119,11 @@ def accumulate(
     return presence, absence, count
 
 
+def answer_count_weight(count_answers: int) -> float:
+    ll = lambda x: numpy.log(numpy.log(x + 1) + 1)
+    return float(numpy.clip(ll(count_answers) / ll(250), 0, 1))
+
+
 def personality_vector(
     presence_score: Sequence[int] | IntArray,
     absence_score: Sequence[int] | IntArray,
@@ -136,13 +141,10 @@ def personality_vector(
         where=denominator != 0,
     )
 
-    ll = lambda x: numpy.log(numpy.log(x + 1) + 1)
-    weight = numpy.clip(ll(count_answers) / ll(250), 0, 1)
-
     personality = numpy.asarray(2 * trait_percentages - 1, dtype=numpy.float64)
     personality = numpy.concatenate([personality, [_CONSTANT_DIMENSION]])
     personality = personality / numpy.linalg.norm(personality)
-    personality = personality * weight
+    personality = personality * answer_count_weight(count_answers)
 
     return personality
 
