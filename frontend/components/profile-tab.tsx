@@ -321,7 +321,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
 
   const [nameState, setNameState] = useState<State>('unchanged');
 
-  const [nameSlug, setNameSlug] = useState<string | null>(data?.url_slug ?? null);
+  const nameSlug = data.url_slug;
 
   // Whether the current slug needed a random suffix because the name collided.
   // Tracked separately from `nameState` because a successful rename is always
@@ -344,7 +344,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
     (r: ApiResponse<ProfileInfoPatchResponse>): boolean =>
   {
     if (r.json?.url_slug) {
-      setNameSlug(r.json.url_slug);
+      patchProfileInfo({ url_slug: r.json.url_slug });
       setNameSlugTaken(!!r.json.is_random);
     }
 
