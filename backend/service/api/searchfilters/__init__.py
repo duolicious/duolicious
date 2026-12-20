@@ -278,8 +278,6 @@ SELECT
     ) AS required_answer_question_ids,
     person.coordinates::TEXT AS searcher_coordinates,
     person.personality AS searcher_personality,
-    person.answer_vector AS searcher_answer_vector,
-    person.answer_vector_trial AS searcher_answer_vector_trial,
     person.kv_vector AS searcher_kv_vector,
     sort_by.name AS sort_by,
     sp.min_reply_percentage,

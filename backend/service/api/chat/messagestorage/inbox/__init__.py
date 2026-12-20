@@ -56,9 +56,7 @@ def _q_inbox_snapshot(
 WITH viewer AS (
     SELECT
         id,
-        personality,
-        answer_vector,
-        answer_vector_trial
+        personality
     FROM
         person
     WHERE
@@ -93,13 +91,11 @@ WITH viewer AS (
         COALESCE(prospect.verification_level_id > 1, FALSE) AS verified,
         photo.uuid AS image_uuid,
         photo.blurhash AS image_blurhash,
-        match_percentage(
-            viewer.answer_vector_trial,
-            viewer.personality,
-            prospect.personality,
-            viewer.answer_vector,
-            prospect.answer_vector
-        ) AS match_percentage,
+        CLAMP(
+            0,
+            99,
+            100 * (1 - (viewer.personality <#> prospect.personality)) / 2
+        )::SMALLINT AS match_percentage,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE

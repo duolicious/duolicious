@@ -59,8 +59,6 @@ def maximal_prefs() -> Row:
         searcher_person_id=1,
         searcher_coordinates='POINT(0 0)',
         searcher_personality=Vector([0.0] * 47),
-        searcher_answer_vector=Vector([0.0] * 64),
-        searcher_answer_vector_trial=False,
         searcher_kv_vector=HalfVector([0.0] * STORED_DIMS),
         searcher_age=25,
         searcher_height_cm=170,
@@ -132,16 +130,6 @@ class TestMatchesSearchFiltersMirrorsSearch(unittest.TestCase):
             row_vector(clubs_params, 'sort_vector').to_numpy().tolist(),
             [0.0] * 64,
         )
-
-    def test_answer_vector_trial_orders_by_answer_vector(self) -> None:
-        prefs = maximal_prefs()
-        prefs['searcher_answer_vector_trial'] = True
-
-        sql, params = build_uncached_search(1, prefs, False)
-
-        self.assertIn('prospect.answer_vector <#> %(sort_vector)s', sql)
-        self.assertNotIn('prospect.personality <#>', sql)
-        self.assertEqual(params['sort_vector'], prefs['searcher_answer_vector'])
 
     def test_club_ordering_ranks_by_mutual_clubs_first(self) -> None:
         match_prefs = maximal_prefs()

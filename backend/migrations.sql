@@ -15,25 +15,4 @@
 ALTER TABLE person
     ADD COLUMN IF NOT EXISTS answer_vector VECTOR(64) NOT NULL
         DEFAULT array_full(64, 0),
-    ADD COLUMN IF NOT EXISTS answer_vector_sum INT[],
-    ADD COLUMN IF NOT EXISTS answer_vector_trial BOOLEAN NOT NULL
-        DEFAULT FALSE;
-
-CREATE OR REPLACE FUNCTION match_percentage(
-    answer_vector_trial BOOLEAN,
-    personality_1 VECTOR,
-    personality_2 VECTOR,
-    answer_vector_1 VECTOR,
-    answer_vector_2 VECTOR
-)
-RETURNS SMALLINT AS $$
-    SELECT CLAMP(
-        0,
-        99,
-        100 * (1 - CASE
-            WHEN answer_vector_trial
-            THEN answer_vector_1 <#> answer_vector_2
-            ELSE personality_1 <#> personality_2
-        END) / 2
-    )::SMALLINT;
-$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+    ADD COLUMN IF NOT EXISTS answer_vector_sum INT[];
