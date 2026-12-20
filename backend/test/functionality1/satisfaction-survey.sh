@@ -12,7 +12,7 @@ q "delete from person"
 q "delete from onboardee"
 q "delete from satisfaction_survey"
 
-q "select setval('person_id_seq', (nextval('person_id_seq') / 8 + 1) * 8)"
+q "select setval('person_id_seq', (nextval('person_id_seq') / 8 + 1) * 8 - 1)"
 
 ../util/create-user.sh 'survey@gmail.com' 0 0
 assume_role 'survey@gmail.com'
