@@ -4,7 +4,6 @@ import { refreshProfileInfo } from '../events/profile-info';
 import { SomethingWentWrongToast } from '../components/toast';
 import { notifyGoldToast } from '../components/gold-toast';
 import { notify } from '../events/events';
-import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
 
 const GOLD_TOAST_LABELS = new Map([
   ['subscribed', 'You now have Gold'],
@@ -16,9 +15,6 @@ const showPendingPayPalResultToast = (): void => {
   const label = GOLD_TOAST_LABELS.get(result);
   if (label) {
     notifyGoldToast(label);
-  }
-  if (result === 'subscribed') {
-    maybeShowSatisfactionSurvey('gold purchase', 3000);
   }
 };
 

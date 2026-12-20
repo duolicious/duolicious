@@ -21,6 +21,7 @@ import { useBackButtonClaim } from '../events/back-button';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProspectParamList } from '../navigation/linking';
 import { useSignedInUser } from '../events/signed-in-user';
+import { maybeShowSatisfactionSurvey } from './modal/satisfaction-survey-modal';
 import { getProspectHint, setProspectHint } from '../navigation/prospect-cache';
 import { useNavigationToConversation } from '../navigation/use-navigation-to-conversation';
 import { quizCardQuoteText } from './conversation-screen/quote';
@@ -420,6 +421,19 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
   const [idx2, setIdx2] = useState(0);
   const [idx3, setIdx3] = useState(0);
   const [idx4, setIdx4] = useState(0);
+
+  const [signedInUser] = useSignedInUser();
+
+  const isViewingOwnPersonality =
+    idx1 === 1 &&
+    personId !== undefined &&
+    personId === signedInUser?.personId;
+
+  useEffect(() => {
+    if (isViewingOwnPersonality) {
+      maybeShowSatisfactionSurvey('own personality', 5000);
+    }
+  }, [isViewingOwnPersonality]);
 
   const insets = useSafeAreaInsets();
 

@@ -7,7 +7,6 @@ import { resetInboxSettings } from '../chat/application-layer/hooks/conversation
 import { resetProspectProfileCache } from '../components/prospect-profile-screen/prospect-profile-screen';
 import { setClubs } from '../club/club';
 import { resetSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
-import { cancelOnNextReturn } from '../util/on-next-return';
 
 // Drop every piece of in-memory, user-scoped client state. Call this from
 // any path that signs the user out (explicit sign-out, account deletion,
@@ -31,5 +30,4 @@ export const resetUserScopedClientState = () => {
   resetProspectProfileCache();
   setClubs(undefined);
   resetSatisfactionSurvey();
-  cancelOnNextReturn();
 };

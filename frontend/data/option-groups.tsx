@@ -41,8 +41,7 @@ import { NonNullImageCropperOutput } from '../components/image-cropper';
 import { logout } from '../chat/application-layer';
 import { LOGARITHMIC_SCALE, Scale } from "../scales/scales";
 import { VerificationBadge } from '../components/verification-badge';
-import { getProfileInfo, patchProfileInfo, useProfileInfo } from '../events/profile-info';
-import { maybeShowSatisfactionSurvey } from '../components/modal/satisfaction-survey-modal';
+import { patchProfileInfo, useProfileInfo } from '../events/profile-info';
 import { cancelPaypalSubscription } from '../api/paypal';
 import {
   getSearchFilters,
@@ -780,14 +779,10 @@ const basicsOptionGroups: OptionGroup<OptionGroupInputs>[] = [
       buttons: {
         values: relationshipStatus,
         submit: async (relationshipStatus: string) => {
-          const wasSingle = getProfileInfo()?.relationship_status === 'Single';
           const ok = (
             await japi('patch', '/profile-info', { relationship_status: relationshipStatus })
           ).ok;
           if (ok) patchProfileInfo({ relationship_status: relationshipStatus });
-          if (ok && wasSingle && ['Seeing someone', 'Engaged', 'Married'].includes(relationshipStatus)) {
-            maybeShowSatisfactionSurvey('relationship');
-          }
           return ok;
         },
         clear: clearProfileField('relationship_status', 'Unanswered'),
