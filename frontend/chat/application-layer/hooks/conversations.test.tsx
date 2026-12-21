@@ -42,7 +42,7 @@ const conversation = (
   matchesSearchFilters: boolean,
   hidden = false,
   introScore: number | null = null,
-  matchScore = matchPercentage / 50 - 1,
+  matchScore = 0,
 ): Conversation => ({
   personUuid,
   urlSlug: null,
@@ -121,7 +121,7 @@ describe('sortConversations', () => {
       .toEqual(['high', 'low', 'unscored90', 'unscored50', 'filtered']);
   });
 
-  it('orders intros by their match score, not the displayed percentage', () => {
+  it('orders intros by their match percentage, then by their match score', () => {
     const matched = (
       name: string,
       percentage: number,
@@ -132,11 +132,14 @@ describe('sortConversations', () => {
 
     const matchedIntros = [
       matched('dissimilar', 48, -0.06, 4000),
+      matched('match51', 51, 0.01, 3500),
+      matched('match53', 53, 0.01, 3250),
       matched('unanswered', 50, 0, 3000),
       matched('good', 97, 0.6, 2000),
       matched('better', 97, 0.61, 1000),
     ];
-    const best = ['better', 'good', 'unanswered', 'dissimilar'];
+    const best = [
+      'better', 'good', 'match53', 'match51', 'unanswered', 'dissimilar'];
 
     expect(ids(sortConversations(matchedIntros, 'intros', 'match', false)))
       .toEqual(best);
@@ -175,14 +178,16 @@ describe('intros from the server', () => {
 
   afterEach(() => notify<Inbox | null>('inbox', null));
 
-  it('are ordered by match score', () => {
+  it('are ordered by match percentage, then by match score', () => {
     receive('better', 97, 0.61);
     receive('dissimilar', 48, -0.06);
     receive('good', 97, 0.6);
+    receive('match53', 53, 0.01);
+    receive('match51', 51, 0.01);
     receive('unanswered', 50, 0);
 
-    expect(bestFirst()).toEqual(
-      ['better', 'good', 'unanswered', 'dissimilar']);
+    expect(bestFirst()).toEqual([
+      'better', 'good', 'match53', 'match51', 'unanswered', 'dissimilar']);
   });
 
   it('are ordered by match percentage if the server sends no score', () => {
