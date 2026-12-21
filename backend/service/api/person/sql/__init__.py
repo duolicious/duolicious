@@ -179,9 +179,8 @@ existing_person AS (
 """
 
 # OTP-issuing CTE chain. The ban check is intentionally NOT here: the
-# OTP and social paths share `Q_IS_BANNED` for that and run it as an
-# explicit step in the same transaction, which keeps both endpoints
-# following the same control flow.
+# OTP and social paths share `Q_IS_BANNED` for that, which keeps both
+# endpoints following the same control flow.
 _OTP_CTE = f"""
 WITH random_otp AS (
     SELECT LPAD(FLOOR(RANDOM() * (10e5 + 1))::TEXT, 6, '0') AS otp
@@ -2931,9 +2930,8 @@ SELECT
 # ---------------------------------------------------------------------------
 
 # True when the caller is currently banned, by either normalized email
-# or IP. Used by both /request-otp and the social sign-in path as the
-# first statement inside their api_tx() block; the OTP-issuing /
-# session-issuing query then runs against the same snapshot.
+# or IP. Bans block sign-ups only, on both the OTP and social paths;
+# existing accounts can still sign in.
 #
 # We don't repeat the bad_email_domain check here because Apple/Google
 # already gate disposable providers, and Apple's

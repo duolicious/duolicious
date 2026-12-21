@@ -126,12 +126,26 @@ class _SignupGate:
     asns: list[int] | None
 
 
-async def _gate_signup(remote_addr: str | None, is_signup: bool) -> _SignupGate:
-    """Best-effort, fail-open anonymizer gate (FireHOL lists plus the ASN
-    blocklist) for sign-ups; sign-ins get only ban-based blocking
-    (`Q_IS_BANNED`)."""
+async def _gate_signup(
+    normalized_email: str,
+    remote_addr: str | None,
+    is_signup: bool,
+) -> _SignupGate:
+    """Gate for sign-ups: bans (`Q_IS_BANNED`), then a best-effort, fail-open
+    anonymizer check (FireHOL lists plus the ASN blocklist). Sign-ins are
+    never blocked."""
     if not is_signup:
         return _SignupGate(error=None, asns=None)
+
+    async with api_tx('READ COMMITTED') as tx:
+        await tx.execute(Q_IS_BANNED, dict(
+            normalized_email=normalized_email,
+            ip_address=remote_addr,
+        ))
+        banned = await tx.fetchone()
+
+    if banned:
+        return _SignupGate(error=('Banned', 461), asns=None)
 
     if not remote_addr:
         return _SignupGate(error=('IP address blocked', 460), asns=None)
@@ -143,19 +157,6 @@ async def _gate_signup(remote_addr: str | None, is_signup: bool) -> _SignupGate:
 
     return _SignupGate(error=None, asns=result.asns)
 
-
-async def _check_banned(tx: Tx, normalized_email: str, remote_addr: str | None) -> object:
-    await tx.execute(Q_IS_BANNED, dict(
-        normalized_email=normalized_email,
-        ip_address=remote_addr,
-    ))
-
-    banned = await tx.fetchone()
-
-    if banned:
-        return 'Banned', 461
-
-    return None
 
 def _new_session_token() -> tuple[str, str]:
     session_token = secrets.token_hex(64)
@@ -247,7 +248,8 @@ async def post_request_otp(
     if not email_info.domain_ok:
         return 'Disposable email', 400
 
-    gate = await _gate_signup(remote_addr, is_signup=not email_info.registered)
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=not email_info.registered)
     if gate.error:
         return gate.error
 
@@ -273,9 +275,6 @@ async def post_request_otp(
     )
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         await tx.execute(Q_INSERT_DUO_SESSION, params)
         rows = await tx.fetchall()
 
@@ -298,11 +297,13 @@ async def post_resend_otp(
 ) -> object:
     # A session without a person is an in-progress sign-up, so the gate from
     # `post_request_otp` still applies.
-    gate = await _gate_signup(remote_addr, is_signup=s.person_id is None)
+    normalized = normalize_email(s.email)
+
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=s.person_id is None)
     if gate.error:
         return gate.error
 
-    normalized = normalize_email(s.email)
     params = dict(
         email=s.email,
         normalized_email=normalized,
@@ -312,9 +313,6 @@ async def post_resend_otp(
     )
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         await tx.execute(Q_UPDATE_OTP, params)
         rows = await tx.fetchall()
 
@@ -330,7 +328,8 @@ async def post_check_otp(
     s: t.SessionInfo,
     remote_addr: str | None,
 ) -> object:
-    gate = await _gate_signup(remote_addr, is_signup=s.person_id is None)
+    gate = await _gate_signup(
+        normalize_email(s.email), remote_addr, is_signup=s.person_id is None)
     if gate.error:
         return gate.error
 
@@ -396,9 +395,6 @@ async def _sign_in_with_social(
     trusted = provider in ('google', 'apple')
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         row_tx = await tx.execute(Q_LOOKUP_SOCIAL_IDENTITY, dict(
             provider=provider,
             provider_sub=claims.sub,
@@ -441,7 +437,8 @@ async def _sign_in_with_social(
     # The gate does external HTTP; never hold a transaction open across it. The
     # first transaction above is read-only, so all writes stay atomic in the
     # second one below.
-    gate = await _gate_signup(remote_addr, is_signup=person_id is None)
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=person_id is None)
     if gate.error:
         return gate.error
 
