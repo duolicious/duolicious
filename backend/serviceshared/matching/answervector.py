@@ -1,4 +1,3 @@
-import logging
 import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -8,19 +7,14 @@ import numpy
 import numpy.typing as npt
 from pgvector import Vector
 
-from serviceshared.database import api_tx
 from serviceshared.database.triggers import Capture, CapturedChange, Watch
 from serviceshared.database.tx import Tx
 from serviceshared.matching.personality import answer_count_weight
-
-logger = logging.getLogger(__name__)
 
 IntArray = npt.NDArray[numpy.int64]
 FloatArray = npt.NDArray[numpy.float64]
 
 _ARTIFACT = os.path.join(os.path.dirname(__file__), 'answer_vector.npz')
-
-_BACKFILL_BATCH = 1000
 
 Q_ANSWERS = """
 SELECT
@@ -52,23 +46,6 @@ SET
     answer_vector_sum = %(answer_vector_sum)s
 WHERE
     id = %(person_id)s
-"""
-
-Q_BACKFILL_BATCH = """
-SELECT
-    id,
-    count_answers
-FROM
-    person
-WHERE
-    answer_vector_sum IS NULL
-AND
-    id > %(after_id)s
-ORDER BY
-    id
-LIMIT
-    %(limit)s
-FOR NO KEY UPDATE SKIP LOCKED
 """
 
 
@@ -182,38 +159,3 @@ class _AnswerVectorModel:
 
 
 MODEL = _AnswerVectorModel()
-
-
-async def backfill() -> None:
-    after_id = 0
-    filled = 0
-    while True:
-        async with api_tx('READ COMMITTED') as tx:
-            await tx.execute(
-                Q_BACKFILL_BATCH,
-                dict(after_id=after_id, limit=_BACKFILL_BATCH))
-            count_answers = {
-                row['id']: row['count_answers'] for row in await tx.fetchall()}
-            person_ids = list(count_answers)
-            if not person_ids:
-                break
-
-            await tx.execute(Q_ANSWERS, dict(person_ids=person_ids))
-            totals = {person_id: _zero() for person_id in person_ids}
-            for row in await tx.fetchall():
-                totals[row['person_id']] = (
-                    totals[row['person_id']]
-                    + given(row['question_id'], row['answer']))
-
-            await tx.executemany(
-                Q_SET,
-                [
-                    _row(person_id, total, count_answers[person_id])
-                    for person_id, total in totals.items()
-                ])
-
-        after_id = person_ids[-1]
-        filled += len(person_ids)
-
-    if filled:
-        logger.info(f'Built the answer vectors of {filled} people')
