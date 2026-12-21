@@ -2140,6 +2140,7 @@
           138,
           0
         ],
+        "answer_vector": "[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]",
         "count_answers": 2,
         "date_of_birth": "2000-03-22",
         "drinking_name": "Unanswered",
@@ -2223,6 +2224,7 @@
         "long_distance_id": 1,
         "normalized_email": "user1@example.com",
         "orientation_name": null,
+        "answer_vector_sum": null,
         "count_intros_sent": 0,
         "looking_for_names": [
           "Unanswered"
