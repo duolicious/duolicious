@@ -1,5 +1,6 @@
 from serviceshared.duoenv.read import (
     csv,
+    flag_with,
     float_with,
     int_with,
     required_nonblank_str,
@@ -11,6 +12,8 @@ from serviceshared.duoenv.read import (
 ENV = required_str('DUO_ENV')
 
 CORS_ORIGINS = str_with('DUO_CORS_ORIGINS', '*')
+
+ANSWER_VECTOR_TRIAL = flag_with('DUO_ANSWER_VECTOR_TRIAL', 'true')
 COMMIT_HASH = str_with('DUO_COMMIT_HASH', 'unknown')
 
 REDIS_HOST = str_with('DUO_REDIS_HOST', 'redis')

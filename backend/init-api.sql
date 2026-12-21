@@ -17,6 +17,33 @@ RETURNS FLOAT AS $$
     SELECT LEAST(hi, GREATEST(lo, val));
 $$ LANGUAGE sql IMMUTABLE LEAKPROOF PARALLEL SAFE;
 
+CREATE OR REPLACE FUNCTION match_percentage(
+    answer_vector_trial BOOLEAN,
+    personality_1 VECTOR,
+    personality_2 VECTOR,
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS SMALLINT AS $$
+    SELECT CLAMP(
+        0,
+        99,
+        100 * (1 + CASE
+            WHEN NOT answer_vector_trial
+            THEN -(personality_1 <#> personality_2)
+            WHEN answer_vector_1 <#> answer_vector_2 > 0
+            THEN LEAST(
+                -0.64 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
+            )
+            ELSE LEAST(
+                -3.37 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
+            )
+        END) / 2
+    )::SMALLINT;
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
 CREATE OR REPLACE FUNCTION base62_encode(num bigint) RETURNS text AS $$
 DECLARE
     characters text := '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -299,6 +326,7 @@ CREATE TABLE IF NOT EXISTS person (
 
     answer_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
     answer_vector_sum INT[] NOT NULL DEFAULT array_full(64, 0),
+    answer_vector_trial BOOLEAN NOT NULL DEFAULT FALSE,
 
     presence_score INT[] NOT NULL DEFAULT array_full(46, 0),
     absence_score INT[] NOT NULL DEFAULT array_full(46, 0),

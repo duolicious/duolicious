@@ -13,11 +13,32 @@
 -- from this file: init-api.sql already carries the change for fresh databases.
 
 ALTER TABLE person
-    ALTER COLUMN answer_vector_sum SET DEFAULT array_full(64, 0);
+    ADD COLUMN IF NOT EXISTS answer_vector_trial BOOLEAN NOT NULL
+        DEFAULT FALSE;
 
-UPDATE person
-SET answer_vector_sum = DEFAULT
-WHERE answer_vector_sum IS NULL AND count_answers = 0;
-
-ALTER TABLE person
-    ALTER COLUMN answer_vector_sum SET NOT NULL;
+CREATE OR REPLACE FUNCTION match_percentage(
+    answer_vector_trial BOOLEAN,
+    personality_1 VECTOR,
+    personality_2 VECTOR,
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS SMALLINT AS $$
+    SELECT CLAMP(
+        0,
+        99,
+        100 * (1 + CASE
+            WHEN NOT answer_vector_trial
+            THEN -(personality_1 <#> personality_2)
+            WHEN answer_vector_1 <#> answer_vector_2 > 0
+            THEN LEAST(
+                -0.64 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
+            )
+            ELSE LEAST(
+                -3.37 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
+            )
+        END) / 2
+    )::SMALLINT;
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;

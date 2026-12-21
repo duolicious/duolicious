@@ -234,6 +234,8 @@ WITH searcher AS (
         gender_id,
         location_country AS searcher_country,
         personality,
+        answer_vector,
+        answer_vector_trial,
         verification_level_id
     FROM
         person
@@ -290,13 +292,13 @@ WITH searcher AS (
         mapped_last_event_time,
         mapped_last_event_name,
         mapped_last_event_data,
-        CLAMP(
-            0,
-            99,
-            100 * (
-                1 - (prospect.personality <#> searcher.personality)
-            ) / 2
-        )::SMALLINT AS match_percentage,
+        match_percentage(
+            searcher.answer_vector_trial,
+            searcher.personality,
+            prospect.personality,
+            searcher.answer_vector,
+            prospect.answer_vector
+        ) AS match_percentage,
         flair,
         sign_up_time,
         count_answers,

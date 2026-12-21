@@ -151,6 +151,8 @@ Q_SEARCHER = """
 SELECT
     kv_vector,
     personality,
+    answer_vector,
+    answer_vector_trial,
     verification_level_id
 FROM
     person
@@ -194,11 +196,13 @@ SELECT
         WHEN 'Country only' THEN prospect.location_country
     END AS location,
     prospect.verification_level_id > 1 AS is_verified,
-    CLAMP(
-        0,
-        99,
-        100 * (1 - (prospect.personality <#> %(searcher_personality)s)) / 2
-    )::SMALLINT AS match_percentage,
+    match_percentage(
+        %(searcher_answer_vector_trial)s,
+        %(searcher_personality)s,
+        prospect.personality,
+        %(searcher_answer_vector)s,
+        prospect.answer_vector
+    ) AS match_percentage,
     {_verification_required_to_view(
         '%(searcher_verification_level_id)s',
         'prospect.privacy_verification_level_id')} AS verification_required_to_view,
@@ -284,7 +288,8 @@ _SORT_BYS: tuple[SortBy, ...] = get_args(SortBy)
     SORT_RECENTLY_ONLINE,
 ) = _SORT_BYS
 
-_SortColumn: TypeAlias = Literal['personality', 'club_vector', 'kv_vector']
+_SortColumn: TypeAlias = Literal[
+    'personality', 'answer_vector', 'club_vector', 'kv_vector']
 
 _Sort: TypeAlias = tuple[str, dict[str, SearchParam]]
 
@@ -306,6 +311,10 @@ def _vector_sort(column: _SortColumn, vector: SearchParam) -> _Sort:
 
 
 def _sort(sort_by: SortBy, prefs: Row) -> _Sort:
+    if sort_by == SORT_MATCH_PERCENTAGE and row_bool(
+            prefs, 'searcher_answer_vector_trial'):
+        return _vector_sort(
+            'answer_vector', row_vector(prefs, 'searcher_answer_vector'))
     if sort_by == SORT_MATCH_PERCENTAGE:
         return _vector_sort(
             'personality', row_vector(prefs, 'searcher_personality'))
@@ -552,6 +561,8 @@ def _cached_search(selection: str) -> str:
 WITH searcher AS (
     SELECT
         personality,
+        answer_vector,
+        answer_vector_trial,
         verification_level_id,
         count_answers,
         show_skipped
@@ -570,6 +581,7 @@ WITH searcher AS (
         prospect.uuid AS prospect_uuid,
         prospect.url_slug,
         prospect.personality,
+        prospect.answer_vector,
         prospect.name,
         (
             CASE
@@ -577,11 +589,13 @@ WITH searcher AS (
                 THEN EXTRACT(YEAR FROM AGE(prospect.date_of_birth))
             END
         )::SMALLINT AS age,
-        CLAMP(
-            0,
-            99,
-            100 * (1 - (prospect.personality <#> searcher.personality)) / 2
-        )::SMALLINT AS match_percentage,
+        match_percentage(
+            searcher.answer_vector_trial,
+            searcher.personality,
+            prospect.personality,
+            searcher.answer_vector,
+            prospect.answer_vector
+        ) AS match_percentage,
         prospect.verification_level_id > 1 AS verified,
         searcher.verification_level_id AS searcher_verification_level_id,
         prospect.privacy_verification_level_id
@@ -691,9 +705,17 @@ Q_CACHED_SIMILAR_PROFILES = _cached_search("""
     WHERE
         prospect_person_id != %(prospect_person_id)s
     ORDER BY
-        personality <#> (
-            SELECT personality FROM person WHERE id = %(prospect_person_id)s
-        )
+        CASE
+            WHEN (SELECT answer_vector_trial FROM searcher)
+            THEN answer_vector <#> (
+                SELECT answer_vector FROM person
+                WHERE id = %(prospect_person_id)s
+            )
+            ELSE personality <#> (
+                SELECT personality FROM person
+                WHERE id = %(prospect_person_id)s
+            )
+        END
     LIMIT
         %(n)s
 """)
@@ -725,7 +747,11 @@ Q_QUIZ_SEARCH = _cached_search(f"""
                 {_HAS_PHOTO}
         END DESC,
 
-        match_percentage DESC
+        CASE
+            WHEN (SELECT answer_vector_trial FROM searcher)
+            THEN answer_vector <#> (SELECT answer_vector FROM searcher)
+            ELSE personality <#> (SELECT personality FROM searcher)
+        END
     LIMIT
         %(n)s
 """)
