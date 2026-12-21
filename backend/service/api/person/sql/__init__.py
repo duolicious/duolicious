@@ -383,6 +383,12 @@ WHERE
     person_id = %(person_id)s
 """
 
+Q_JOIN_ANSWER_VECTOR_TRIAL = """
+UPDATE person
+SET answer_vector_trial = TRUE
+WHERE id = %(person_id)s
+"""
+
 Q_FINISH_ONBOARDING = f"""
 WITH onboardee_location AS (
     SELECT
@@ -692,11 +698,13 @@ SELECT
         -- Empty for anonymous viewers, so `match_percentage` is NULL and the
         -- frontend hides the donut.
         SELECT
-            CLAMP(
-                0,
-                99,
-                100 * (1 - (viewer.personality <#> prospect.personality)) / 2
-            )::SMALLINT
+            match_percentage(
+                viewer.answer_vector_trial,
+                viewer.personality,
+                prospect.personality,
+                viewer.answer_vector,
+                prospect.answer_vector
+            )
         FROM person AS viewer
         WHERE viewer.id = %(person_id)s
     ) AS match_percentage,

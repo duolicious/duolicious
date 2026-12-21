@@ -5,6 +5,8 @@ checker AS (
     SELECT
         id,
         personality,
+        answer_vector,
+        answer_vector_trial,
         last_visitor_check_time,
         verification_level_id
     FROM
@@ -46,11 +48,13 @@ visited_pass_3 AS (
 
         prospect.verification_level_id > 1 AS is_verified,
 
-        CLAMP(
-            0,
-            99,
-            100 * (1 - (prospect.personality <#> checker.personality)) / 2
-        )::SMALLINT AS match_percentage,
+        match_percentage(
+            checker.answer_vector_trial,
+            checker.personality,
+            prospect.personality,
+            checker.answer_vector,
+            prospect.answer_vector
+        ) AS match_percentage,
 
         CASE
             WHEN direction.kind = 'visited_you'
