@@ -96,6 +96,23 @@ no_otp_when_ip_banned () {
   ! ../util/create-user.sh 'accused@gmail.com' 0 0
 }
 
+# A banned ip doesn't stop existing accounts signing in
+sign_in_when_ip_banned () {
+  setup
+
+  assume_role 'reporter@gmail.com'
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  c GET "/admin/ban/$(ban_token)"
+
+  q "update banned_person set normalized_email = 'nobody@example.com'"
+
+  SESSION_TOKEN=""
+  assume_role 'reporter@gmail.com'
+  c POST /check-session-token
+}
+
 # Banning one user doesn't ban everyone
 otp_when_others_are_banned () {
   setup
@@ -692,6 +709,7 @@ automod_ignores_reporters_who_answered_few_questions
 bans_work_despite_no_active_sessions
 no_otp_when_email_banned
 no_otp_when_ip_banned
+sign_in_when_ip_banned
 otp_when_others_are_banned
 ban_expiry
 ban_token_expiry
