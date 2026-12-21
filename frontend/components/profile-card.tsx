@@ -459,7 +459,7 @@ const UserDetails = ({name, age, matchPercentage, verified, cardWidth, ...rest}:
           alignSelf: 'flex-start',
         }}
       >
-        {matchPercentage}% Match
+        {Math.round(matchPercentage)}% Match
       </DefaultText>
     </View>
   );

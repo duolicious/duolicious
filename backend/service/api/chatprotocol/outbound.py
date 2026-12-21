@@ -500,6 +500,7 @@ class InboxConversation(TypedDict):
     url_slug: str | None
     name: str | None
     match_percentage: int | None
+    match_score: float | None
     image_uuid: str | None
     image_blurhash: str | None
     is_verified: bool

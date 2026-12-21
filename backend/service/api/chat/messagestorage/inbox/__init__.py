@@ -100,6 +100,11 @@ WITH viewer AS (
             viewer.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,
+        ROUND(-CASE
+            WHEN viewer.answer_vector_trial
+            THEN viewer.answer_vector <#> prospect.answer_vector
+            ELSE viewer.personality <#> prospect.personality
+        END::NUMERIC, 2)::FLOAT AS match_score,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE
@@ -223,6 +228,7 @@ SELECT
     url_slug,
     CASE WHEN is_available THEN name END AS name,
     CASE WHEN is_available THEN match_percentage END AS match_percentage,
+    CASE WHEN is_available THEN match_score END AS match_score,
     CASE WHEN is_available THEN image_uuid END AS image_uuid,
     CASE WHEN is_available THEN image_blurhash END AS image_blurhash,
     is_available AND verified AS is_verified,
@@ -517,6 +523,7 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         url_slug=row['url_slug'],
         name=row['name'],
         match_percentage=row['match_percentage'],
+        match_score=row['match_score'],
         image_uuid=row['image_uuid'],
         image_blurhash=row['image_blurhash'],
         is_verified=row['is_verified'],
