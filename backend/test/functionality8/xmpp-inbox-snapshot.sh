@@ -141,6 +141,7 @@ expected_entry=$(cat << EOF
   "hidden": false,
   "intro_score": true,
   "match_percentage": 50,
+  "match_score": 0,
   "matches_search_filters": true,
   "name": "user2",
   "person_uuid": "${user2uuid}"
@@ -252,6 +253,7 @@ expected_entry=$(cat << EOF
   "hidden": false,
   "intro_score": false,
   "match_percentage": 50,
+  "match_score": 0,
   "matches_search_filters": true,
   "name": "user1",
   "person_uuid": "${user1uuid}"
@@ -277,6 +279,7 @@ expected_snapshot=$(cat << EOF
     "hidden": false,
     "intro_score": true,
     "match_percentage": 50,
+    "match_score": 0,
     "matches_search_filters": true,
     "name": "user2",
     "person_uuid": "${user2uuid}"
@@ -308,6 +311,7 @@ expected_snapshot=$(cat << EOF
     "hidden": false,
     "intro_score": true,
     "match_percentage": null,
+    "match_score": null,
     "matches_search_filters": true,
     "name": null,
     "person_uuid": "${user2uuid}"
@@ -350,6 +354,7 @@ expected_snapshot=$(cat << EOF
     "hidden": false,
     "intro_score": true,
     "match_percentage": 50,
+    "match_score": 0,
     "matches_search_filters": true,
     "name": "user2",
     "person_uuid": "${user2uuid}"
@@ -393,3 +398,32 @@ snapshot_timestamp=$(query_inbox_snapshot user1 \
   || { echo "Entry timestamp '$entry_timestamp' != stamp '$delivered_stamp'"; exit 1; }
 [[ "$snapshot_timestamp" == "$delivered_stamp" ]] \
   || { echo "Snapshot timestamp '$snapshot_timestamp' != stamp '$delivered_stamp'"; exit 1; }
+
+
+echo "The match score is the unrounded match that the viewer's search sorts by"
+
+match_percentage_and_score () {
+  query_inbox_snapshot user1 | snapshot_conversations \
+    | jq -r '.[0] | "\(.match_percentage) \(.match_score * 1000 | round)"'
+}
+
+q "
+  update person set
+    personality = array_full(47, 0.1)::vector,
+    answer_vector = array_full(64, 0.1)::vector
+  where id = ${user1id}"
+q "
+  update person set
+    personality = array_full(47, 0.01)::vector,
+    answer_vector = array_full(64, -0.01)::vector
+  where id = ${user2id}"
+
+[[ "$(match_percentage_and_score)" == "52 47" ]]
+
+q "update person set answer_vector_trial = true where id = ${user1id}"
+
+[[ "$(match_percentage_and_score)" == "57 -64" ]]
+
+q "update person set answer_vector = array_full(64, 0)::vector where id = ${user2id}"
+
+[[ "$(match_percentage_and_score)" == "50 0" ]]

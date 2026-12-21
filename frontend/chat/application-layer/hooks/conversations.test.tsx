@@ -31,7 +31,8 @@ import {
   sortConversations,
 } from './conversations';
 import { reportMemberExposure } from '../../../api/experiments';
-import { Conversation, Inbox } from '../index';
+import { Conversation, Inbox, getInbox } from '../index';
+import { notify } from '../../../events/events';
 import { setSignedInUser } from '../../../events/signed-in-user';
 
 const conversation = (
@@ -41,11 +42,13 @@ const conversation = (
   matchesSearchFilters: boolean,
   hidden = false,
   introScore: number | null = null,
+  matchScore = matchPercentage / 50 - 1,
 ): Conversation => ({
   personUuid,
   urlSlug: null,
   name: personUuid,
   matchPercentage,
+  matchScore,
   photoUuid: null,
   photoBlurhash: null,
   lastMessage: 'hi',
@@ -118,12 +121,76 @@ describe('sortConversations', () => {
       .toEqual(['high', 'low', 'unscored90', 'unscored50', 'filtered']);
   });
 
+  it('orders intros by their unrounded match, not the displayed one', () => {
+    const matched = (
+      name: string,
+      percentage: number,
+      score: number,
+      timestamp: number,
+    ) => conversation(
+      name, percentage, new Date(timestamp), true, false, null, score);
+
+    const matchedIntros = [
+      matched('dissimilar', 57, -0.064, 4000),
+      matched('unanswered', 50, 0, 3000),
+      matched('good', 97, 0.601, 2000),
+      matched('better', 97, 0.602, 1000),
+    ];
+    const best = ['better', 'good', 'unanswered', 'dissimilar'];
+
+    expect(ids(sortConversations(matchedIntros, 'intros', 'match', false)))
+      .toEqual(best);
+    expect(ids(sortConversations(matchedIntros, 'intros', 'intro', false)))
+      .toEqual(best);
+  });
+
   it('never sinks chats or archived conversations', () => {
     expect(ids(sortConversations(intros, 'chats', 'latest', true))).toEqual(
       ids(sortConversations(intros, 'chats', 'latest', false)));
 
     expect(ids(sortConversations(intros, 'archive', 'latest', true))).toEqual(
       ids(sortConversations(intros, 'archive', 'latest', false)));
+  });
+});
+
+describe('intros from the server', () => {
+  const receive = (
+    personUuid: string,
+    matchPercentage: number,
+    matchScore?: number,
+  ) => notify('chat-ws-receive', {
+    duo_inbox_entry: {
+      person_uuid: personUuid,
+      match_percentage: matchPercentage,
+      match_score: matchScore,
+      last_message_timestamp: '2026-07-14T10:30:00.000Z',
+      location: 'intros',
+    },
+  });
+
+  const bestFirst = () =>
+    computeConversationIds(getInbox(), 'intros', 'match', false)?.ids;
+
+  beforeEach(() => notify<Inbox>('inbox', inboxOf([])));
+
+  afterEach(() => notify<Inbox | null>('inbox', null));
+
+  it('are ordered by match score', () => {
+    receive('better', 97, 0.602);
+    receive('dissimilar', 57, -0.064);
+    receive('good', 97, 0.601);
+    receive('unanswered', 50, 0);
+
+    expect(bestFirst()).toEqual(
+      ['better', 'good', 'unanswered', 'dissimilar']);
+  });
+
+  it('are ordered by match percentage if the server sends no score', () => {
+    receive('match50', 50);
+    receive('match97', 97);
+    receive('match0', 0);
+
+    expect(bestFirst()).toEqual(['match97', 'match50', 'match0']);
   });
 });
 

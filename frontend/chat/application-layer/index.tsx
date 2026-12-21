@@ -158,6 +158,7 @@ type Conversation = {
   urlSlug: string | null
   name: string
   matchPercentage: number
+  matchScore: number
   photoUuid: string | null
   photoBlurhash: string | null
   lastMessage: string
@@ -321,6 +322,7 @@ const conversationFromWire = (
     urlSlug: c.url_slug ?? null,
     name: c.name ?? 'Unavailable Person',
     matchPercentage: c.match_percentage ?? 0,
+    matchScore: c.match_score ?? (c.match_percentage ?? 0) / 50 - 1,
     photoUuid: c.image_uuid ?? null,
     photoBlurhash: c.image_blurhash ?? null,
     lastMessage: c.last_message ?? '',
@@ -357,6 +359,7 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     urlSlug: null,
     name: '',
     matchPercentage: 0,
+    matchScore: -1,
     photoUuid: null,
     isAvailableUser: true,
     location: 'archive',

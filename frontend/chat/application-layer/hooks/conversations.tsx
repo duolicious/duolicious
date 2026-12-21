@@ -182,18 +182,18 @@ const sortConversations = (
       ]);
     } else if (section === 'intros' && sortBy === 'intro') {
       return compareArrays(
-        [filterRank(b), b.introScore ?? -1, b.matchPercentage, +b.lastMessageTimestamp],
-        [filterRank(a), a.introScore ?? -1, a.matchPercentage, +a.lastMessageTimestamp],
+        [filterRank(b), b.introScore ?? -1, b.matchScore, +b.lastMessageTimestamp],
+        [filterRank(a), a.introScore ?? -1, a.matchScore, +a.lastMessageTimestamp],
       );
     } else if (section === 'intros' && sortBy === 'match') {
       return compareArrays(
-        [filterRank(b), b.matchPercentage, +b.lastMessageTimestamp],
-        [filterRank(a), a.matchPercentage, +a.lastMessageTimestamp],
+        [filterRank(b), b.matchScore, +b.lastMessageTimestamp],
+        [filterRank(a), a.matchScore, +a.lastMessageTimestamp],
       );
     } else {
       return compareArrays(
-        [filterRank(b), +b.lastMessageTimestamp, b.matchPercentage],
-        [filterRank(a), +a.lastMessageTimestamp, a.matchPercentage],
+        [filterRank(b), +b.lastMessageTimestamp, b.matchScore],
+        [filterRank(a), +a.lastMessageTimestamp, a.matchScore],
       );
     }
   });
