@@ -129,7 +129,7 @@ const Avatar = ({
               fontSize: Math.max(8, size / 9),
             }}
           >
-            {percentage}%
+            {Math.round(percentage)}%
           </DefaultText>
           {verificationRequired &&
             <View
