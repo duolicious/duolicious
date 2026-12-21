@@ -41,6 +41,21 @@ jc DELETE /answer -d '{ "question_id": 3 }'
 [[ "$(q "select round(vector_norm(answer_vector)::numeric, 4) from person where name = 'user1'")" = \
    "$(q "select round((ln(ln(2 + 1) + 1) / ln(ln(250 + 1) + 1))::numeric, 4)")" ]]
 
+# The cron job builds sums that were never built
+built_sum=$(answer_vector_sum user2)
+built_vector=$(q "select answer_vector from person where name = 'user2'")
+q "
+  update person
+  set answer_vector_sum = null, answer_vector = array_full(64, 0)
+  where name = 'user2'"
+for _ in $(seq 30)
+do
+  [[ "$(answer_vector_sum user2)" = "" ]] || break
+  sleep 1
+done
+[[ "$(answer_vector_sum user2)" = "$built_sum" ]]
+[[ "$(q "select answer_vector from person where name = 'user2'")" = "$built_vector" ]]
+
 # Removing every answer gives the zero vector
 assume_role user1
 jc DELETE /answer -d '{ "question_id": 1 }'
