@@ -131,7 +131,7 @@ describe('sortConversations', () => {
       name, percentage, new Date(timestamp), true, false, null, score);
 
     const matchedIntros = [
-      matched('dissimilar', 57, -0.06, 4000),
+      matched('dissimilar', 48, -0.06, 4000),
       matched('unanswered', 50, 0, 3000),
       matched('good', 97, 0.6, 2000),
       matched('better', 97, 0.61, 1000),
@@ -177,7 +177,7 @@ describe('intros from the server', () => {
 
   it('are ordered by match score', () => {
     receive('better', 97, 0.61);
-    receive('dissimilar', 57, -0.06);
+    receive('dissimilar', 48, -0.06);
     receive('good', 97, 0.6);
     receive('unanswered', 50, 0);
 

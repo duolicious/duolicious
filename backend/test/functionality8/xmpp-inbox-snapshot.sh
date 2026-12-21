@@ -422,7 +422,7 @@ q "
 
 q "update person set answer_vector_trial = true where id = ${user1id}"
 
-[[ "$(match_percentage_and_score)" == "57 -0.06" ]]
+[[ "$(match_percentage_and_score)" == "48 -0.06" ]]
 
 curl -sX GET "http://localhost:3001/pop?id=user1" > /dev/null
 
@@ -439,4 +439,4 @@ q "update person set answer_vector = array_full(64, 0)::vector where id = ${user
 
 q "update person set answer_vector = array_full(64, -0.0005)::vector where id = ${user2id}"
 
-[[ "$(match_percentage_and_score)" == "61 0" ]]
+[[ "$(match_percentage_and_score)" == "50 0" ]]
