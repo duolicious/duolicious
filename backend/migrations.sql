@@ -13,6 +13,11 @@
 -- from this file: init-api.sql already carries the change for fresh databases.
 
 ALTER TABLE person
-    ADD COLUMN IF NOT EXISTS answer_vector VECTOR(64) NOT NULL
-        DEFAULT array_full(64, 0),
-    ADD COLUMN IF NOT EXISTS answer_vector_sum INT[];
+    ALTER COLUMN answer_vector_sum SET DEFAULT array_full(64, 0);
+
+UPDATE person
+SET answer_vector_sum = DEFAULT
+WHERE answer_vector_sum IS NULL AND count_answers = 0;
+
+ALTER TABLE person
+    ALTER COLUMN answer_vector_sum SET NOT NULL;

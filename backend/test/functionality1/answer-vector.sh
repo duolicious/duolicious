@@ -19,14 +19,13 @@ answer_vector_sum () {
 
 zero_sum=$(q "select array_full(64, 0)")
 
-# A sum that was never built is built from every answer, then follows
-# every answer change
+# New members start at zero
+[[ "$(answer_vector_sum user1)" = "$zero_sum" ]]
+
+# Sums follow every answer change
 assume_role user1
 answer 1 true true
 answer 2 false true
-q "update person set answer_vector_sum = null where name = 'user1'"
-answer 3 true true
-jc DELETE /answer -d '{ "question_id": 3 }'
 
 assume_role user2
 answer 2 false true
