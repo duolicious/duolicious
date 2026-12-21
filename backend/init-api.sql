@@ -317,7 +317,7 @@ CREATE TABLE IF NOT EXISTS person (
     kv_look_pre INT[],
 
     answer_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
-    answer_vector_sum INT[],
+    answer_vector_sum INT[] NOT NULL DEFAULT array_full(64, 0),
     answer_vector_trial BOOLEAN NOT NULL DEFAULT FALSE,
 
     presence_score INT[] NOT NULL DEFAULT array_full(46, 0),

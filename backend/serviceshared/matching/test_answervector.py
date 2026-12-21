@@ -1,14 +1,21 @@
 import random
 import unittest
+from collections.abc import Iterable
 
 import numpy
 
 from serviceshared.matching.answervector import (
-    accumulate,
+    IntArray,
     answer_vector,
     given,
 )
 from serviceshared.matching.personality import answer_count_weight
+
+
+def accumulate(answers: Iterable[tuple[int, bool | None]]) -> IntArray:
+    return sum(
+        (given(question_id, answer) for question_id, answer in answers),
+        start=numpy.zeros(64, dtype=numpy.int64))
 
 
 class TestAnswerVector(unittest.TestCase):

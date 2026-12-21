@@ -1,5 +1,5 @@
 import os
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -15,19 +15,6 @@ IntArray = npt.NDArray[numpy.int64]
 FloatArray = npt.NDArray[numpy.float64]
 
 _ARTIFACT = os.path.join(os.path.dirname(__file__), 'answer_vector.npz')
-
-Q_ANSWERS = """
-SELECT
-    person_id,
-    question_id,
-    answer
-FROM
-    answer
-WHERE
-    person_id = ANY(%(person_ids)s)
-AND
-    answer IS NOT NULL
-"""
 
 Q_GET_SUM = """
 SELECT
@@ -84,13 +71,6 @@ def given(question_id: int, answer: bool | None) -> IntArray:
     return (weights.given_yes if answer else weights.given_no)[row]
 
 
-def accumulate(answers: Iterable[tuple[int, bool | None]]) -> IntArray:
-    total = _zero()
-    for question_id, answer in answers:
-        total = total + given(question_id, answer)
-    return total
-
-
 def answer_vector(
     total: Sequence[int] | IntArray,
     count_answers: int,
@@ -102,18 +82,6 @@ def answer_vector(
         return numpy.zeros(len(weights.bias))
     e = s / length + weights.bias
     return e / numpy.linalg.norm(e) * answer_count_weight(count_answers)
-
-
-def _row(
-    person_id: int,
-    total: IntArray,
-    count_answers: int,
-) -> dict[str, object]:
-    return dict(
-        person_id=person_id,
-        answer_vector=Vector(answer_vector(total, count_answers)),
-        answer_vector_sum=total.tolist(),
-    )
 
 
 class _AnswerVectorModel:
@@ -139,23 +107,19 @@ class _AnswerVectorModel:
             return
 
         person = await tx.require_one(Q_GET_SUM, dict(person_id=person_id))
-        stored = person['answer_vector_sum']
+        total = numpy.array(person['answer_vector_sum'], dtype=numpy.int64)
+        for change in changes:
+            total = (
+                total
+                + given(change.key, change.new)
+                - given(change.key, change.old))
 
-        if stored is None:
-            await tx.execute(Q_ANSWERS, dict(person_ids=[person_id]))
-            total = accumulate(
-                (row['question_id'], row['answer'])
-                for row in await tx.fetchall())
-        else:
-            total = numpy.array(stored, dtype=numpy.int64)
-            for change in changes:
-                total = (
-                    total
-                    + given(change.key, change.new)
-                    - given(change.key, change.old))
-
-        await tx.execute(
-            Q_SET, _row(person_id, total, person['count_answers']))
+        await tx.execute(Q_SET, dict(
+            person_id=person_id,
+            answer_vector=Vector(
+                answer_vector(total, person['count_answers'])),
+            answer_vector_sum=total.tolist(),
+        ))
 
 
 MODEL = _AnswerVectorModel()
