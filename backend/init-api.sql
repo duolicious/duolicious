@@ -31,12 +31,15 @@ RETURNS SMALLINT AS $$
         100 * (1 + CASE
             WHEN NOT answer_vector_trial
             THEN -(personality_1 <#> personality_2)
-            WHEN answer_vector_1 <#> answer_vector_2 = 0
-            THEN 0
-            ELSE tanh(GREATEST(
-                0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2),
-                0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2)
-            ))
+            WHEN answer_vector_1 <#> answer_vector_2 > 0
+            THEN LEAST(
+                -0.64 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
+            )
+            ELSE LEAST(
+                -3.37 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
+            )
         END) / 2
     )::SMALLINT;
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;

@@ -32,9 +32,9 @@ personality_percentage=$(q "
   where name = 'user1'")
 
 opposite_percentage=$(q "
-  select clamp(0, 99, 50 * (1 + tanh(greatest(
-    0.23 - 1.39 * vector_norm(answer_vector) ^ 2,
-    0.14 - 2.76 * vector_norm(answer_vector) ^ 2))))::smallint
+  select clamp(0, 99, 50 * (1 + least(
+    -0.64 * vector_norm(answer_vector) ^ 2,
+    tanh(0.23 - 1.39 * vector_norm(answer_vector) ^ 2))))::smallint
   from person
   where name = 'user1'")
 
@@ -74,14 +74,16 @@ q "update person set answer_vector_trial = true where name = 'user1'"
 [[ "$(search_names)" = "user3 user2" ]]
 [[ "$(profile_percentage "$user3_uuid")" = 50 ]]
 
-# A slightly dissimilar member shows a higher percentage than a member with no
-# answers, but still ranks below them
+# A slightly dissimilar member shows a lower percentage than a member with no
+# answers, and ranks below them
 q "
   update person
   set answer_vector = array(
     select x * 0.1 from unnest(answer_vector::real[]) as x)::vector
   where name = 'user2'"
 
-[[ "$(profile_percentage "$user2_uuid")" -gt 50 ]]
+slight_percentage=$(profile_percentage "$user2_uuid")
+[[ "$slight_percentage" -lt 50 ]]
+[[ "$slight_percentage" -gt "$opposite_percentage" ]]
 [[ "$(search_names)" = "user3 user2" ]]
 [[ "$(quiz_name)" = user3 ]]
