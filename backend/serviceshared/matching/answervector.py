@@ -20,8 +20,6 @@ FloatArray = npt.NDArray[numpy.float64]
 
 _ARTIFACT = os.path.join(os.path.dirname(__file__), 'answer_vector.npz')
 
-_BACKFILL_BATCH = 1000
-
 Q_ANSWERS = """
 SELECT
     person_id,
@@ -184,14 +182,14 @@ class _AnswerVectorModel:
 MODEL = _AnswerVectorModel()
 
 
-async def backfill() -> None:
+async def backfill(batch_size: int) -> None:
     after_id = 0
     filled = 0
     while True:
         async with api_tx('READ COMMITTED') as tx:
             await tx.execute(
                 Q_BACKFILL_BATCH,
-                dict(after_id=after_id, limit=_BACKFILL_BATCH))
+                dict(after_id=after_id, limit=batch_size))
             count_answers = {
                 row['id']: row['count_answers'] for row in await tx.fetchall()}
             person_ids = list(count_answers)
