@@ -165,7 +165,6 @@ services:
       DUO_REPORT_EMAIL: duolicious@example.com 20 a@example.com 0
 
       DUO_CRON_PROFILE_REPORTER_POLL_SECONDS: 1
-      DUO_CRON_ANSWER_VECTOR_POLL_SECONDS: 1
 
       DUO_DB_HOST: postgres
       DUO_DB_PORT: 5432
