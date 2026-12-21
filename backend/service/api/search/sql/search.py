@@ -747,7 +747,11 @@ Q_QUIZ_SEARCH = _cached_search(f"""
                 {_HAS_PHOTO}
         END DESC,
 
-        match_percentage DESC
+        CASE
+            WHEN (SELECT answer_vector_trial FROM searcher)
+            THEN answer_vector <#> (SELECT answer_vector FROM searcher)
+            ELSE personality <#> (SELECT personality FROM searcher)
+        END
     LIMIT
         %(n)s
 """)

@@ -27,10 +27,15 @@ RETURNS SMALLINT AS $$
     SELECT CLAMP(
         0,
         99,
-        100 * (1 - CASE
-            WHEN answer_vector_trial
-            THEN answer_vector_1 <#> answer_vector_2
-            ELSE personality_1 <#> personality_2
+        100 * (1 + CASE
+            WHEN NOT answer_vector_trial
+            THEN -(personality_1 <#> personality_2)
+            WHEN answer_vector_1 <#> answer_vector_2 = 0
+            THEN 0
+            ELSE tanh(GREATEST(
+                0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2),
+                0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2)
+            ))
         END) / 2
     )::SMALLINT;
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
