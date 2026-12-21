@@ -121,7 +121,7 @@ describe('sortConversations', () => {
       .toEqual(['high', 'low', 'unscored90', 'unscored50', 'filtered']);
   });
 
-  it('orders intros by their unrounded match, not the displayed one', () => {
+  it('orders intros by their match score, not the displayed percentage', () => {
     const matched = (
       name: string,
       percentage: number,
@@ -131,10 +131,10 @@ describe('sortConversations', () => {
       name, percentage, new Date(timestamp), true, false, null, score);
 
     const matchedIntros = [
-      matched('dissimilar', 57, -0.064, 4000),
+      matched('dissimilar', 57, -0.06, 4000),
       matched('unanswered', 50, 0, 3000),
-      matched('good', 97, 0.601, 2000),
-      matched('better', 97, 0.602, 1000),
+      matched('good', 97, 0.6, 2000),
+      matched('better', 97, 0.61, 1000),
     ];
     const best = ['better', 'good', 'unanswered', 'dissimilar'];
 
@@ -176,9 +176,9 @@ describe('intros from the server', () => {
   afterEach(() => notify<Inbox | null>('inbox', null));
 
   it('are ordered by match score', () => {
-    receive('better', 97, 0.602);
-    receive('dissimilar', 57, -0.064);
-    receive('good', 97, 0.601);
+    receive('better', 97, 0.61);
+    receive('dissimilar', 57, -0.06);
+    receive('good', 97, 0.6);
     receive('unanswered', 50, 0);
 
     expect(bestFirst()).toEqual(

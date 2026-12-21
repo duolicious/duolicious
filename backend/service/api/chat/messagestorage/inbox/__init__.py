@@ -100,11 +100,11 @@ WITH viewer AS (
             viewer.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,
-        -CASE
+        ROUND(-CASE
             WHEN viewer.answer_vector_trial
             THEN viewer.answer_vector <#> prospect.answer_vector
             ELSE viewer.personality <#> prospect.personality
-        END AS match_score,
+        END::NUMERIC, 2)::FLOAT AS match_score,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE

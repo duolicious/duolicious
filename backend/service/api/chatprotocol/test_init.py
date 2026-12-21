@@ -78,7 +78,7 @@ _INBOX_CONVERSATION: InboxConversation = {
     'url_slug': 'some-slug',
     'name': 'Alé & <co>',
     'match_percentage': 50,
-    'match_score': 0.0123,
+    'match_score': 0.01,
     'image_uuid': None,
     'image_blurhash': None,
     'is_verified': False,

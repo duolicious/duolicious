@@ -400,11 +400,11 @@ snapshot_timestamp=$(query_inbox_snapshot user1 \
   || { echo "Snapshot timestamp '$snapshot_timestamp' != stamp '$delivered_stamp'"; exit 1; }
 
 
-echo "The match score is the unrounded match that the viewer's search sorts by"
+echo "The match score is the match that the viewer's search sorts by, to two decimals"
 
 match_percentage_and_score () {
   query_inbox_snapshot user1 | snapshot_conversations \
-    | jq -r '.[0] | "\(.match_percentage) \(.match_score * 1000 | round)"'
+    | jq -r '.[0] | "\(.match_percentage) \(.match_score)"'
 }
 
 q "
@@ -418,12 +418,25 @@ q "
     answer_vector = array_full(64, -0.01)::vector
   where id = ${user2id}"
 
-[[ "$(match_percentage_and_score)" == "52 47" ]]
+[[ "$(match_percentage_and_score)" == "52 0.05" ]]
 
 q "update person set answer_vector_trial = true where id = ${user1id}"
 
-[[ "$(match_percentage_and_score)" == "57 -64" ]]
+[[ "$(match_percentage_and_score)" == "57 -0.06" ]]
+
+curl -sX GET "http://localhost:3001/pop?id=user1" > /dev/null
+
+send_message_as user2 "$user2uuid" "$user1uuid" "scored message"
+
+entry_score=$(curl -sX GET "http://localhost:3001/pop?id=user1" \
+  | jq -s -r '[.[] | .duo_inbox_entry | select(. != null)][0].match_score')
+
+[[ "$entry_score" == "-0.06" ]]
 
 q "update person set answer_vector = array_full(64, 0)::vector where id = ${user2id}"
 
 [[ "$(match_percentage_and_score)" == "50 0" ]]
+
+q "update person set answer_vector = array_full(64, -0.0005)::vector where id = ${user2id}"
+
+[[ "$(match_percentage_and_score)" == "61 0" ]]
