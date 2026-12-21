@@ -64,7 +64,7 @@ gender: Other
 ip_addresses:
   172.18.0.1: null
 location: New York, New York, United States
-moderation: shadow banned
+moderation: age verification required
 name: user2
 occupation: null
 photo_deletion_links: []

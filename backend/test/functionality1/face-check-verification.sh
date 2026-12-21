@@ -490,15 +490,14 @@ EOF
 )"
 
   [[ "$(q "select age_verified_at is not null from person where name = 'user1'")" == t ]]
+  [[ "$(q "select age_verification_required_at is null from person where name = 'user1'")" == t ]]
 }
 
 test_age_verified_skips_age_check () {
   setup
   assume_role user1
 
-  q "update person
-     set age_verified_at = now(), age_verification_required_at = now()
-     where name = 'user1'"
+  q "update person set age_verified_at = now() where name = 'user1'"
 
   look_underage
 

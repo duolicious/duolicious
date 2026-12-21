@@ -82,7 +82,8 @@ _Q_BACKFILL_AGE_VERIFIED = """
 UPDATE
     person
 SET
-    age_verified_at = now()
+    age_verified_at = now(),
+    age_verification_required_at = NULL
 FROM
     verification_job
 WHERE

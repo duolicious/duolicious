@@ -48,6 +48,11 @@ from serviceshared.antiabuse.lodgereport.constants import EmailEntry
 
 logger = logging.getLogger(__name__)
 
+SHADOW_BANNED_VIOLATIONS: frozenset[Violation] = frozenset({
+    'asking for money',
+    'offering money',
+})
+
 
 def _repack_last_messages_in_place(
     last_messages: list[dict[str, object]],
@@ -359,9 +364,9 @@ async def _automod_shadow_ban(
     tx: Tx,
     object_uuid: str,
     reason: str,
-    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> list[int]:
-    if source == 'profile reporter':
+    if SHADOW_BANNED_VIOLATIONS.intersection(violations):
         return await shadow_ban(tx, object_uuid, 'model')
 
     if not reason:
@@ -398,7 +403,7 @@ async def _automod_require_verification(
     source: ReportSource,
     violations: Sequence[Violation],
 ) -> None:
-    if source != 'member report' or trustworthy_report is None:
+    if trustworthy_report is None:
         return
 
     person_id = row_int(trustworthy_report, 'object_person_id')
@@ -425,6 +430,7 @@ async def skip_by_uuid(
         object_uuid=object_uuid,
         reported=bool(reason),
         report_reason=reason or '',
+        source=source,
     )
 
     async with api_tx('READ COMMITTED') as tx:
@@ -432,7 +438,8 @@ async def skip_by_uuid(
         await _automod_require_verification(
             tx, await tx.fetchone(), source, violations)
 
-        banned_ids = await _automod_shadow_ban(tx, object_uuid, reason, source)
+        banned_ids = await _automod_shadow_ban(
+            tx, object_uuid, reason, violations)
 
     await count_network_activity('shadow_bans', banned_ids)
 

@@ -55,10 +55,7 @@ async def _verify(
             challenge_age=challenge_age,
         )
 
-    if (
-        verification_job.age_verification_required and
-        not verification_job.age_verified
-    ):
+    if verification_job.age_verification_required:
         return failure(V_UPDATE_APP, '')
 
     return await verify(

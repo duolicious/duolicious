@@ -289,7 +289,9 @@ user3_sends id6 '{
 
 echo "user 3 passed the age check"
 
-q "update person set age_verified_at = now() where name = 'user3'"
+q "update person
+   set age_verified_at = now(), age_verification_required_at = null
+   where name = 'user3'"
 sleep 4
 
 user3_sends id7 '{ "duo_message_delivered": { "@id": "id7" } }'

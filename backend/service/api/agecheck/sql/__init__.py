@@ -51,7 +51,8 @@ WITH finished_job AS (
 UPDATE
     person
 SET
-    age_verified_at = now()
+    age_verified_at = now(),
+    age_verification_required_at = NULL
 FROM
     finished_job
 WHERE

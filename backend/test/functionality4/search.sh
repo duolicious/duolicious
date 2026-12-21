@@ -396,7 +396,12 @@ test_verification_required () {
 
   assert_search_names '' 10 0
 
-  q "update person set age_verified_at = now() where name = 'user2'"
+  q "
+  update person
+  set
+    age_verified_at = now(),
+    age_verification_required_at = null
+  where name = 'user2'"
 
   assert_search_names 'user2' 10 0
 }

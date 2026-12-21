@@ -254,7 +254,6 @@ SELECT
         WHEN shadow_banned_at IS NOT NULL
         THEN 'shadow banned'
         WHEN age_verification_required_at IS NOT NULL
-        AND age_verified_at IS NULL
         THEN 'age verification required'
         WHEN automod_required_verification_level_id > 1
         THEN 'verification required'
@@ -288,6 +287,8 @@ WITH subject_person_id AS (
 ), verification_report AS (
     SELECT
         (
+            %(source)s::report_source <> 'member report'
+        OR
             reporter.sign_up_time < now() - interval '1 month'
         AND
             reporter.verification_level_id >= 3

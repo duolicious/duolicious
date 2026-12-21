@@ -271,11 +271,7 @@ def verification_requirements_met_sql(person: str) -> str:
             {person}.verification_level_id >=
                 {required_verification_level_sql(person)}
         AND
-            (
-                {person}.age_verification_required_at IS NULL
-            OR
-                {person}.age_verified_at IS NOT NULL
-            )
+            {person}.age_verification_required_at IS NULL
         )
     """
 
