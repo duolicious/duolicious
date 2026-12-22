@@ -12,7 +12,7 @@ import random
 import time
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.lodgereport import skip_and_report
 from serviceshared.antiabuse.sql import Violation
 import logging
 
@@ -147,7 +147,7 @@ async def moderate(bio: Bio) -> None:
     logger.info(f"{bio.object_uuid} violations: {violations}")
 
     if violations:
-        await skip_by_uuid(
+        await skip_and_report(
             subject_uuid=bio.subject_uuid,
             object_uuid=bio.object_uuid,
             reason=f"Automatically lodged report: {', '.join(violations)}",

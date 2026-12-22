@@ -320,20 +320,6 @@ def claimed_violations(reason: str) -> list[Violation]:
     return [violation for violation, is_claimed in claims.items() if is_claimed]
 
 
-def _should_shadow_ban(
-    has_gold: bool,
-    trustworthy_report_reasons: list[str],
-) -> bool:
-    if has_gold:
-        return False
-
-    bot_report_count = sum(
-        1 for reason in trustworthy_report_reasons if is_bot_report(reason)
-    )
-
-    return bot_report_count >= SHADOW_BAN_REPORT_THRESHOLD
-
-
 async def shadow_ban(
     tx: Tx,
     object_uuid: str,
@@ -346,38 +332,72 @@ async def shadow_ban(
     return [row['id'] for row in await cur.fetchall()]
 
 
+async def _bot_reports_warrant_shadow_ban(tx: Tx, object_uuid: str) -> bool:
+    row = await tx.require_one(
+        Q_TRUSTWORTHY_REPORTS, dict(object_uuid=object_uuid))
+
+    bot_report_count = sum(
+        is_bot_report(reason)
+        for reason in row_str_list(row, 'trustworthy_report_reasons')
+    )
+
+    return (
+        not row_bool(row, 'has_gold')
+        and bot_report_count >= SHADOW_BAN_REPORT_THRESHOLD
+    )
+
+
 async def _automod_shadow_ban(
     tx: Tx,
     object_uuid: str,
-    reason: str,
     source: ReportSource,
 ) -> list[int]:
     if source == 'profile reporter':
         return await shadow_ban(tx, object_uuid, 'model')
 
-    if not reason:
-        return []
+    if await _bot_reports_warrant_shadow_ban(tx, object_uuid):
+        return await shadow_ban(tx, object_uuid, 'human')
 
-    row = await tx.require_one(
-        Q_TRUSTWORTHY_REPORTS,
-        params=dict(object_uuid=object_uuid),
-    )
-
-    has_enough_bot_reports = _should_shadow_ban(
-        has_gold=row_bool(row, 'has_gold'),
-        trustworthy_report_reasons=row_str_list(
-            row,
-            'trustworthy_report_reasons',
-        ),
-    )
-
-    if not has_enough_bot_reports:
-        return []
-
-    return await shadow_ban(tx, object_uuid, 'human')
+    return []
 
 
-async def skip_by_uuid(
+async def _automod_require_verification(
+    tx: Tx,
+    subject_uuid: str,
+    object_uuid: str,
+    source: ReportSource,
+    violations: Sequence[Violation],
+) -> None:
+    if source != 'member report':
+        return
+
+    await tx.execute(Q_REQUIRE_VERIFICATION, dict(
+        subject_uuid=subject_uuid,
+        object_uuid=object_uuid,
+        violations=list(violations),
+    ))
+
+
+async def _insert_skipped(
+    tx: Tx,
+    subject_uuid: str,
+    object_uuid: str,
+    report_reason: str = '',
+) -> None:
+    await tx.execute(Q_INSERT_SKIPPED, dict(
+        subject_uuid=subject_uuid,
+        object_uuid=object_uuid,
+        reported=bool(report_reason),
+        report_reason=report_reason,
+    ))
+
+
+async def skip(subject_uuid: str, object_uuid: str) -> None:
+    async with api_tx('READ COMMITTED') as tx:
+        await _insert_skipped(tx, subject_uuid, object_uuid)
+
+
+async def skip_and_report(
     subject_uuid: str,
     object_uuid: str,
     reason: str,
@@ -386,31 +406,20 @@ async def skip_by_uuid(
     messages: list[dict[str, object]] | None = None,
     other_uuid: str | None = None,
 ) -> None:
-    params = dict(
-        subject_uuid=subject_uuid,
-        object_uuid=object_uuid,
-        reported=bool(reason),
-        report_reason=reason or '',
-        violations=list(violations),
-    )
-
     async with api_tx('READ COMMITTED') as tx:
-        await tx.execute(Q_INSERT_SKIPPED, params=params)
-
-        if source == 'member report':
-            await tx.execute(Q_REQUIRE_VERIFICATION, params=params)
-
-        banned_ids = await _automod_shadow_ban(tx, object_uuid, reason, source)
+        await _insert_skipped(tx, subject_uuid, object_uuid, reason)
+        await _automod_require_verification(
+            tx, subject_uuid, object_uuid, source, violations)
+        banned_ids = await _automod_shadow_ban(tx, object_uuid, source)
 
     await count_network_activity('shadow_bans', banned_ids)
 
-    if reason:
-        await lodge_report(
-            subject_uuid=subject_uuid,
-            object_uuid=object_uuid,
-            reason=reason,
-            source=source,
-            violations=violations,
-            messages=messages,
-            other_uuid=other_uuid,
-        )
+    await lodge_report(
+        subject_uuid=subject_uuid,
+        object_uuid=object_uuid,
+        reason=reason,
+        source=source,
+        violations=violations,
+        messages=messages,
+        other_uuid=other_uuid,
+    )

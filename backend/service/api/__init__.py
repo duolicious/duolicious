@@ -30,7 +30,8 @@ from service.api import satisfactionsurvey
 from service.api import search
 from serviceshared.antiabuse.lodgereport import (
     claimed_violations,
-    skip_by_uuid,
+    skip,
+    skip_and_report,
 )
 from service.api.auth import apple_oauth, discord_oauth, spotify_oauth
 from service.api.gold import paypal, revenuecat
@@ -310,15 +311,20 @@ async def post_skip_by_uuid(
     req: t.PostSkip = Body(default_factory=t.PostSkip),
     s: t.SessionInfo = Depends(session()),
 ) -> object:
-    if req.report_reason:
-        await check_ip_and_account(request, report_rate_limit, scope="report")
+    person_uuid = string(s.person_uuid, 'person_uuid')
 
-    await skip_by_uuid(
-        subject_uuid=string(s.person_uuid, 'person_uuid'),
+    if not req.report_reason:
+        await skip(person_uuid, prospect_uuid)
+        return None
+
+    await check_ip_and_account(request, report_rate_limit, scope="report")
+
+    await skip_and_report(
+        subject_uuid=person_uuid,
         object_uuid=prospect_uuid,
-        reason=req.report_reason or '',
+        reason=req.report_reason,
         source='member report',
-        violations=claimed_violations(req.report_reason or ''),
+        violations=claimed_violations(req.report_reason),
     )
     return None
 
