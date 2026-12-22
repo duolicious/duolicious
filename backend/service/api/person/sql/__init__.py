@@ -89,65 +89,48 @@ visible_prospect AS (
 )
 """
 
-Q_SELECT_PERSONALITY = f"""
+Q_SELECT_TRAITS = f"""
 WITH {_VISIBLE_PROSPECT_CTE}
 SELECT
+    trait.id,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN 'Extraversion'
         ELSE trait.name
-    END                               AS trait_name,
+    END               AS trait_name,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN NULL
         ELSE trait.min_label
-    END                               AS trait_min_label,
+    END               AS trait_min_label,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN NULL
         ELSE trait.max_label
-    END                               AS trait_max_label,
-    trait.description                 AS trait_description,
-    ROUND(100 * person_trait.ratio)   AS person_percentage,
-    prospect_trait.name               AS prospect_name,
-    ROUND(100 * prospect_trait.ratio) AS prospect_percentage
+    END               AS trait_max_label,
+    trait.description AS trait_description
 FROM
     trait
-LEFT JOIN
-    (
-        SELECT
-            (trait_ratio(presence_score, absence_score, 5000)).*
-        FROM
-            person
-        WHERE
-            id = %(person_id)s
-    ) AS person_trait
+JOIN
+    trait_topic
 ON
-    person_trait.trait_id = trait.id
-LEFT JOIN
-    (
-        SELECT
-            id,
-            name,
-            (trait_ratio(presence_score, absence_score, 5000)).*
-        FROM person
-        WHERE id = %(prospect_person_id)s
-    ) AS prospect_trait
-ON
-    prospect_trait.trait_id = trait.id
+    trait_topic.trait_id = trait.id
 WHERE
-    trait.id IN (
-        SELECT trait_id
-        FROM trait_topic
-        WHERE
-            trait_topic.name = %(topic)s OR
-            %(topic)s::TEXT IS NULL
-    )
+    trait_topic.name = %(topic)s
 AND
     EXISTS (SELECT 1 FROM visible_prospect)
-ORDER BY
-    COALESCE(prospect_trait.ratio, 0) DESC,
-    trait_name ASC
+"""
+
+Q_SELECT_ANSWER_VECTORS = """
+SELECT
+    id,
+    name,
+    answer_vector,
+    count_answers
+FROM
+    person
+WHERE
+    id IN (%(person_id)s, %(prospect_person_id)s)
 """
 
 # Reactivation/sign-in metadata bumps shared by `/check-otp` and the

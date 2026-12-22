@@ -1314,7 +1314,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Equity/Meritocracy',
-    'Measures a person''s preference for a system that rewards individuals based on their abilities and achievements versus a system that prioritizes fairness and equal opportunities for everyone.',
+    'Measures a person''s preference for a system that prioritizes fairness and equal opportunities for everyone versus a system that rewards individuals based on their abilities and achievements.',
     'Equity',
     'Meritocracy'
 ) ON CONFLICT (name) DO NOTHING;
@@ -1398,7 +1398,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Non-interventionism/Interventionism',
-    'Measures a person''s preference for an active foreign policy with military and diplomatic interventions versus a non-interventionist approach that emphasizes diplomacy and trade.',
+    'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.',
     'Non-interventionism',
     'Interventionism'
 ) ON CONFLICT (name) DO NOTHING;

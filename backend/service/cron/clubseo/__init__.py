@@ -1,5 +1,6 @@
 from serviceshared.constants import MAX_LLM_PROMPT_ANSWERS
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, row_vector
+from serviceshared.matching.traits import MIN_ANSWERS, trait_percentiles
 from service.cron.cronutil import log_stacktrace, MAX_RANDOM_START_DELAY
 from serviceshared.util import is_offpeak
 from serviceshared.util.coerce import (
@@ -10,6 +11,7 @@ from serviceshared.util.coerce import (
 )
 from service.cron.clubseo.sql import (
     Q_CLUB_STATS_BATCH,
+    Q_CLUB_STATS_PERSONALITY,
     Q_CLUB_TOP_ANSWERS_BATCH,
     Q_CLUB_SEO_NEXT_REFRESH,
     Q_CLUB_SEO_TOUCH,
@@ -17,6 +19,7 @@ from service.cron.clubseo.sql import (
     Q_CLUB_SEO_MARK_ATTEMPTED,
 )
 from openai import AsyncOpenAI
+from pgvector import Vector
 import asyncio
 import hashlib
 import json
@@ -44,6 +47,15 @@ logger = logging.getLogger(__name__)
 _openai_client = AsyncOpenAI() if not CLUB_SEO_MOCK_DESCRIPTION else None
 
 
+def club_trait_scores(average_answer_vector: Vector) -> dict[int, int]:
+    """Where a club's average member sits on each trait: -100 is the lowest
+    of everyone, 0 is the middle and 100 is the highest."""
+    percentiles = trait_percentiles(average_answer_vector, MIN_ANSWERS)
+    return {
+        trait_id: 2 * percentile - 100
+        for trait_id, percentile in percentiles.items()}
+
+
 async def refresh_club_stats_once() -> None:
     if not is_offpeak(OFFPEAK_MAX_LOAD_PCT, 'refresh_club_stats_once'):
         return
@@ -54,10 +66,17 @@ async def refresh_club_stats_once() -> None:
             batch_size=CLUB_STATS_BATCH_SIZE,
             max_age_days=CLUB_STATS_MAX_AGE_DAYS,
         ))
-        row = await cur.fetchone()
+        rows = await cur.fetchall()
+        await tx.executemany(Q_CLUB_STATS_PERSONALITY, [
+            dict(
+                club_name=row['club_name'],
+                scores=json.dumps(club_trait_scores(
+                    row_vector(row, 'answer_vector'))),
+            )
+            for row in rows if row['answer_vector'] is not None])
 
-    if row and row['upserted_count']:
-        logger.info(f"club_stats: recomputed {row['upserted_count']} clubs")
+    if rows:
+        logger.info(f"club_stats: recomputed {len(rows)} clubs")
 
 
 async def refresh_club_stats_forever() -> None:
