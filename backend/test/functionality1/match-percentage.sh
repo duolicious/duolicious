@@ -17,7 +17,6 @@ q "delete from club"
 q "
   update person
   set
-    personality = user1.personality,
     answer_vector = array(
       select -x from unnest(user1.answer_vector::real[]) as x)::vector
   from person as user1
@@ -25,11 +24,6 @@ q "
 
 user2_uuid=$(q "select uuid from person where name = 'user2'")
 user3_uuid=$(q "select uuid from person where name = 'user3'")
-
-personality_percentage=$(q "
-  select clamp(0, 99, 100 * (1 + vector_norm(personality) ^ 2) / 2)::smallint
-  from person
-  where name = 'user1'")
 
 opposite_percentage=$(q "
   select clamp(0, 99, 50 * (1 + least(
@@ -60,35 +54,6 @@ quiz_name () {
 }
 
 assume_role user1
-
-# New members see the answer vector's percentages
-[[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]
-
-# Members who signed up before the answer vector still see the personality
-# model's
-q "update person set answer_vector_trial = false where name = 'user1'"
-
-[[ "$(profile_percentage "$user2_uuid")" = "$personality_percentage" ]]
-[[ "$(search_percentage user2)" = "$personality_percentage" ]]
-[[ "$(search_names)" = "user2 user3" ]]
-
-# Their percentages move to the answer vector's over a week
-q "update answer_vector_blend set started_at = now() - interval '3.5 days'"
-
-halfway_percentage=$(profile_percentage "$user2_uuid")
-(( halfway_percentage * 2 - personality_percentage - opposite_percentage <= 1 ))
-(( halfway_percentage * 2 - personality_percentage - opposite_percentage >= -1 ))
-[[ "$(search_percentage user2)" = "$halfway_percentage" ]]
-
-q "update answer_vector_blend set started_at = now() - interval '8 days'"
-
-[[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]
-[[ "$(search_names)" = "user3 user2" ]]
-
-q "update answer_vector_blend set started_at = now()"
-
-# Members in the trial see the answer vector's
-q "update person set answer_vector_trial = true where name = 'user1'"
 
 [[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]
 [[ "$(search_percentage user2)" = "$opposite_percentage" ]]

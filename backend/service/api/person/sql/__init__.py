@@ -692,9 +692,6 @@ SELECT
         -- frontend hides the donut.
         SELECT
             match_percentage(
-                answer_vector_weight(viewer.answer_vector_trial),
-                viewer.personality,
-                prospect.personality,
                 viewer.answer_vector,
                 prospect.answer_vector
             )

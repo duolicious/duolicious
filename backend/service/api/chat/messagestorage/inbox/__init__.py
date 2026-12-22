@@ -56,9 +56,7 @@ def _q_inbox_snapshot(
 WITH viewer AS (
     SELECT
         id,
-        personality,
-        answer_vector,
-        answer_vector_weight(answer_vector_trial) AS answer_vector_weight
+        answer_vector
     FROM
         person
     WHERE
@@ -94,18 +92,12 @@ WITH viewer AS (
         photo.uuid AS image_uuid,
         photo.blurhash AS image_blurhash,
         match_percentage(
-            viewer.answer_vector_weight,
-            viewer.personality,
-            prospect.personality,
             viewer.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,
-        ROUND((
-            (viewer.answer_vector_weight - 1)
-                * (viewer.personality <#> prospect.personality)
-            - viewer.answer_vector_weight
-                * (viewer.answer_vector <#> prospect.answer_vector)
-        )::NUMERIC, 2)::FLOAT AS match_score,
+        ROUND(
+            -(viewer.answer_vector <#> prospect.answer_vector)::NUMERIC, 2
+        )::FLOAT AS match_score,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE

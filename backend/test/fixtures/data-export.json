@@ -2297,7 +2297,6 @@
         "chats_notification": 1,
         "long_distance_name": "Unanswered",
         "verified_ethnicity": false,
-        "answer_vector_trial": false,
         "intros_notification": 2,
         "show_my_location_id": 1,
         "show_my_looking_for": true,
