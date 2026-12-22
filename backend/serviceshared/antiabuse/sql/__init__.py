@@ -301,7 +301,7 @@ ORDER BY
     (id = (SELECT id FROM object_person_id)) ASC
 """
 
-Q_INSERT_SKIPPED = f"""
+Q_INSERT_SKIPPED = """
 WITH subject_person_id AS (
     SELECT
         id
@@ -316,43 +316,44 @@ WITH subject_person_id AS (
         person
     WHERE
         uuid = uuid_or_null(%(object_uuid)s::TEXT)
-), verification_report AS (
-    SELECT
-        {is_trustworthy_reporter_sql('reporter')} AS is_trustworthy
-    FROM
-        person AS reporter
-    WHERE
-        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-), q1 AS (
-    INSERT INTO skipped (
-        subject_person_id,
-        object_person_id,
-        reported,
-        report_reason
-    ) VALUES (
-        (SELECT id FROM subject_person_id),
-        (SELECT id FROM object_person_id),
-        %(reported)s,
-        %(report_reason)s
-    ) ON CONFLICT DO NOTHING
 )
+INSERT INTO skipped (
+    subject_person_id,
+    object_person_id,
+    reported,
+    report_reason
+) VALUES (
+    (SELECT id FROM subject_person_id),
+    (SELECT id FROM object_person_id),
+    %(reported)s,
+    %(report_reason)s
+) ON CONFLICT DO NOTHING
+"""
+
+Q_TRUSTWORTHY_REPORTER = f"""
+SELECT
+    1
+FROM
+    person
+WHERE
+    uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+AND
+    {is_trustworthy_reporter_sql('person')}
+"""
+
+Q_REQUIRE_VERIFICATION = f"""
 UPDATE
     person
 SET
     pre_automod_verification_level_id = COALESCE(
-        person.pre_automod_verification_level_id,
-        person.required_verification_level_id
+        pre_automod_verification_level_id,
+        required_verification_level_id
     ),
-    required_verification_level_id =
-        GREATEST(person.required_verification_level_id, 2)
-FROM
-    verification_report
+    required_verification_level_id = GREATEST(required_verification_level_id, 2)
 WHERE
-    verification_report.is_trustworthy
-AND
-    person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+    uuid = uuid_or_null(%(object_uuid)s::TEXT)
 AND EXISTS (
-    SELECT unnest(%(verification_violations)s::violation[])
+    SELECT unnest(%(violations)s::violation[])
     EXCEPT
     {safe_violations_sql('person.id', 'member report')}
 )
