@@ -504,11 +504,11 @@ const seeQAndAButtonChevron =
     <Ionicons style={{ fontSize: 20, color: 'white' }} name="chevron-forward"/>
   </View>;
 
-const SeeQAndAButton = ({handle, name}: {
-  handle: string,
+const SeeQAndAButton = ({urlSlug, name}: {
+  urlSlug: string,
   name: string | undefined,
 }) => {
-  const onPress = useNavigationToInDepth(handle);
+  const onPress = useNavigationToInDepth(urlSlug);
 
   return (
     <ButtonWithCenteredText
@@ -874,15 +874,16 @@ const firstOrNull = <T,>(xs: T[] | undefined): T | null | undefined =>
 const primaryPhotoBlurhash = (handle: string, data: UserData | undefined) =>
   getProspectHint(handle)?.photoBlurhash || firstOrNull(data?.photo_blurhashes);
 
-const useNavigationToInDepth = (handle: string) => {
+const useNavigationToInDepth = (urlSlug: string | undefined) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
   return useCallback(() => {
+    if (!urlSlug) return;
     navigation.navigate(
       'Prospect Profile Screen',
-      { screen: 'In-Depth', params: { personUuid: handle } },
+      { screen: 'In-Depth', params: { personUuid: urlSlug } },
     );
-  }, [navigation, handle]);
+  }, [navigation, urlSlug]);
 };
 
 const PROSPECT_PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -1067,8 +1068,8 @@ const ProspectProfile = ({
                 }
               />
               <ProspectUserDetails
-                handle={data?.url_slug ?? handle}
                 personUuid={personUuid}
+                urlSlug={data?.url_slug}
                 name={data?.name}
                 age={data?.age}
                 gender={data?.gender}
@@ -1297,8 +1298,8 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
 };
 
 const ProspectUserDetails = ({
-  handle,
   personUuid,
+  urlSlug,
   name,
   age,
   gender,
@@ -1308,8 +1309,8 @@ const ProspectUserDetails = ({
   titleColor,
   bodyColor,
 }: {
-  handle: string,
   personUuid: string | null | undefined,
+  urlSlug: string | undefined,
   name: string | undefined,
   age: number | null | undefined,
   gender: string | undefined,
@@ -1323,7 +1324,7 @@ const ProspectUserDetails = ({
 
   const metaColor = bodyColor ?? appTheme.hintColor;
 
-  const onPressDonutChart = useNavigationToInDepth(handle);
+  const onPressDonutChart = useNavigationToInDepth(urlSlug);
 
   return (
     <View
@@ -1800,7 +1801,7 @@ const Body = ({
 
         {!!data?.count_answers && !!signedInUser &&
           <SeeQAndAButton
-            handle={data.url_slug}
+            urlSlug={data.url_slug}
             name={data.name}
           />}
         {showShareAndReport &&
