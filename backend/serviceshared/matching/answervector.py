@@ -1,7 +1,6 @@
 import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy
 import numpy.typing as npt
@@ -45,8 +44,7 @@ class _Weights:
     quantum: float
 
 
-@lru_cache(maxsize=1)
-def _weights() -> _Weights:
+def _load() -> _Weights:
     with numpy.load(_ARTIFACT, allow_pickle=False) as artifact:
         return _Weights(
             row={
@@ -59,28 +57,29 @@ def _weights() -> _Weights:
         )
 
 
+_WEIGHTS = _load()
+
+
 def _zero() -> IntArray:
-    return numpy.zeros(len(_weights().bias), dtype=numpy.int64)
+    return numpy.zeros(len(_WEIGHTS.bias), dtype=numpy.int64)
 
 
 def given(question_id: int, answer: bool | None) -> IntArray:
-    weights = _weights()
-    row = weights.row.get(question_id)
+    row = _WEIGHTS.row.get(question_id)
     if row is None or answer is None:
         return _zero()
-    return (weights.given_yes if answer else weights.given_no)[row]
+    return (_WEIGHTS.given_yes if answer else _WEIGHTS.given_no)[row]
 
 
 def answer_vector(
     total: Sequence[int] | IntArray,
     count_answers: int,
 ) -> FloatArray:
-    weights = _weights()
-    s = numpy.array(total, dtype=numpy.float64) * weights.quantum
+    s = numpy.array(total, dtype=numpy.float64) * _WEIGHTS.quantum
     length = numpy.linalg.norm(s)
     if length == 0:
-        return numpy.zeros(len(weights.bias))
-    e = s / length + weights.bias
+        return numpy.zeros(len(_WEIGHTS.bias))
+    e = s / length + _WEIGHTS.bias
     return e / numpy.linalg.norm(e) * answer_count_weight(count_answers)
 
 

@@ -1,6 +1,5 @@
 import os
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy
 from pgvector import Vector
@@ -19,14 +18,16 @@ class _Weights:
     percentile: FloatArray
 
 
-@lru_cache(maxsize=1)
-def _weights() -> _Weights:
+def _load() -> _Weights:
     with numpy.load(ARTIFACT, allow_pickle=False) as artifact:
         return _Weights(
             trait_id=artifact['trait_id'].astype(numpy.int64),
             weight=artifact['weight'].astype(numpy.float64),
             percentile=artifact['percentile'].astype(numpy.float64),
         )
+
+
+_WEIGHTS = _load()
 
 
 def trait_percentiles(
@@ -38,10 +39,9 @@ def trait_percentiles(
     if count_answers < MIN_ANSWERS:
         return {}
 
-    weights = _weights()
-    scores = weights.weight @ answer_vector.to_numpy()
+    scores = _WEIGHTS.weight @ answer_vector.to_numpy()
     return {
         int(trait_id): round(float(
             numpy.interp(score, percentile, numpy.arange(101))))
         for trait_id, score, percentile
-        in zip(weights.trait_id, scores, weights.percentile)}
+        in zip(_WEIGHTS.trait_id, scores, _WEIGHTS.percentile)}
