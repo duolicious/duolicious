@@ -9,7 +9,6 @@ from pgvector import Vector
 
 from serviceshared.database.triggers import Capture, CapturedChange, Watch
 from serviceshared.database.tx import Tx
-from serviceshared.matching.personality import answer_count_weight
 
 IntArray = npt.NDArray[numpy.int64]
 FloatArray = npt.NDArray[numpy.float64]
@@ -30,7 +29,8 @@ Q_SET = """
 UPDATE person
 SET
     answer_vector     = %(answer_vector)s,
-    answer_vector_sum = %(answer_vector_sum)s
+    answer_vector_sum = %(answer_vector_sum)s,
+    count_answers     = %(count_answers)s
 WHERE
     id = %(person_id)s
 """
@@ -57,6 +57,11 @@ def _weights() -> _Weights:
             bias=artifact['bias'].astype(numpy.float64),
             quantum=float(artifact['quantum']),
         )
+
+
+def answer_count_weight(count_answers: int) -> float:
+    ll = lambda x: numpy.log(numpy.log(x + 1) + 1)
+    return float(numpy.clip(ll(count_answers) / ll(250), 0, 1))
 
 
 def _zero() -> IntArray:
@@ -117,17 +122,20 @@ class _AnswerVectorModel:
 
         person = await tx.require_one(Q_GET_SUM, dict(person_id=person_id))
         total = numpy.array(person['answer_vector_sum'], dtype=numpy.int64)
+        count_answers = person['count_answers']
         for change in changes:
             total = (
                 total
                 + given(change.key, change.new)
                 - given(change.key, change.old))
+            count_answers += (
+                (change.new is not None) - (change.old is not None))
 
         await tx.execute(Q_SET, dict(
             person_id=person_id,
-            answer_vector=Vector(
-                answer_vector(total, person['count_answers'])),
+            answer_vector=Vector(answer_vector(total, count_answers)),
             answer_vector_sum=total.tolist(),
+            count_answers=count_answers,
         ))
 
 

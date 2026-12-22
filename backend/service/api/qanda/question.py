@@ -1,17 +1,12 @@
 import os
 from serviceshared.database import api_tx
 import service.api.duotypes as t
-from questions.archetypeise_questions import load_questions
 from typing import List
 import json
 
 _categorised_question_json_file = os.path.join(
         os.path.dirname(__file__), '..', '..', '..',
         'questions', 'questions-categorised.txt')
-
-_archetypeised_question_json_file = os.path.join(
-        os.path.dirname(__file__), '..', '..', '..',
-        'questions', 'questions-archetypeised.txt')
 
 _questions_text_file = os.path.join(
         os.path.dirname(__file__), '..', '..', '..',
@@ -99,18 +94,10 @@ async def init_db() -> None:
                 """
                 INSERT INTO question (
                     question,
-                    topic,
-                    presence_given_yes,
-                    presence_given_no,
-                    absence_given_yes,
-                    absence_given_no
+                    topic
                 ) VALUES (
                     %(question)s,
-                    %(topic)s,
-                    ARRAY[]::INT[],
-                    ARRAY[]::INT[],
-                    ARRAY[]::INT[],
-                    ARRAY[]::INT[]
+                    %(topic)s
                 )
                 """,
                 [
@@ -120,90 +107,6 @@ async def init_db() -> None:
                     )
                     for question in categorised_questions["categorised"]
                 ]
-            )
-
-    archetypeised_questions = load_questions(_archetypeised_question_json_file)
-
-    async with api_tx() as tx:
-        if (await tx.require_one(
-            """
-            SELECT COUNT(*)
-            FROM question
-            WHERE presence_given_yes = ARRAY[]::INT[]
-            """
-        ))['count'] > 0:
-            await tx.execute(
-                """
-                CREATE TEMPORARY TABLE question_trait_pair (
-                    question_id SMALLSERIAL NOT NULL,
-                    trait_id SMALLSERIAL NOT NULL,
-                    presence_given_yes SMALLINT NOT NULL,
-                    presence_given_no SMALLINT NOT NULL,
-                    absence_given_yes SMALLINT NOT NULL,
-                    absence_given_no SMALLINT NOT NULL,
-                    CHECK (presence_given_yes >= 0),
-                    CHECK (presence_given_no >= 0),
-                    CHECK (absence_given_yes >= 0),
-                    CHECK (absence_given_no >= 0),
-                    PRIMARY KEY (question_id, trait_id)
-                )
-                """
-            )
-            await tx.executemany(
-                """
-                INSERT INTO question_trait_pair (
-                    question_id,
-                    trait_id,
-                    presence_given_yes,
-                    presence_given_no,
-                    absence_given_yes,
-                    absence_given_no
-                )
-                VALUES (
-                    (SELECT id FROM question WHERE question = %(question)s),
-                    (SELECT id FROM trait WHERE name = %(trait)s),
-                    %(presence_given_yes)s,
-                    %(presence_given_no)s,
-                    %(absence_given_yes)s,
-                    %(absence_given_no)s
-                );
-                """,
-                [
-                    dict(
-                        question=question.question,
-                        trait=question.trait,
-                        presence_given_yes=round(
-                            1000 * question.presence_given_yes()),
-                        presence_given_no=round(
-                            1000 * question.presence_given_no()),
-                        absence_given_yes=round(
-                            1000 * question.absence_given_yes()),
-                        absence_given_no=round(
-                            1000 * question.absence_given_no()),
-                    )
-                    for question in archetypeised_questions.archetypeised
-                ]
-            )
-            await tx.execute(
-                """
-                UPDATE question
-                SET
-                    presence_given_yes = vector.pgy,
-                    presence_given_no  = vector.pgn,
-                    absence_given_yes  = vector.agy,
-                    absence_given_no   = vector.agn
-                FROM (
-                    SELECT
-                        question_id,
-                        ARRAY_AGG(presence_given_yes ORDER BY trait_id) AS pgy,
-                        ARRAY_AGG(presence_given_no  ORDER BY trait_id) AS pgn,
-                        ARRAY_AGG(absence_given_yes  ORDER BY trait_id) AS agy,
-                        ARRAY_AGG(absence_given_no   ORDER BY trait_id) AS agn
-                    FROM question_trait_pair
-                    GROUP BY question_id
-                ) AS vector
-                WHERE vector.question_id = question.id
-                """
             )
 
 async def get_next_questions(s: t.SessionInfo, n: str, o: str) -> object:
