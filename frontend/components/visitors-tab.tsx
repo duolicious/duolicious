@@ -103,7 +103,6 @@ const VisitorsItemContent = ({
     }
   }, [dataItem.person_uuid, section]);
   const profileLink = useProfileLink(
-    dataItem.person_uuid,
     dataItem.url_slug,
     dataItem.photo_blurhash,
     dataItem.verification_required_to_view,

@@ -248,7 +248,6 @@ const IconLabel = ({
 const MemberRow = memo(({ member }: { member: ClubMember }) => {
   const { appTheme } = useAppTheme();
   const profileLink = useProfileLink(
-    member.person_uuid,
     member.url_slug,
     member.photo_blurhash,
     member.verification_required_to_view,

@@ -763,13 +763,12 @@ const Options = ({ navigation, data }: {
 
       <ButtonWithCenteredText
         onPress={() => {
-          const personUuid = data?.url_slug ?? getSignedInUser()?.personUuid;
-          if (!personUuid) return;
+          if (!data?.url_slug) return;
           navigation.navigate(
             'Prospect Profile Screen',
             {
               screen: 'Prospect Profile',
-              params: { personUuid },
+              params: { personUuid: data.url_slug },
             }
           );
         }}

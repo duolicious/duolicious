@@ -359,7 +359,7 @@ const AgeGenderLocation = ({
     notify('open-report-modal', data);
   }, [notify, name, personUuid]);
 
-  const profileLink = useProfileLink(personUuid, urlSlug, photoBlurhash, null);
+  const profileLink = useProfileLink(urlSlug, photoBlurhash, null);
 
   return (
     <View
@@ -482,7 +482,6 @@ const FeedItemJoined = ({ fields }: { fields: JoinedFields }) => {
   const { appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,
@@ -576,7 +575,6 @@ const FacepileAvatar = ({
   const { appTheme } = useAppTheme();
 
   const { onPress: navigateToProfile, link } = useProfileLink(
-    member.person_uuid,
     member.url_slug,
     member.photo_blurhash,
     null,
@@ -620,7 +618,6 @@ const ViewerFacepileAvatar = ({
   const { appTheme } = useAppTheme();
 
   const { onPress: navigateToProfile, link } = useProfileLink(
-    viewer.person_uuid,
     viewer.url_slug,
     viewer.photo_blurhash,
     null,
@@ -878,7 +875,6 @@ const FeedItemJoinedClub = ({ fields }: { fields: JoinedClubFields }) => {
   const { appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,
@@ -1096,7 +1092,6 @@ const FeedItemAnsweredQuestion = ({
   const { appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,
@@ -1255,7 +1250,6 @@ const FeedItemAddedPhoto = ({
   const { appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,
@@ -1322,7 +1316,6 @@ const FeedItemAddedVoiceBio = ({
   const { appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,
@@ -1385,7 +1378,6 @@ const FeedItemUpdatedBio = ({
   const { appThemeName, appTheme } = useAppTheme();
 
   const { onPress } = useProfileLink(
-    fields.person_uuid,
     fields.url_slug,
     fields.photo_blurhash,
     null,

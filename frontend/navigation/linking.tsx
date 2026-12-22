@@ -8,7 +8,7 @@ import {
   getPathFromState as rnGetPathFromState,
   getStateFromPath as rnGetStateFromPath,
 } from '@react-navigation/native';
-import { UUID_REGEX_SOURCE, isUuid } from '../util/util';
+import { isUuid } from '../util/util';
 import { getSignedInUser, isWebLoggedOut } from '../events/signed-in-user';
 import { BannerTarget } from '../events/sign-up-banner';
 import { DEEP_LINK_HOSTNAME } from '../env/env';
@@ -196,8 +196,8 @@ const homeConfig: PathConfig<HomeParamList> = {
 
 const prospectConfig: PathConfig<ProspectParamList> = {
   screens: {
-    'Prospect Profile': `:personUuid(${UUID_REGEX_SOURCE}|${SLUG_REGEX_SOURCE})`,
-    'In-Depth': `in-depth/:personUuid(${UUID_REGEX_SOURCE}|${SLUG_REGEX_SOURCE})`,
+    'Prospect Profile': `:personUuid(${SLUG_REGEX_SOURCE})`,
+    'In-Depth': `in-depth/:personUuid(${SLUG_REGEX_SOURCE})`,
   },
 };
 
@@ -208,7 +208,7 @@ const linkingConfig: LinkingOptions<RootParamList>['config'] = {
   screens: {
     Welcome: welcomeConfig,
     Home: homeConfig,
-    'Conversation Screen': `chat/:personUuid(${UUID_REGEX_SOURCE}|${SLUG_REGEX_SOURCE})`,
+    'Conversation Screen': `chat/:personUuid(${SLUG_REGEX_SOURCE})`,
     'Prospect Profile Screen': prospectConfig,
     'Gallery Screen': 'gallery/:photoUuid',
     'Invite Screen': 'invite/:clubName',
