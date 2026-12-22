@@ -167,13 +167,9 @@ const Chart = ({name1, percentage1, name2, percentage2, ...props}: {
     throw new Error("dimensionName can't be set at the same time as minLabel or maxLabel");
   }
 
-  const clamp = (x: number, min: number, max: number) => {
-    return Math.min(max, Math.max(min, x));
-  };
-
   const labelPercentage = (percentage: number | undefined) => {
     if (percentage === undefined) return undefined;
-    if (minLabel || maxLabel) return clamp(2 * Math.abs(percentage - 50), 0, 100);
+    if (minLabel || maxLabel) return Math.max(percentage, 100 - percentage);
     return percentage;
   };
 
@@ -227,7 +223,7 @@ const Chart = ({name1, percentage1, name2, percentage2, ...props}: {
             </DefaultText>
             {(minLabel || maxLabel) &&
               <DefaultText style={{flex: 3, textAlign: 'center', color: "#666"}}>
-                0%
+                50%
               </DefaultText>
             }
             {!minLabel && !maxLabel &&
@@ -291,17 +287,18 @@ const Chart = ({name1, percentage1, name2, percentage2, ...props}: {
                 <>
                   {'\n\n'}
                   A score of {percentage1}% means that
-                  about {100 - percentage1}% people on Duolicious scored higher
-                  than that, and about {percentage1}% scored lower.
+                  about {100 - percentage1}% of people on Duolicious scored
+                  higher than that, and about {percentage1}% scored lower.
                 </>
               }
-              {(minLabel && maxLabel) &&
+              {minLabel && maxLabel && percentage1 !== undefined &&
                 <>
                   {'\n\n'}
-                  A score can be 100% {minLabel.toLowerCase()}, 100% {
-                  maxLabel.toLowerCase()}, or something in between. People who
-                  score 0% have a roughly equal preference for {
-                  minLabel.toLowerCase()} and {maxLabel.toLowerCase()}.
+                  A score of {labelPercentage(percentage1)}% on the {
+                  (percentage1 < 50 ? minLabel : maxLabel).toLowerCase()} side
+                  means that about {labelPercentage(percentage1)}% of people on
+                  Duolicious scored closer to {
+                  (percentage1 < 50 ? maxLabel : minLabel).toLowerCase()}.
                 </>
               }
             </DefaultText>

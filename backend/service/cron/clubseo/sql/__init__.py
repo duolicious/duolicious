@@ -7,17 +7,11 @@ from serviceshared.constants import (
     MAX_CLUB_SAMPLE_MEMBERS,
     MAX_RELATED_CLUBS,
 )
+from serviceshared.matching.traits import MIN_ANSWERS
 
 # These live here (not in person/sql) so the cron process can run
 # them without importing person, which builds a boto3 client and
 # pulls in Flask/PIL/etc. at import time.
-#
-# Personality maths: `person.personality` is a 47-dim pgvector (46 traits
-# + 1 padding dim), unit-normalised and then scaled by an answer-count
-# weight, so each component lies in [-1, 1]. The per-trait mean across
-# members therefore also lies in [-1, 1], with +/-1 meaning every member's
-# vector points entirely along that dim. Multiplying by 100 turns that
-# into an interpretable -100..100 lean; the clamp is defence in depth.
 #
 # Lookup tables store id = 1 as "Unanswered" for every attribute except
 # `gender` (where id = 1 is the real value "Man"), so the demographic CTEs
@@ -74,7 +68,7 @@ WITH target AS MATERIALIZED (
         p.wants_kids_id,
         p.relationship_status_id,
         p.date_of_birth,
-        p.personality,
+        p.answer_vector,
         p.count_answers
     FROM
         sampled s
@@ -147,32 +141,11 @@ WITH target AS MATERIALIZED (
         HAVING COUNT(*) >= {MIN_CLUB_CELL_SIZE}
     ) b
     GROUP BY club_name
-), personality_vec AS MATERIALIZED (
-    -- pgvector's AVG aggregates element-wise; members with few answers have
-    -- shorter (answer-count-weighted) vectors and so contribute less.
-    SELECT club_name, (AVG(personality))::real[] AS arr
+), club_vector AS MATERIALIZED (
+    SELECT club_name, AVG(answer_vector) AS answer_vector
     FROM members
-    WHERE count_answers > 0
+    WHERE count_answers >= {MIN_ANSWERS}
     GROUP BY club_name
-), personality_j AS MATERIALIZED (
-    SELECT
-        pv.club_name,
-        COALESCE(
-            json_agg(
-                json_build_object(
-                    'trait',     t.name,
-                    'min_label', t.min_label,
-                    'max_label', t.max_label,
-                    'score',     GREATEST(-100, LEAST(100, ROUND((pv.arr[t.id] * 100)::numeric)::int))
-                )
-                ORDER BY t.id
-            ),
-            '[]'::json
-        ) AS j
-    FROM personality_vec pv
-    CROSS JOIN trait t
-    WHERE t.id <= 46 AND pv.arr IS NOT NULL
-    GROUP BY pv.club_name
 ), payload AS (
     SELECT
         t.name,
@@ -195,7 +168,7 @@ WITH target AS MATERIALIZED (
                 'has_kids',   COALESCE(hkj.j, '[]'::json),
                 'wants_kids', COALESCE(wkj.j, '[]'::json)
             ),
-            'personality',   COALESCE(pj.j,  '[]'::json)
+            'personality',   '[]'::json
         ) AS j
     FROM target t
     LEFT JOIN gender_j              gj  ON gj.club_name  = t.name
@@ -210,7 +183,6 @@ WITH target AS MATERIALIZED (
     LEFT JOIN exercise_j            exj ON exj.club_name = t.name
     LEFT JOIN has_kids_j            hkj ON hkj.club_name = t.name
     LEFT JOIN wants_kids_j          wkj ON wkj.club_name = t.name
-    LEFT JOIN personality_j         pj  ON pj.club_name  = t.name
 ), upserted AS (
     INSERT INTO club_stats (club_name, stats_json, computed_at)
     SELECT name, j, NOW() FROM payload
@@ -224,8 +196,40 @@ WITH target AS MATERIALIZED (
     RETURNING club_name
 )
 SELECT
-    (SELECT COUNT(*) FROM upserted) AS upserted_count,
-    (SELECT COUNT(*) FROM cleaned)  AS cleaned_count
+    upserted.club_name,
+    club_vector.answer_vector
+FROM
+    upserted
+LEFT JOIN
+    club_vector
+ON
+    club_vector.club_name = upserted.club_name
+"""
+
+Q_CLUB_STATS_PERSONALITY = """
+UPDATE
+    club_stats
+SET
+    stats_json = JSONB_SET(
+        stats_json,
+        '{personality}',
+        (
+            SELECT
+                JSONB_AGG(
+                    JSONB_BUILD_OBJECT(
+                        'trait',     trait.name,
+                        'min_label', trait.min_label,
+                        'max_label', trait.max_label,
+                        'score',     %(scores)s::JSONB -> trait.id::TEXT
+                    )
+                    ORDER BY trait.id
+                )
+            FROM
+                trait
+        )
+    )
+WHERE
+    club_name = %(club_name)s
 """
 
 # A club with no qualifying answers still gets a row (with answers_json =

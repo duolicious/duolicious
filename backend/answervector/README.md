@@ -49,3 +49,5 @@ different training runs can't be compared with each other either.
 Store the new model's sums and vectors in new columns, build them for everyone,
 and only then switch matching over to them. #2136, #2137 and #2140 did this for
 the first model.
+
+Retrain the [traits model](../traits/README.md) on the new vectors as well.
