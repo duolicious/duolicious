@@ -44,6 +44,8 @@ const SectionHeader = ({ title }: { title: string }) => {
 
   return (
     <DefaultText
+      role="heading"
+      aria-level={2}
       style={{
         fontWeight: '700',
         color: appTheme.secondaryColor,

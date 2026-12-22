@@ -413,6 +413,8 @@ const InviteScreen = ({navigation, route}: NativeStackScreenProps<RootParamList,
                 </DefaultText>
               </HeaderWithClose>
               <DefaultText
+                role="heading"
+                aria-level={2}
                 style={{
                   textAlign: 'center',
                   color: 'black',
@@ -610,6 +612,8 @@ const Hero = ({
   >
     {showTagline &&
       <DefaultText
+        role="heading"
+        aria-level={1}
         style={{
           maxWidth: 320,
           textAlign: 'center',
@@ -835,6 +839,8 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
           }}
         >
           <DefaultText
+            role="heading"
+            aria-level={2}
             style={{
               color: 'white',
               textAlign: 'center',
@@ -1019,6 +1025,8 @@ const EmailScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParamLi
           </IconButton>
           <DefaultText
             disableTheme
+            role="heading"
+            aria-level={2}
             style={{
               textAlign: 'center',
               fontWeight: '700',

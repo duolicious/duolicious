@@ -541,6 +541,8 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
           secondary={true}
         />
         <DefaultText
+          role="heading"
+          aria-level={1}
           style={{
             fontWeight: '700',
             fontSize: 20,

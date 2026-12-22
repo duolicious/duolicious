@@ -74,7 +74,9 @@ const PanelHeading = ({ og, children }: {
         </View>
       }
       <View style={styles.headingTitle}>
-        <DefaultText style={styles.headingText}>{og.title}</DefaultText>
+        <DefaultText role="heading" aria-level={3} style={styles.headingText}>
+          {og.title}
+        </DefaultText>
         {children}
       </View>
     </View>
