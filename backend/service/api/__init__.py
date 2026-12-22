@@ -313,19 +313,19 @@ async def post_skip_by_uuid(
 ) -> object:
     person_uuid = string(s.person_uuid, 'person_uuid')
 
-    if not req.report_reason:
+    if req.report_reason:
+        await check_ip_and_account(request, report_rate_limit, scope="report")
+
+        await skip_and_report(
+            subject_uuid=person_uuid,
+            object_uuid=prospect_uuid,
+            reason=req.report_reason,
+            source='member report',
+            violations=claimed_violations(req.report_reason),
+        )
+    else:
         await skip(person_uuid, prospect_uuid)
-        return None
 
-    await check_ip_and_account(request, report_rate_limit, scope="report")
-
-    await skip_and_report(
-        subject_uuid=person_uuid,
-        object_uuid=prospect_uuid,
-        reason=req.report_reason,
-        source='member report',
-        violations=claimed_violations(req.report_reason),
-    )
     return None
 
 @app.post('/feedback')
