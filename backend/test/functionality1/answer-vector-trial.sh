@@ -72,6 +72,21 @@ q "update person set answer_vector_trial = false where name = 'user1'"
 [[ "$(search_percentage user2)" = "$personality_percentage" ]]
 [[ "$(search_names)" = "user2 user3" ]]
 
+# Their percentages move to the answer vector's over a week
+q "update answer_vector_blend set started_at = now() - interval '3.5 days'"
+
+halfway_percentage=$(profile_percentage "$user2_uuid")
+(( halfway_percentage * 2 - personality_percentage - opposite_percentage <= 1 ))
+(( halfway_percentage * 2 - personality_percentage - opposite_percentage >= -1 ))
+[[ "$(search_percentage user2)" = "$halfway_percentage" ]]
+
+q "update answer_vector_blend set started_at = now() - interval '8 days'"
+
+[[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]
+[[ "$(search_names)" = "user3 user2" ]]
+
+q "update answer_vector_blend set started_at = now()"
+
 # Members in the trial see the answer vector's
 q "update person set answer_vector_trial = true where name = 'user1'"
 

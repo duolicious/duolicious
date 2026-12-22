@@ -5,6 +5,7 @@ from pgvector import HalfVector
 from serviceshared.database import (
     Row,
     row_bool,
+    row_float,
     row_halfvec,
     row_int,
     row_int_or_none,
@@ -152,7 +153,7 @@ SELECT
     kv_vector,
     personality,
     answer_vector,
-    answer_vector_trial,
+    answer_vector_weight(answer_vector_trial) AS answer_vector_weight,
     verification_level_id
 FROM
     person
@@ -197,7 +198,7 @@ SELECT
     END AS location,
     prospect.verification_level_id > 1 AS is_verified,
     match_percentage(
-        %(searcher_answer_vector_trial)s,
+        %(searcher_answer_vector_weight)s,
         %(searcher_personality)s,
         prospect.personality,
         %(searcher_answer_vector)s,
@@ -288,8 +289,7 @@ _SORT_BYS: tuple[SortBy, ...] = get_args(SortBy)
     SORT_RECENTLY_ONLINE,
 ) = _SORT_BYS
 
-_SortColumn: TypeAlias = Literal[
-    'personality', 'answer_vector', 'club_vector', 'kv_vector']
+_SortColumn: TypeAlias = Literal['club_vector', 'kv_vector']
 
 _Sort: TypeAlias = tuple[str, dict[str, SearchParam]]
 
@@ -306,18 +306,27 @@ def kv_query_vector(stored: HalfVector) -> HalfVector:
     return HalfVector(searcher_vector(stored.to_numpy()))
 
 
+_MATCH_PERCENTAGE_DISTANCE = """-unrounded_match_percentage(
+            %(searcher_answer_vector_weight)s,
+            %(searcher_personality)s,
+            prospect.personality,
+            %(searcher_answer_vector)s,
+            prospect.answer_vector
+        )"""
+
+
 def _vector_sort(column: _SortColumn, vector: SearchParam) -> _Sort:
     return f'prospect.{column} <#> %(sort_vector)s', dict(sort_vector=vector)
 
 
 def _sort(sort_by: SortBy, prefs: Row) -> _Sort:
-    if sort_by == SORT_MATCH_PERCENTAGE and row_bool(
-            prefs, 'searcher_answer_vector_trial'):
-        return _vector_sort(
-            'answer_vector', row_vector(prefs, 'searcher_answer_vector'))
     if sort_by == SORT_MATCH_PERCENTAGE:
-        return _vector_sort(
-            'personality', row_vector(prefs, 'searcher_personality'))
+        return _MATCH_PERCENTAGE_DISTANCE, dict(
+            searcher_answer_vector_weight=row_float(
+                prefs, 'searcher_answer_vector_weight'),
+            searcher_personality=row_vector(prefs, 'searcher_personality'),
+            searcher_answer_vector=row_vector(
+                prefs, 'searcher_answer_vector'))
     if sort_by == SORT_CLUBS:
         return _vector_sort(
             'club_vector', row_vector(prefs, 'searcher_club_vector'))
@@ -562,7 +571,7 @@ WITH searcher AS (
     SELECT
         personality,
         answer_vector,
-        answer_vector_trial,
+        answer_vector_weight(answer_vector_trial) AS answer_vector_weight,
         verification_level_id,
         count_answers,
         show_skipped
@@ -590,12 +599,19 @@ WITH searcher AS (
             END
         )::SMALLINT AS age,
         match_percentage(
-            searcher.answer_vector_trial,
+            searcher.answer_vector_weight,
             searcher.personality,
             prospect.personality,
             searcher.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,
+        unrounded_match_percentage(
+            searcher.answer_vector_weight,
+            searcher.personality,
+            prospect.personality,
+            searcher.answer_vector,
+            prospect.answer_vector
+        ) AS unrounded_match_percentage,
         prospect.verification_level_id > 1 AS verified,
         searcher.verification_level_id AS searcher_verification_level_id,
         prospect.privacy_verification_level_id
@@ -705,17 +721,22 @@ Q_CACHED_SIMILAR_PROFILES = _cached_search("""
     WHERE
         prospect_person_id != %(prospect_person_id)s
     ORDER BY
-        CASE
-            WHEN (SELECT answer_vector_trial FROM searcher)
-            THEN answer_vector <#> (
-                SELECT answer_vector FROM person
-                WHERE id = %(prospect_person_id)s
-            )
-            ELSE personality <#> (
-                SELECT personality FROM person
-                WHERE id = %(prospect_person_id)s
-            )
-        END
+        (
+            SELECT
+                unrounded_match_percentage(
+                    searcher.answer_vector_weight,
+                    person.personality,
+                    cached.personality,
+                    person.answer_vector,
+                    cached.answer_vector
+                )
+            FROM
+                person
+            CROSS JOIN
+                searcher
+            WHERE
+                person.id = %(prospect_person_id)s
+        ) DESC
     LIMIT
         %(n)s
 """)
@@ -747,11 +768,7 @@ Q_QUIZ_SEARCH = _cached_search(f"""
                 {_HAS_PHOTO}
         END DESC,
 
-        CASE
-            WHEN (SELECT answer_vector_trial FROM searcher)
-            THEN answer_vector <#> (SELECT answer_vector FROM searcher)
-            ELSE personality <#> (SELECT personality FROM searcher)
-        END
+        unrounded_match_percentage DESC
     LIMIT
         %(n)s
 """)

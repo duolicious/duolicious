@@ -115,9 +115,9 @@ ORDER BY
 # far
 _ANSWERS_MATCH_PERCENTAGE = """
     match_percentage(
-        TRUE,
-        NULL,
-        NULL,
+        1,
+        prospect.personality,
+        prospect.personality,
         %(searcher_answer_vector)s,
         prospect.answer_vector
     )

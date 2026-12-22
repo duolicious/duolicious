@@ -58,7 +58,7 @@ WITH viewer AS (
         id,
         personality,
         answer_vector,
-        answer_vector_trial
+        answer_vector_weight(answer_vector_trial) AS answer_vector_weight
     FROM
         person
     WHERE
@@ -94,17 +94,18 @@ WITH viewer AS (
         photo.uuid AS image_uuid,
         photo.blurhash AS image_blurhash,
         match_percentage(
-            viewer.answer_vector_trial,
+            viewer.answer_vector_weight,
             viewer.personality,
             prospect.personality,
             viewer.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,
-        ROUND(-CASE
-            WHEN viewer.answer_vector_trial
-            THEN viewer.answer_vector <#> prospect.answer_vector
-            ELSE viewer.personality <#> prospect.personality
-        END::NUMERIC, 2)::FLOAT AS match_score,
+        ROUND((
+            (viewer.answer_vector_weight - 1)
+                * (viewer.personality <#> prospect.personality)
+            - viewer.answer_vector_weight
+                * (viewer.answer_vector <#> prospect.answer_vector)
+        )::NUMERIC, 2)::FLOAT AS match_score,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE
