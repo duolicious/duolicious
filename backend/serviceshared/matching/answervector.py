@@ -1,5 +1,5 @@
 import os
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -82,6 +82,15 @@ def answer_vector(
         return numpy.zeros(len(weights.bias))
     e = s / length + weights.bias
     return e / numpy.linalg.norm(e) * answer_count_weight(count_answers)
+
+
+def from_answers(answers: Iterable[tuple[int, bool | None]]) -> FloatArray:
+    total = _zero()
+    count_answers = 0
+    for question_id, answer in answers:
+        total = total + given(question_id, answer)
+        count_answers += answer is not None
+    return answer_vector(total, count_answers)
 
 
 class _AnswerVectorModel:

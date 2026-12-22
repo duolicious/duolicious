@@ -43,7 +43,6 @@ services:
       - ./test:/app/test:ro
     environment:
       DUO_ENV: dev
-      DUO_ANSWER_VECTOR_TRIAL: 'false'
 
       # Unit-test discovery runs in this container and imports
       # service.cron, which fails fast without this or an OpenAI key.

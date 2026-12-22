@@ -326,7 +326,7 @@ CREATE TABLE IF NOT EXISTS person (
 
     answer_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
     answer_vector_sum INT[] NOT NULL DEFAULT array_full(64, 0),
-    answer_vector_trial BOOLEAN NOT NULL DEFAULT FALSE,
+    answer_vector_trial BOOLEAN NOT NULL DEFAULT TRUE,
 
     presence_score INT[] NOT NULL DEFAULT array_full(46, 0),
     absence_score INT[] NOT NULL DEFAULT array_full(46, 0),

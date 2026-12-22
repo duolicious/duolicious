@@ -96,7 +96,7 @@ from serviceshared.verification.messages import (
 )
 
 
-from serviceshared.duoenv.api import ANSWER_VECTOR_TRIAL, ENV as DUO_ENV
+from serviceshared.duoenv.api import ENV as DUO_ENV
 from serviceshared.duoenv.shared import R2_ACCT_ID
 
 logger = logging.getLogger(__name__)
@@ -712,10 +712,6 @@ async def post_finish_onboarding(
         tx.attribute([person_id])
 
         await _update_best_search_preferences(tx, person_id)
-
-        if ANSWER_VECTOR_TRIAL and person_id % 2 == 0:
-            await tx.execute(Q_JOIN_ANSWER_VECTOR_TRIAL, dict(
-                person_id=person_id))
 
         # If this user signed up via Google/Apple, drain the pending
         # provider identity from `duo_session` into `social_identity` now

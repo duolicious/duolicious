@@ -9,7 +9,7 @@ with the change (`Watch.capture`).
 """
 import numpy
 import numpy.typing as npt
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from pgvector import Vector
@@ -100,23 +100,6 @@ def fold(
         absence + sign * (given_absence_array - excess),
         count + sign,
     )
-
-
-def accumulate(
-    answered_questions: Iterable[tuple[Mapping[str, ScoreValues], bool | None]],
-) -> tuple[IntArray, IntArray, int]:
-    """Accumulate scores over a batch of (question, answer) pairs, starting from
-    zero. Returns (presence, absence, count) as numpy arrays / int."""
-    presence = numpy.zeros(TRAIT_COUNT, dtype=numpy.int64)
-    absence = numpy.zeros(TRAIT_COUNT, dtype=numpy.int64)
-    count = 0
-
-    for question, answer in answered_questions:
-        given_presence, given_absence = given_score_vectors(question, answer)
-        presence, absence, count = fold(
-            presence, absence, count, given_presence, given_absence, +1)
-
-    return presence, absence, count
 
 
 def answer_count_weight(count_answers: int) -> float:

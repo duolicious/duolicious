@@ -382,12 +382,6 @@ WHERE
     person_id = %(person_id)s
 """
 
-Q_JOIN_ANSWER_VECTOR_TRIAL = """
-UPDATE person
-SET answer_vector_trial = TRUE
-WHERE id = %(person_id)s
-"""
-
 Q_FINISH_ONBOARDING = f"""
 WITH onboardee_location AS (
     SELECT
