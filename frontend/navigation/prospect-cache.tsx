@@ -7,6 +7,8 @@
 // stash them here and the target screen reads them as a hint while fetching
 // the authoritative copy via the API.
 
+import { isUuid } from '../util/util';
+
 type ProspectHint = {
   name?: string;
   photoUuid?: string | null;
@@ -73,6 +75,9 @@ export const getProspectHint = (
   if (hint) touch(personUuid, hint);
   return hint;
 };
+
+export const hintedPersonUuid = (handle: string): string | undefined =>
+  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 // Clear all cached prospect hints. Called on sign-out so that the next user
 // to sign in on the same browser doesn't briefly see optimistic names/photos

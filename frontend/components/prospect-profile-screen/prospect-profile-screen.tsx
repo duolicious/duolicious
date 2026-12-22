@@ -505,11 +505,12 @@ const seeQAndAButtonChevron =
     <Ionicons style={{ fontSize: 20, color: 'white' }} name="chevron-forward"/>
   </View>;
 
-const SeeQAndAButton = ({personUuid, name}: {
+const SeeQAndAButton = ({personUuid, urlSlug, name}: {
   personUuid: string | null | undefined,
+  urlSlug: string | null | undefined,
   name: string | undefined,
 }) => {
-  const onPress = useNavigationToInDepth(personUuid);
+  const onPress = useNavigationToInDepth(personUuid, urlSlug);
 
   return (
     <ButtonWithCenteredText
@@ -875,16 +876,19 @@ const firstOrNull = <T,>(xs: T[] | undefined): T | null | undefined =>
 const primaryPhotoBlurhash = (handle: string, data: UserData | undefined) =>
   getProspectHint(handle)?.photoBlurhash || firstOrNull(data?.photo_blurhashes);
 
-const useNavigationToInDepth = (personUuid: string | null | undefined) => {
+const useNavigationToInDepth = (
+  personUuid: string | null | undefined,
+  urlSlug: string | null | undefined,
+) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
   return useCallback(() => {
     if (!personUuid) return;
     navigation.navigate(
       'Prospect Profile Screen',
-      { screen: 'In-Depth', params: { personUuid } },
+      { screen: 'In-Depth', params: { personUuid: urlSlug || personUuid } },
     );
-  }, [navigation, personUuid]);
+  }, [navigation, personUuid, urlSlug]);
 };
 
 const PROSPECT_PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -951,8 +955,9 @@ const useProspectProfile = (
       if (cancelled) return;
       if (cached) {
         setResult({ handle, data: cached, notFound: false });
-        setProspectHint(cached.person_uuid, {
+        setProspectHint(cached.url_slug || cached.person_uuid, {
           personId: cached.person_id,
+          personUuid: cached.person_uuid,
           name: cached.name,
           urlSlug: cached.url_slug,
         });
@@ -989,11 +994,12 @@ const useProspectProfile = (
       }
       if (!profile) return;
       // Make `personId` / `name` available to sibling screens (e.g. In-Depth,
-      // navigated to by the canonical uuid) so they don't have to refetch
-      // this endpoint just to resolve the numeric id required by `/compare-*`
-      // APIs.
-      setProspectHint(profile.person_uuid, {
+      // navigated to by url_slug, falling back to uuid) so they don't have to
+      // refetch this endpoint just to resolve the numeric id required by
+      // `/compare-*` APIs.
+      setProspectHint(profile.url_slug || profile.person_uuid, {
         personId: profile.person_id,
+        personUuid: profile.person_uuid,
         name: profile.name,
         urlSlug: profile.url_slug,
       });
@@ -1081,6 +1087,7 @@ const ProspectProfile = ({
               />
               <ProspectUserDetails
                 personUuid={personUuid}
+                urlSlug={data?.url_slug}
                 name={data?.name}
                 age={data?.age}
                 gender={data?.gender}
@@ -1315,6 +1322,7 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
 
 const ProspectUserDetails = ({
   personUuid,
+  urlSlug,
   name,
   age,
   gender,
@@ -1325,6 +1333,7 @@ const ProspectUserDetails = ({
   bodyColor,
 }: {
   personUuid: string | null | undefined,
+  urlSlug: string | null | undefined,
   name: string | undefined,
   age: number | null | undefined,
   gender: string | undefined,
@@ -1338,7 +1347,7 @@ const ProspectUserDetails = ({
 
   const metaColor = bodyColor ?? appTheme.hintColor;
 
-  const onPressDonutChart = useNavigationToInDepth(personUuid);
+  const onPressDonutChart = useNavigationToInDepth(personUuid, urlSlug);
 
   return (
     <View
@@ -1816,6 +1825,7 @@ const Body = ({
         {!!data?.count_answers && !!signedInUser &&
           <SeeQAndAButton
             personUuid={personUuid}
+            urlSlug={data?.url_slug}
             name={data?.name}
           />}
         {showShareAndReport &&
