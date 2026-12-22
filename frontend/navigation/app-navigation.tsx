@@ -14,7 +14,7 @@ import {
 import { lastPath } from '../kv-storage/last-path';
 import {
   createLinking,
-  focusedConversationHandle,
+  focusedConversationPersonUuid,
   focusedProspectHandle,
   focusedRouteIsUnrestorable,
   getTopRouteName,
@@ -28,6 +28,7 @@ import {
   isWebLoggedOut,
   useDerivedSignedInUser,
 } from '../events/signed-in-user';
+import { notificationRouteParams } from './notification-route-params';
 import { useNotificationObserverOnMobile } from '../notifications/mobile';
 import { useWebPushMessageListenerOnWeb } from '../notifications/web-push';
 
@@ -99,7 +100,7 @@ const useAppNavigation = (
   // `frontend/chat/conversation-priority`.
   const publishActiveConversation = useCallback((state?: NavigationState) => {
     const rootState = state ?? navigationContainerRef.current?.getRootState?.();
-    setActiveConversation(focusedConversationHandle(rootState) ?? null);
+    setActiveConversation(focusedConversationPersonUuid(rootState) ?? null);
   }, []);
 
   const onNavigationReady = useCallback(() => {
@@ -183,7 +184,7 @@ const useAppNavigation = (
     if (!navigationContainer) return;
     if (!screen) return;
 
-    navigationContainer.navigate(screen, params);
+    navigationContainer.navigate(screen, notificationRouteParams(params));
   };
 
   useNotificationObserverOnMobile(navigateFromNotification);

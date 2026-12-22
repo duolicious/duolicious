@@ -8,7 +8,7 @@ import {
   getPathFromState as rnGetPathFromState,
   getStateFromPath as rnGetStateFromPath,
 } from '@react-navigation/native';
-import { isUuid } from '../util/util';
+import { hintedPersonUuid } from './prospect-cache';
 import { getSignedInUser, isWebLoggedOut } from '../events/signed-in-user';
 import { BannerTarget } from '../events/sign-up-banner';
 import { DEEP_LINK_HOSTNAME } from '../env/env';
@@ -112,11 +112,11 @@ const focusedProspectHandle = (state: RouteState | undefined): string | undefine
 // route. App reports this to the chat layer so it can load an open
 // conversation's history before the inbox snapshot on connect. See
 // `frontend/chat/conversation-priority`.
-const focusedConversationHandle = (state: RouteState | undefined): string | undefined => {
+const focusedConversationPersonUuid = (state: RouteState | undefined): string | undefined => {
   const root = state?.routes?.[state?.index ?? 0];
   if (root?.name !== 'Conversation Screen') return undefined;
   const handle = readPersonUuid(root.params);
-  return handle && isUuid(handle) ? handle : undefined;
+  return handle && hintedPersonUuid(handle);
 };
 
 const bannerRouteTarget = (state: RouteState | undefined): BannerTarget => {
@@ -273,7 +273,7 @@ const createLinking = () => {
 
 type Linking = ReturnType<typeof createLinking>;
 
-export { IGNORED_DEEP_LINK_PATHS, LEGACY_ROOT_PATHS, PROFILE_SUBROUTES, createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationHandle, focusedRouteIsUnrestorable, getTopRouteName };
+export { IGNORED_DEEP_LINK_PATHS, LEGACY_ROOT_PATHS, PROFILE_SUBROUTES, createLinking, bannerRouteTarget, focusedProspectHandle, focusedConversationPersonUuid, focusedRouteIsUnrestorable, getTopRouteName };
 export type {
   Linking,
   RootParamList,

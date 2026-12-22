@@ -306,6 +306,9 @@ entry1=$(jq -s '[.[] | .duo_inbox_entry | select(. != null)][0]' <<< "$received1
 [[ "$(titles_of_pushes_to 'user2-token')" == "[\"user1 reacted ${emoji1} to your message\"]" ]]
 [[ "$(curl -s 'http://localhost:3002/messages' \
     | jq -r '.[0].data.screen')" == "Conversation Screen" ]]
+[[ "$(curl -s 'http://localhost:3002/messages' \
+    | jq -r '.[0].data.params.urlSlug')" == \
+   "$(q "select url_slug from person where uuid = '${user1uuid}'")" ]]
 
 # The last-notification marker advanced, so the cron won't double-notify
 [[ "$(q "select count(*) from person

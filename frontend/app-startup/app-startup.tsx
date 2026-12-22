@@ -28,7 +28,7 @@ import { EV_NETWORK_IS_ONLINE } from '../network/network';
 import { setActiveConversation } from '../chat/conversation-priority';
 import { setSignedInUser, getSignedInUser } from '../events/signed-in-user';
 import { computeStartupNavigationState } from '../navigation/startup';
-import { createLinking, focusedConversationHandle } from '../navigation/linking';
+import { createLinking, focusedConversationPersonUuid } from '../navigation/linking';
 import { resetUserScopedClientState } from '../navigation/reset-client-state';
 import { hasPendingWebSignIn } from '../api/social-auth';
 import { adoptWebSessionOnApex } from '../kv-storage/session-bridge';
@@ -150,7 +150,7 @@ const useAppStartup = (
       // open conversation's history ahead of the inbox without waiting on
       // `onReady`, and doesn't stall the inbox query when no conversation is
       // open. See `frontend/chat/conversation-priority`.
-      setActiveConversation(focusedConversationHandle(result.initialState) ?? null);
+      setActiveConversation(focusedConversationPersonUuid(result.initialState) ?? null);
       setInitialState(result.initialState);
     };
 

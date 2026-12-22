@@ -5,6 +5,7 @@ import { consumeLegacyNavigationState } from '../kv-storage/navigation-state';
 import { ClubItem } from '../club/club';
 import type { Linking } from './linking';
 import { focusedRouteIsUnrestorable } from './linking';
+import { notificationRouteParams } from './notification-route-params';
 
 type NavState = PartialState<NavigationState>;
 
@@ -215,7 +216,10 @@ export async function computeStartupNavigationState(args: {
   if (notification) {
     return {
       initialState: withHomeBackStack({
-        routes: [{ name: notification.screen, params: notification.params }],
+        routes: [{
+          name: notification.screen,
+          params: notificationRouteParams(notification.params),
+        }],
       }),
       postLoginRedirectState: null,
     };

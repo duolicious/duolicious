@@ -20,6 +20,7 @@ _Q_SENDER_CARD = """
 {prefix}SELECT
     person.id AS person_id,
     person.uuid::TEXT AS person_uuid,
+    person.url_slug AS url_slug,
     person.name AS name,
     photo.uuid AS photo_uuid,
     photo.blurhash AS photo_blurhash
@@ -210,6 +211,7 @@ def _conversation_screen_data(
         'params': {
             'personId': immediate_data['person_id'],
             'personUuid': immediate_data['person_uuid'],
+            'urlSlug': immediate_data['url_slug'],
             'name': immediate_data['name'],
             'photoUuid': immediate_data['photo_uuid'],
             'photoBlurhash': immediate_data['photo_blurhash'],

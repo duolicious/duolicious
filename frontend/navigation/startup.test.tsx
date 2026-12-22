@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { Linking as RNLinking } from 'react-native';
 import { computeStartupNavigationState } from './startup';
-import { createLinking } from './linking';
+import { createLinking, focusedConversationPersonUuid } from './linking';
 
 // Startup navigation reads persisted state when no deep link or notification
 // applies; neither store should exist in these tests.
@@ -61,6 +61,26 @@ describe('computeStartupNavigationState push-notification routing', () => {
       ],
     });
     expect(result.postLoginRedirectState).toBeNull();
+  });
+
+  test('a notification with a slug opens the chat by slug and still knows the uuid', async () => {
+    const personUuid = '00000000-0000-0000-0000-000000000000';
+
+    const { initialState } = await computeStartupNavigationState({
+      linking: createLinking(),
+      isAuthenticated: true,
+      notification: {
+        screen: 'Conversation Screen',
+        params: { personId: 1, personUuid, urlSlug: 'some-user', name: 'Some User' },
+      },
+      pendingClub: null,
+    });
+
+    expect(initialState.routes[1]).toEqual({
+      name: 'Conversation Screen',
+      params: { personUuid: 'some-user' },
+    });
+    expect(focusedConversationPersonUuid(initialState)).toBe(personUuid);
   });
 });
 
