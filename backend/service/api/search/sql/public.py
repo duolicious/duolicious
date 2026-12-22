@@ -114,21 +114,21 @@ ORDER BY
 # How well a prospect matches the answers an unauthenticated user has given so
 # far
 _ANSWERS_MATCH_PERCENTAGE = """
-    CLAMP(
-        0,
-        99,
-        100 * (
-            1 - (prospect.personality <#> %(searcher_personality)s::vector(47))
-        ) / 2
-    )::SMALLINT
+    match_percentage(
+        TRUE,
+        NULL,
+        NULL,
+        %(searcher_answer_vector)s,
+        prospect.answer_vector
+    )
 """
 
 _SIMILAR_PROFILES_TAIL = """
 AND
     prospect.id != %(prospect_person_id)s
 ORDER BY
-    prospect.personality <#> (
-        SELECT personality FROM person WHERE id = %(prospect_person_id)s
+    prospect.answer_vector <#> (
+        SELECT answer_vector FROM person WHERE id = %(prospect_person_id)s
     )
 LIMIT
     %(n)s

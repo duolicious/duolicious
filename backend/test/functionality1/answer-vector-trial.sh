@@ -61,12 +61,18 @@ quiz_name () {
 
 assume_role user1
 
-# Outside the trial, members see the personality model's percentages
+# New members see the answer vector's percentages
+[[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]
+
+# Members who signed up before the answer vector still see the personality
+# model's
+q "update person set answer_vector_trial = false where name = 'user1'"
+
 [[ "$(profile_percentage "$user2_uuid")" = "$personality_percentage" ]]
 [[ "$(search_percentage user2)" = "$personality_percentage" ]]
 [[ "$(search_names)" = "user2 user3" ]]
 
-# In the trial, they see the answer vector's
+# Members in the trial see the answer vector's
 q "update person set answer_vector_trial = true where name = 'user1'"
 
 [[ "$(profile_percentage "$user2_uuid")" = "$opposite_percentage" ]]

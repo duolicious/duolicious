@@ -7,7 +7,7 @@ source ../util/setup.sh
 
 set -xe
 
-set_personality () {
+set_answer_vector () {
   local user=$1
   local x=$2
   local y=$3
@@ -15,7 +15,7 @@ set_personality () {
 
   q "
     update person
-    set personality = '[$x,$y,$z$(printf ',0%.0s' {1..44})]'
+    set answer_vector = '[$x,$y,$z$(printf ',0%.0s' {1..61})]'
     where email = '$user@example.com'"
 }
 
@@ -39,11 +39,11 @@ setup () {
   q "update person set privacy_verification_level_id = 1"
   q "update person set public_profile = true"
 
-  set_personality viewer 0 0 1
-  set_personality target 1 0 0
-  set_personality near 1 0 0
-  set_personality middle 0.6 0.8 0
-  set_personality far 0 1 0
+  set_answer_vector viewer 0 0 1
+  set_answer_vector target 1 0 0
+  set_answer_vector near 1 0 0
+  set_answer_vector middle 0.6 0.8 0
+  set_answer_vector far 0 1 0
 
   target_uuid=$(q "select uuid from person where email = 'target@example.com'")
   near_uuid=$(q "select uuid from person where email = 'near@example.com'")

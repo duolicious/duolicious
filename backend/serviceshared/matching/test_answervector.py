@@ -7,6 +7,7 @@ import numpy
 from serviceshared.matching.answervector import (
     IntArray,
     answer_vector,
+    from_answers,
     given,
 )
 from serviceshared.matching.personality import answer_count_weight
@@ -53,6 +54,11 @@ class TestAnswerVector(unittest.TestCase):
     def test_skips_and_unknown_questions_contribute_nothing(self) -> None:
         numpy.testing.assert_array_equal(
             accumulate([(1, None), (99999, True)]), accumulate([]))
+
+    def test_from_answers_counts_answers_but_not_skips(self) -> None:
+        answers = [(1, True), (2, False), (3, None)]
+        numpy.testing.assert_array_equal(
+            from_answers(answers), answer_vector(accumulate(answers), 2))
 
 
 if __name__ == '__main__':

@@ -9,8 +9,8 @@ source ../util/setup.sh
 set -xe
 
 # TODO: Set search preferences via API calls instead of queries
-personality_full='[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]'
-personality_half='[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'
+answer_vector_full='[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]'
+answer_vector_half='[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]'
 
 setup () {
   q "delete from duo_session"
@@ -25,7 +25,7 @@ setup () {
 
   q "update photo set blurhash = 'the-blurhash'"
   q "update person set privacy_verification_level_id = 1"
-  q "update person set personality = array_full(47, (1e-5 + id * 1e-8)::FLOAT4)"
+  q "update person set answer_vector = array_full(64, (1e-5 + id * 1e-8)::FLOAT4)"
 
   searcher_id=$(q "select id from person where email = 'searcher@example.com'")
   user1_id=$(q "select id from person where email = 'user1@example.com'")
@@ -236,7 +236,7 @@ test_search_cache () {
   update
     person
   set
-    personality = array_full(47, 1),
+    answer_vector = array_full(64, 1),
     count_answers = 1
   where
     email IN ('searcher@example.com', 'user1@example.com')"
@@ -265,35 +265,35 @@ test_quiz_search () {
   setup
 
   q "
-  update person set personality = '${personality_full}'
+  update person set answer_vector = '${answer_vector_full}'
   where id = ${searcher_id}"
 
   q "
-  update person set personality = '${personality_full}'
+  update person set answer_vector = '${answer_vector_full}'
   where id = ${user1_id}"
 
   q "
-  update person set personality = '${personality_half}'
+  update person set answer_vector = '${answer_vector_half}'
   where id = ${user2_id}"
 
-  q "update person set personality = l2_normalize(personality)"
+  q "update person set answer_vector = l2_normalize(answer_vector)"
 
   echo Populate the search cache
   c GET '/search?n=1&o=0'
 
   echo user1 has the higher match percentage
   q "
-  update person set personality = '${personality_full}'
+  update person set answer_vector = '${answer_vector_full}'
   where id = ${searcher_id}"
-  q "update person set personality = l2_normalize(personality)"
+  q "update person set answer_vector = l2_normalize(answer_vector)"
   local response1=$(c GET /search | jq -r '[.[].prospect_person_id] | join(" ")')
   [[ "$response1" = "$user1_id" ]]
 
   echo user1 has the lower match percentage
   q "
-  update person set personality = '${personality_half}'
+  update person set answer_vector = '${answer_vector_half}'
   where id = ${searcher_id}"
-  q "update person set personality = l2_normalize(personality)"
+  q "update person set answer_vector = l2_normalize(answer_vector)"
   local response2=$(c GET /search | jq -r '[.[].prospect_person_id] | join(" ")')
   [[ "$response2" != "$user1_id" ]]
 
@@ -383,25 +383,25 @@ test_photos_promoted () {
   setup
   ../util/create-user.sh user3 0
   ../util/create-user.sh user4 0
-  q "update person set personality = array_full(47, (1e-5 + id * 1e-8)::FLOAT4)"
+  q "update person set answer_vector = array_full(64, (1e-5 + id * 1e-8)::FLOAT4)"
 
   assert_search_names 'user1 user2 user3 user4' 10 0
 
   q "
   update person
-  set personality = array_full(47, 9e-2)
+  set answer_vector = array_full(64, 9e-2)
   where email IN ('searcher@example.com', 'user4@example.com')"
   q "
   update person
-  set personality = array_full(47, 8e-2)
+  set answer_vector = array_full(64, 8e-2)
   where email IN ('user3@example.com')"
   q "
   update person
-  set personality = array_full(47, 7e-2)
+  set answer_vector = array_full(64, 7e-2)
   where email IN ('user2@example.com')"
   q "
   update person
-  set personality = array_full(47, 6e-2)
+  set answer_vector = array_full(64, 6e-2)
   where email IN ('user1@example.com')"
 
   local response1=$(c GET '/search?n=10&o=0' | jq -r '[.[].name] | join(" ")')
@@ -433,34 +433,34 @@ test_verified_promoted () {
   where name = 'searcher'"
   q "
   update person
-  set personality = array_full(47, (1e-3 + id * 1e-6)::FLOAT4)"
+  set answer_vector = array_full(64, (1e-3 + id * 1e-6)::FLOAT4)"
   q "
   update person
-  set personality = array_full(47, 9e-2)
+  set answer_vector = array_full(64, 9e-2)
   where email IN ('searcher@example.com', 'user1@example.com')"
   q "
   update person
-  set personality = array_full(47, 8e-2)
+  set answer_vector = array_full(64, 8e-2)
   where email IN ('user2@example.com')"
   q "
   update person
-  set personality = array_full(47, 7e-2)
+  set answer_vector = array_full(64, 7e-2)
   where email IN ('extrauser1@example.com')"
   q "
   update person
-  set personality = array_full(47, 6e-2)
+  set answer_vector = array_full(64, 6e-2)
   where email IN ('extrauser2@example.com')"
   q "
   update person
-  set personality = array_full(47, 5e-2)
+  set answer_vector = array_full(64, 5e-2)
   where email IN ('extrauser3@example.com')"
   q "
   update person
-  set personality = array_full(47, 4e-2)
+  set answer_vector = array_full(64, 4e-2)
   where email IN ('extrauser4@example.com')"
   q "
   update person
-  set personality = array_full(47, 3e-2)
+  set answer_vector = array_full(64, 3e-2)
   where email IN ('extrauser5@example.com')"
 
   local response=$(c GET '/search?n=5&o=0' | jq -r '[.[].name] | join(" ")')
@@ -496,7 +496,7 @@ test_verified_promoted () {
 test_quiz_filters () {
   setup
   ../util/create-user.sh user3 2
-  q "update person set personality = array_full(47, (1e-5 + id * 1e-8)::FLOAT4)"
+  q "update person set answer_vector = array_full(64, (1e-5 + id * 1e-8)::FLOAT4)"
 
   # Gotta set answers to something non-null; ../util/create-user.sh sometimes gives
   # null answers
@@ -628,7 +628,7 @@ test_verified_privacy () {
   update
     person
   set
-    personality = array_full(47, 1),
+    answer_vector = array_full(64, 1),
     count_answers = 1
   where
     email IN ('searcher@example.com', 'user1@example.com')"
@@ -747,7 +747,7 @@ test_json_format () {
   update
     person
   set
-    personality = array_full(47, 1),
+    answer_vector = array_full(64, 1),
     count_answers = 1
   where
     email IN ('searcher@example.com', 'user1@example.com')"
