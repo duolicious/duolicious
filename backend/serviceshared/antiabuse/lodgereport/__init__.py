@@ -24,10 +24,6 @@ from serviceshared.antiabuse.lodgereport.constants import (
     PRIMARY_REPORT_EMAIL,
     REPORT_EMAILS,
     SHADOW_BAN_REPORT_THRESHOLD,
-    TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS,
-    TRUSTWORTHY_MIN_BIO_LENGTH,
-    TRUSTWORTHY_MIN_PEOPLE_MESSAGED,
-    TRUSTWORTHY_MIN_QUESTIONS_ANSWERED,
 )
 from serviceshared.smtp import aws_smtp
 import logging
@@ -363,13 +359,7 @@ async def _automod_shadow_ban(
 
     row = await tx.require_one(
         Q_TRUSTWORTHY_REPORTS,
-        params=dict(
-            object_uuid=object_uuid,
-            min_account_age_days=TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS,
-            min_bio_length=TRUSTWORTHY_MIN_BIO_LENGTH,
-            min_people_messaged=TRUSTWORTHY_MIN_PEOPLE_MESSAGED,
-            min_questions_answered=TRUSTWORTHY_MIN_QUESTIONS_ANSWERED,
-        ),
+        params=dict(object_uuid=object_uuid),
     )
 
     has_enough_bot_reports = _should_shadow_ban(

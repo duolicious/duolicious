@@ -20,6 +20,40 @@ AND
 """
 
 
+TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS = 30
+TRUSTWORTHY_MIN_BIO_LENGTH = 10
+TRUSTWORTHY_MIN_PEOPLE_MESSAGED = 5
+TRUSTWORTHY_MIN_QUESTIONS_ANSWERED = 10
+
+
+def is_trustworthy_reporter_sql(reporter: str) -> str:
+    return f"""
+        (
+            {reporter}.roles && ARRAY['admin', 'mod']
+        OR
+            {reporter}.shadow_banned_at IS NULL
+        AND
+            {reporter}.verification_level_id > 1
+        AND
+            {reporter}.sign_up_time
+                <= now() - interval '{TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS} days'
+        AND
+            char_length({reporter}.about) >= {TRUSTWORTHY_MIN_BIO_LENGTH}
+        AND
+            {reporter}.count_answers >= {TRUSTWORTHY_MIN_QUESTIONS_ANSWERED}
+        AND
+            (
+                SELECT
+                    count(*)
+                FROM
+                    messaged
+                WHERE
+                    messaged.subject_person_id = {reporter}.id
+            ) >= {TRUSTWORTHY_MIN_PEOPLE_MESSAGED}
+        )
+    """
+
+
 BOT_ACCOUNT_SQL = """
 SELECT
     uuid
@@ -284,13 +318,7 @@ WITH subject_person_id AS (
         uuid = uuid_or_null(%(object_uuid)s::TEXT)
 ), verification_report AS (
     SELECT
-        (
-            reporter.sign_up_time < now() - interval '1 month'
-        AND
-            reporter.verification_level_id >= 3
-        OR
-            reporter.roles && ARRAY['admin', 'mod']
-        ) AS is_trustworthy
+        {is_trustworthy_reporter_sql('reporter')} AS is_trustworthy
     FROM
         person AS reporter
     WHERE
@@ -347,23 +375,7 @@ SELECT
         AND
             skipped.reported
         AND
-            reporter.sign_up_time
-                <= now() - %(min_account_age_days)s * interval '1 day'
-        AND
-            reporter.shadow_banned_at IS NULL
-        AND
-            char_length(reporter.about) >= %(min_bio_length)s
-        AND
-            reporter.count_answers >= %(min_questions_answered)s
-        AND
-            (
-                SELECT
-                    count(*)
-                FROM
-                    messaged
-                WHERE
-                    messaged.subject_person_id = reporter.id
-            ) >= %(min_people_messaged)s
+            {is_trustworthy_reporter_sql('reporter')}
         AND
             'fake' NOT IN ({safe_violations_sql('object.id', 'member report')})
     ) AS trustworthy_report_reasons
