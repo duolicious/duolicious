@@ -36,10 +36,3 @@ logger.info(f'Report emails: {REPORT_EMAILS}')
 
 
 SHADOW_BAN_REPORT_THRESHOLD = 2
-
-# A reporter's account must satisfy all of these before its reports count
-# toward the shadow-ban automod.
-TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS = 30
-TRUSTWORTHY_MIN_BIO_LENGTH = 10
-TRUSTWORTHY_MIN_PEOPLE_MESSAGED = 5
-TRUSTWORTHY_MIN_QUESTIONS_ANSWERED = 10
