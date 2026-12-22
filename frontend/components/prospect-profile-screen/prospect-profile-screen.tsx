@@ -91,7 +91,6 @@ import {
   possessive,
   bestTextOn,
   capLuminance,
-  isUuid,
   isMobile,
   viewportPosition,
 } from '../../util/util';
@@ -505,12 +504,11 @@ const seeQAndAButtonChevron =
     <Ionicons style={{ fontSize: 20, color: 'white' }} name="chevron-forward"/>
   </View>;
 
-const SeeQAndAButton = ({personUuid, urlSlug, name}: {
-  personUuid: string | null | undefined,
-  urlSlug: string | null | undefined,
+const SeeQAndAButton = ({handle, name}: {
+  handle: string,
   name: string | undefined,
 }) => {
-  const onPress = useNavigationToInDepth(personUuid, urlSlug);
+  const onPress = useNavigationToInDepth(handle);
 
   return (
     <ButtonWithCenteredText
@@ -876,19 +874,15 @@ const firstOrNull = <T,>(xs: T[] | undefined): T | null | undefined =>
 const primaryPhotoBlurhash = (handle: string, data: UserData | undefined) =>
   getProspectHint(handle)?.photoBlurhash || firstOrNull(data?.photo_blurhashes);
 
-const useNavigationToInDepth = (
-  personUuid: string | null | undefined,
-  urlSlug: string | null | undefined,
-) => {
+const useNavigationToInDepth = (handle: string) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
   return useCallback(() => {
-    if (!personUuid) return;
     navigation.navigate(
       'Prospect Profile Screen',
-      { screen: 'In-Depth', params: { personUuid: urlSlug || personUuid } },
+      { screen: 'In-Depth', params: { personUuid: handle } },
     );
-  }, [navigation, personUuid, urlSlug]);
+  }, [navigation, handle]);
 };
 
 const PROSPECT_PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -955,7 +949,7 @@ const useProspectProfile = (
       if (cancelled) return;
       if (cached) {
         setResult({ handle, data: cached, notFound: false });
-        setProspectHint(cached.url_slug || cached.person_uuid, {
+        setProspectHint(cached.url_slug, {
           personId: cached.person_id,
           personUuid: cached.person_uuid,
           name: cached.name,
@@ -963,14 +957,10 @@ const useProspectProfile = (
         });
       }
       if (cached && preferCache) return;
-      // The skip cache is keyed by the canonical uuid. When the handle is a
-      // uuid, or the cache supplies one, we can show the "fetching" state
-      // immediately; for a slug we settle it once the profile (which carries
-      // `person_uuid`) lands.
-      const knownUuid = cached?.person_uuid ?? (
-        isUuid(handle) ? handle : undefined);
-      if (knownUuid) {
-        setSkipped(knownUuid, { networkState: 'fetching' });
+      // The skip cache is keyed by uuid, so without a cached profile we can't
+      // show the "fetching" state until the profile lands.
+      if (cached) {
+        setSkipped(cached.person_uuid, { networkState: 'fetching' });
       }
       const response = await api<UserData>(
         'get', prospectProfilePath(handle, !signedInUser));
@@ -981,23 +971,15 @@ const useProspectProfile = (
       if (profile && profile.person_uuid !== signedInUser?.personUuid) {
         cacheProspectProfile(profile);
       }
-      const canonicalUuid = response?.json?.person_uuid ?? (
-        isUuid(handle) ? handle : undefined);
-      if (canonicalUuid) {
-        setSkipped(
-          canonicalUuid,
-          {
-            isSkipped: response?.json?.is_skipped ?? false,
-            networkState: 'settled',
-          }
-        );
-      }
       if (!profile) return;
+      setSkipped(
+        profile.person_uuid,
+        { isSkipped: profile.is_skipped ?? false, networkState: 'settled' },
+      );
       // Make `personId` / `name` available to sibling screens (e.g. In-Depth,
-      // navigated to by url_slug, falling back to uuid) so they don't have to
-      // refetch this endpoint just to resolve the numeric id required by
-      // `/compare-*` APIs.
-      setProspectHint(profile.url_slug || profile.person_uuid, {
+      // navigated to by url_slug) so they don't have to refetch this endpoint
+      // just to resolve the numeric id required by `/compare-*` APIs.
+      setProspectHint(profile.url_slug, {
         personId: profile.person_id,
         personUuid: profile.person_uuid,
         name: profile.name,
@@ -1012,8 +994,7 @@ const useProspectProfile = (
   return {
     data: current?.data,
     notFound: current?.notFound ?? false,
-    personUuid: current?.data?.person_uuid ??
-      (handle && isUuid(handle) ? handle : undefined),
+    personUuid: current?.data?.person_uuid,
   };
 };
 
@@ -1034,7 +1015,7 @@ const ProspectProfile = ({
   besideSidePanel?: boolean,
   onColumnLeft?: (columnLeft: number) => void,
 }) => {
-  const personUuid = data?.person_uuid ?? (isUuid(handle) ? handle : undefined);
+  const personUuid = data?.person_uuid;
   const [roundPrimaryPhoto, setRoundPrimaryPhoto] = useState(false);
   const backgroundColor = useProfileBackgroundColor(data);
 
@@ -1086,8 +1067,8 @@ const ProspectProfile = ({
                 }
               />
               <ProspectUserDetails
+                handle={data?.url_slug ?? handle}
                 personUuid={personUuid}
-                urlSlug={data?.url_slug}
                 name={data?.name}
                 age={data?.age}
                 gender={data?.gender}
@@ -1140,13 +1121,10 @@ const ProspectProfilePanel = memo(({ handle, data, style }: {
 const Content = ({navigation, route}: ProspectScreenProps) => {
   const insets = useSafeAreaInsets();
 
-  // The route param is a "handle": either a uuid (legacy/shared links) or a
-  // url_slug. It drives the URL, the initial fetch and the caller-supplied
-  // hints (all keyed by whatever the caller navigated with). Uuid-keyed actions
-  // (skip, online presence, chat) instead need the *canonical* uuid, which we
-  // read from the fetched profile (`data.person_uuid`); when the handle is
-  // already a uuid we can use it immediately, otherwise it resolves once `data`
-  // lands.
+  // The route param is a url_slug. It drives the URL, the initial fetch and the
+  // caller-supplied hints. Uuid-keyed actions (skip, online presence, chat)
+  // instead need the uuid, which we read from the fetched profile
+  // (`data.person_uuid`) once it lands.
   const handle = route.params.personUuid;
 
   const [signedInUser] = useSignedInUser();
@@ -1160,9 +1138,7 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
   // in prospect-cache by the navigating caller. This keeps URLs clean
   // (`/:username`) and navigation state serializable.
   const isViewingSelf =
-    !!signedInUser?.personUuid && (
-      signedInUser.personUuid === personUuid ||
-      signedInUser.personUuid === handle);
+    !!signedInUser?.personUuid && signedInUser.personUuid === personUuid;
   const isAnonymousViewer = !signedInUser;
 
   const [columnLeft, setColumnLeft] = useState<number>();
@@ -1321,8 +1297,8 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
 };
 
 const ProspectUserDetails = ({
+  handle,
   personUuid,
-  urlSlug,
   name,
   age,
   gender,
@@ -1332,8 +1308,8 @@ const ProspectUserDetails = ({
   titleColor,
   bodyColor,
 }: {
+  handle: string,
   personUuid: string | null | undefined,
-  urlSlug: string | null | undefined,
   name: string | undefined,
   age: number | null | undefined,
   gender: string | undefined,
@@ -1347,7 +1323,7 @@ const ProspectUserDetails = ({
 
   const metaColor = bodyColor ?? appTheme.hintColor;
 
-  const onPressDonutChart = useNavigationToInDepth(personUuid, urlSlug);
+  const onPressDonutChart = useNavigationToInDepth(handle);
 
   return (
     <View
@@ -1824,9 +1800,8 @@ const Body = ({
 
         {!!data?.count_answers && !!signedInUser &&
           <SeeQAndAButton
-            personUuid={personUuid}
-            urlSlug={data?.url_slug}
-            name={data?.name}
+            handle={data.url_slug}
+            name={data.name}
           />}
         {showShareAndReport &&
           <ShareButton

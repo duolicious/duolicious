@@ -57,26 +57,23 @@ const IntrosItem = ({
     hoverProps,
   } = usePressableAnimation(isOpen);
 
-  // Profile links prefer the username (url_slug), falling back to the uuid.
-  const handle = urlSlug || personUuid;
-
   const onPress = useCallback(() => {
-    if (!isMobile()) {
+    if (!isMobile() || !urlSlug) {
       navigateToConversation(
         navigation,
         { personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser },
       );
       return;
     }
-    setProspectHint(handle, { name, photoUuid, photoBlurhash });
+    setProspectHint(urlSlug, { name, photoUuid, photoBlurhash });
     navigation.navigate(
       'Prospect Profile Screen',
       {
         screen: 'Prospect Profile',
-        params: { personUuid: handle },
+        params: { personUuid: urlSlug },
       }
     );
-  }, [handle, personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
+  }, [personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
 
   return (
     <Pressable

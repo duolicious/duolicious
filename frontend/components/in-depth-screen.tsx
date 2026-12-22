@@ -22,7 +22,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProspectParamList } from '../navigation/linking';
 import { useSignedInUser } from '../events/signed-in-user';
 import { maybeShowSatisfactionSurvey } from './modal/satisfaction-survey-modal';
-import { getProspectHint, hintedPersonUuid, setProspectHint } from '../navigation/prospect-cache';
+import { getProspectHint, setProspectHint } from '../navigation/prospect-cache';
 import { useNavigationToConversation } from '../navigation/use-navigation-to-conversation';
 import { quizCardQuoteText } from './conversation-screen/quote';
 
@@ -277,11 +277,12 @@ const InDepthAnswer = ({
   const prospectAnswer =
     isViewingSelf ? viewerAnswer.answer : item.prospect_answer;
 
-  const personUuid = hintedPersonUuid(handle);
+  const hint = getProspectHint(handle);
+  const personUuid = hint?.personUuid;
 
   const onPressReply = useNavigationToConversation(
     personUuid ?? '',
-    getProspectHint(handle)?.urlSlug ?? null,
+    hint?.urlSlug ?? null,
     item.prospect_name,
     photoUuid,
     photoBlurhash,
@@ -352,7 +353,7 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
     onPress: () => navigation.goBack(),
   });
 
-  // Only the handle (a url_slug or uuid) lives in the URL. Numeric `personId`
+  // Only the handle (a url_slug) lives in the URL. Numeric `personId`
   // (used by the `/compare-*` endpoints) and the prospect's display `name` come
   // from the prospect-cache hint that the parent profile screen populates after
   // its own fetch. On a direct deep-link we won't have a hint, so we fall back

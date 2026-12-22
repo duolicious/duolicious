@@ -50,7 +50,7 @@ import RotateCcw from "react-native-feather/lib/RotateCcw";
 import Flag from "react-native-feather/lib/Flag";
 import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
-import { delay, possessive } from '../../util/util';
+import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { listen, notify } from '../../events/events';
 import { ImageBackground } from 'expo-image';
@@ -74,7 +74,7 @@ import { SomethingWentWrongToast } from '../toast';
 import { OnlineIndicator } from '../online-indicator';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useHover } from '../hover';
-import { getProspectHint, hintedPersonUuid, setProspectHint } from '../../navigation/prospect-cache';
+import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { COLUMN_MAX_WIDTH } from '../../constants/constants';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
@@ -499,6 +499,9 @@ const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
 const MIN_HIGH_MATCH_PERCENTAGE = 80;
 
 const MIN_MESSAGES_IN_LONG_SITTING = 10;
+
+const hintedPersonUuid = (handle: string): string | undefined =>
+  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootParamList, 'Conversation Screen'>) => {
   const { appTheme } = useAppTheme();
