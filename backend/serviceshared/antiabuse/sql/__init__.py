@@ -20,6 +20,40 @@ AND
 """
 
 
+TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS = 30
+TRUSTWORTHY_MIN_BIO_LENGTH = 10
+TRUSTWORTHY_MIN_PEOPLE_MESSAGED = 5
+TRUSTWORTHY_MIN_QUESTIONS_ANSWERED = 10
+
+
+def is_trustworthy_reporter_sql(reporter: str) -> str:
+    return f"""
+        (
+            {reporter}.roles && ARRAY['admin', 'mod']
+        OR
+            {reporter}.shadow_banned_at IS NULL
+        AND
+            {reporter}.verification_level_id > 1
+        AND
+            {reporter}.sign_up_time
+                <= now() - interval '{TRUSTWORTHY_MIN_ACCOUNT_AGE_DAYS} days'
+        AND
+            char_length({reporter}.about) >= {TRUSTWORTHY_MIN_BIO_LENGTH}
+        AND
+            {reporter}.count_answers >= {TRUSTWORTHY_MIN_QUESTIONS_ANSWERED}
+        AND
+            (
+                SELECT
+                    count(*)
+                FROM
+                    messaged
+                WHERE
+                    messaged.subject_person_id = {reporter}.id
+            ) >= {TRUSTWORTHY_MIN_PEOPLE_MESSAGED}
+        )
+    """
+
+
 BOT_ACCOUNT_SQL = """
 SELECT
     uuid
@@ -267,7 +301,7 @@ ORDER BY
     (id = (SELECT id FROM object_person_id)) ASC
 """
 
-Q_INSERT_SKIPPED = f"""
+Q_INSERT_SKIPPED = """
 WITH subject_person_id AS (
     SELECT
         id
@@ -282,49 +316,43 @@ WITH subject_person_id AS (
         person
     WHERE
         uuid = uuid_or_null(%(object_uuid)s::TEXT)
-), verification_report AS (
-    SELECT
-        (
-            reporter.sign_up_time < now() - interval '1 month'
-        AND
-            reporter.verification_level_id >= 3
-        OR
-            reporter.roles && ARRAY['admin', 'mod']
-        ) AS is_trustworthy
-    FROM
-        person AS reporter
-    WHERE
-        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-), q1 AS (
-    INSERT INTO skipped (
-        subject_person_id,
-        object_person_id,
-        reported,
-        report_reason
-    ) VALUES (
-        (SELECT id FROM subject_person_id),
-        (SELECT id FROM object_person_id),
-        %(reported)s,
-        %(report_reason)s
-    ) ON CONFLICT DO NOTHING
 )
+INSERT INTO skipped (
+    subject_person_id,
+    object_person_id,
+    reported,
+    report_reason
+) VALUES (
+    (SELECT id FROM subject_person_id),
+    (SELECT id FROM object_person_id),
+    %(reported)s,
+    %(report_reason)s
+) ON CONFLICT DO NOTHING
+"""
+
+Q_REQUIRE_VERIFICATION = f"""
 UPDATE
     person
 SET
     pre_automod_verification_level_id = COALESCE(
-        person.pre_automod_verification_level_id,
-        person.required_verification_level_id
+        pre_automod_verification_level_id,
+        required_verification_level_id
     ),
-    required_verification_level_id =
-        GREATEST(person.required_verification_level_id, 2)
-FROM
-    verification_report
+    required_verification_level_id = GREATEST(required_verification_level_id, 2)
 WHERE
-    verification_report.is_trustworthy
-AND
-    person.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+    uuid = uuid_or_null(%(object_uuid)s::TEXT)
 AND EXISTS (
-    SELECT unnest(%(verification_violations)s::violation[])
+    SELECT
+        1
+    FROM
+        person AS reporter
+    WHERE
+        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+    AND
+        {is_trustworthy_reporter_sql('reporter')}
+)
+AND EXISTS (
+    SELECT unnest(%(violations)s::violation[])
     EXCEPT
     {safe_violations_sql('person.id', 'member report')}
 )
@@ -347,23 +375,7 @@ SELECT
         AND
             skipped.reported
         AND
-            reporter.sign_up_time
-                <= now() - %(min_account_age_days)s * interval '1 day'
-        AND
-            reporter.shadow_banned_at IS NULL
-        AND
-            char_length(reporter.about) >= %(min_bio_length)s
-        AND
-            reporter.count_answers >= %(min_questions_answered)s
-        AND
-            (
-                SELECT
-                    count(*)
-                FROM
-                    messaged
-                WHERE
-                    messaged.subject_person_id = reporter.id
-            ) >= %(min_people_messaged)s
+            {is_trustworthy_reporter_sql('reporter')}
         AND
             'fake' NOT IN ({safe_violations_sql('object.id', 'member report')})
     ) AS trustworthy_report_reasons

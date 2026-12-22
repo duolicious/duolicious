@@ -2,7 +2,7 @@ from service.api.chat.messagestorage.mam import (
     StoreMamMessageJob,
     microseconds_to_mam_message_id,
 )
-from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.lodgereport import skip_and_report
 from serviceshared.antiabuse.minorconfession.stage1 import (
     may_confess_minor,
 )
@@ -112,7 +112,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
 
         logger.info(f"{row['object_uuid']} reported")
         reported.add(row['object_uuid'])
-        await skip_by_uuid(
+        await skip_and_report(
             subject_uuid=row['subject_uuid'],
             object_uuid=row['object_uuid'],
             reason='Automatically lodged report: Child safety (chat)',
