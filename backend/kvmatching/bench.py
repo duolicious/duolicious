@@ -85,7 +85,7 @@ def main() -> None:
     scorers = [
         (run, mutual_scores(run, a, b)),
         ('similar clubs', (cv[a] * cv[b]).sum(1)),
-        ('match percentage', (f.personality[a] * f.personality[b]).sum(1)),
+        ('match percentage', (f.answer_vector[a] * f.answer_vector[b]).sum(1)),
     ]
     for label, scores in scorers:
         report(label, scores, replied, deep)

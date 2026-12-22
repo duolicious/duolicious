@@ -308,7 +308,6 @@ CREATE TABLE IF NOT EXISTS person (
     -- There's 46 `trait`s. In principle, it's possible for someone to have a
     -- score of 0 for each trait. We add an extra, constant, non-zero dimension
     -- to avoid that.
-    personality VECTOR(47) NOT NULL DEFAULT array_full(47, 0),
     club_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
 
     kv_vector HALFVEC(132) NOT NULL DEFAULT array_full(132, 0),
@@ -318,8 +317,6 @@ CREATE TABLE IF NOT EXISTS person (
     answer_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
     answer_vector_sum INT[] NOT NULL DEFAULT array_full(64, 0),
 
-    presence_score INT[] NOT NULL DEFAULT array_full(46, 0),
-    absence_score INT[] NOT NULL DEFAULT array_full(46, 0),
 
     count_answers SMALLINT NOT NULL DEFAULT 0,
 
@@ -603,10 +600,6 @@ CREATE TABLE IF NOT EXISTS question (
     id SMALLSERIAL,
     question TEXT NOT NULL,
     topic TEXT NOT NULL,
-    presence_given_yes INT[] NOT NULL,
-    presence_given_no INT[] NOT NULL,
-    absence_given_yes INT[] NOT NULL,
-    absence_given_no INT[] NOT NULL,
     count_yes BIGINT NOT NULL DEFAULT 0,
     count_no BIGINT NOT NULL DEFAULT 0,
     UNIQUE (question),
@@ -1615,26 +1608,6 @@ WHERE
             name IN ('MBTI', 'Big 5', 'Attachment', 'Politics')
     )
 ON CONFLICT DO NOTHING;
-
---------------------------------------------------------------------------------
--- FUNCTIONS (2)
---------------------------------------------------------------------------------
-
-CREATE OR REPLACE FUNCTION trait_ratio(
-    presence_score INT[],
-    absence_score INT[],
-    score_threshold INT
-)
-RETURNS TABLE(trait_id SMALLINT, ratio FLOAT4) AS $$
-    SELECT
-        ROW_NUMBER() OVER() AS trait_id,
-        CASE
-            WHEN (a + b) >= GREATEST(1, score_threshold)
-            THEN a::FLOAT4 / (a + b)
-            ELSE NULL
-        END AS percentage
-    FROM UNNEST(presence_score, absence_score) as t(a, b);
-$$ LANGUAGE sql IMMUTABLE LEAKPROOF PARALLEL SAFE;
 
 --------------------------------------------------------------------------------
 -- TRIGGER - refresh_has_profile_picture_id

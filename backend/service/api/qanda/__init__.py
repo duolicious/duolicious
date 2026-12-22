@@ -1,5 +1,5 @@
 """
-Reads and writes a person's quiz answers and the derived personality vectors,
+Reads and writes a person's quiz answers and the derived answer vector,
 feed events, and yes/no tallies.
 
 `ANSWER_VISIBLE_TO_OTHERS` is the one predicate that decides whether someone
@@ -9,12 +9,12 @@ subject answer (`feed_v2_query`) all interpolate it, so the rule can't drift
 between them; it assumes the `answer` table is aliased `answer`.
 
 `_set_answer` writes the answer and feed event in one transaction; the
-match-percentage trigger folds the personality columns into that same
+answer-vector trigger folds the answer into the person's row in that same
 transaction before it commits, so they all land or roll back together. The answers-channel publish
 is left to the caller, which fires it only after the transaction commits and
 only when the visible answer changed, so a rolled-back or private edit never
 reaches the wire. `_write_answer` locks the person row first, so two answers
-written concurrently fold into the personality columns one after the other.
+written concurrently fold into the answer vector one after the other.
 `write_event` is False
 for pre-signup answers, which must never advertise or publish.
 
@@ -31,7 +31,10 @@ from serviceshared.constants import (
 )
 from serviceshared.database import Row, Tx, api_tx, person_tx
 import service.api.duotypes as t
-from serviceshared.matching.personality import Q_QUESTION_SCORE_VECTORS
+
+Q_QUESTION_EXISTS = """
+SELECT 1 FROM question WHERE id = %(question_id)s
+"""
 
 Q_GET_ANSWER = """
 SELECT
@@ -182,8 +185,8 @@ async def _set_answer(
     write_event: bool = True,
 ) -> AnswerWriteResult | None:
     question_tx = await tx.execute(
-        Q_QUESTION_SCORE_VECTORS,
-        dict(question_ids=[question_id]),
+        Q_QUESTION_EXISTS,
+        dict(question_id=question_id),
     )
     question: Row | None = await question_tx.fetchone()
 
