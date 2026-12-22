@@ -34,11 +34,60 @@ RETURNS SMALLINT AS $$
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
 
 UPDATE trait
-SET description = 'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.'
-WHERE name = 'Non-interventionism/Interventionism'
-AND description != 'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.';
-
-UPDATE trait
-SET description = 'Measures a person''s preference for a system that prioritizes fairness and equal opportunities for everyone versus a system that rewards individuals based on their abilities and achievements.'
-WHERE name = 'Equity/Meritocracy'
-AND description != 'Measures a person''s preference for a system that prioritizes fairness and equal opportunities for everyone versus a system that rewards individuals based on their abilities and achievements.';
+SET description = neutral.description
+FROM (VALUES
+    (
+        'Anxious Attachment',
+        'Measures how much closeness and reassurance a person looks for in relationships. People who score low on both this and Avoidant Attachment are often described as “securely” attached.'
+    ),
+    (
+        'Avoidant Attachment',
+        'Measures how much space and self-reliance a person likes to keep in relationships. People who score low on both this and Anxious Attachment are often described as “securely” attached.'
+    ),
+    (
+        'Equanimity',
+        'Measures how a person reacts under pressure. High scorers tend to stay calm, while low scorers may feel and show their emotions more strongly.'
+    ),
+    (
+        'Equity/Meritocracy',
+        'Measures whether a person thinks opportunities and resources should be shared out more by people’s needs and circumstances (Equity) or by their abilities and achievements (Meritocracy).'
+    ),
+    (
+        'Honesty',
+        'Measures how openly a person says what’s on their mind. High scorers tend to be frank even when it’s awkward, while low scorers may be more tactful or private.'
+    ),
+    (
+        'Humility',
+        'Measures how a person sees their own abilities and successes. High scorers tend to play them down and credit others, while low scorers may be more comfortable taking the credit.'
+    ),
+    (
+        'Independence',
+        'Measures how a person makes decisions and handles problems. High scorers tend to rely on themselves, while low scorers may prefer to involve people they trust.'
+    ),
+    (
+        'Libertarianism/Authoritarianism',
+        'Measures a person’s preference for a smaller government that leaves more decisions to individuals versus a stronger government that does more to keep order.'
+    ),
+    (
+        'Loyalty',
+        'Measures how strongly a person holds to their commitments. High scorers tend to stick with people and promises, while low scorers may be readier to move on when circumstances change.'
+    ),
+    (
+        'Maturity',
+        'Measures how a person approaches responsibility and serious subjects. High scorers tend to think ahead and tackle difficult topics head-on, while low scorers may be more carefree. It isn’t about age.'
+    ),
+    (
+        'Patience',
+        'Measures how a person feels about waiting and slow progress. High scorers tend to take delays in their stride, while low scorers may like things to move quickly.'
+    ),
+    (
+        'Self-acceptance',
+        'Measures how comfortable a person is with who they are now. High scorers tend to accept themselves as they are, while low scorers may be more focused on what they’d like to change.'
+    ),
+    (
+        'Wholesomeness',
+        'Measures a person’s taste for innocence and simple pleasures. High scorers tend to enjoy gentle, sweet things, while low scorers may have an edgier or darker sense of humor.'
+    )
+) AS neutral (name, description)
+WHERE trait.name = neutral.name
+AND trait.description != neutral.description;
