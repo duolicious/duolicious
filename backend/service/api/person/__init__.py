@@ -15,6 +15,7 @@ from service.api.gold.paypal import live_subscription_ids
 from serviceshared import paypal
 from collections.abc import Mapping, Sequence
 from serviceshared.util import Json
+from serviceshared.matching.traits import trait_percentiles
 from serviceshared.util.coerce import string
 from service.api.person.bestage import best_age
 from service.api.person.clubsuggestions import (
@@ -871,8 +872,33 @@ async def get_compare_personalities(
     )
 
     async with api_tx('READ COMMITTED') as tx:
-        row_tx = await tx.execute(Q_SELECT_PERSONALITY, params)
-        return await row_tx.fetchall()
+        traits_tx = await tx.execute(Q_SELECT_TRAITS, params)
+        traits = await traits_tx.fetchall()
+        people_tx = await tx.execute(Q_SELECT_ANSWER_VECTORS, params)
+        people = {row['id']: row for row in await people_tx.fetchall()}
+
+    if not traits:
+        return []
+
+    prospect = people[prospect_person_id]
+    person_percentiles, prospect_percentiles = (
+        trait_percentiles(row_vector(row, 'answer_vector'), row['count_answers'])
+        for row in (people[s.person_id], prospect))
+
+    traits.sort(key=lambda trait: (
+        -prospect_percentiles.get(trait['id'], 0), trait['trait_name']))
+
+    return [
+        dict(
+            trait_name=trait['trait_name'],
+            trait_min_label=trait['trait_min_label'],
+            trait_max_label=trait['trait_max_label'],
+            trait_description=trait['trait_description'],
+            person_percentage=person_percentiles.get(trait['id']),
+            prospect_name=prospect['name'],
+            prospect_percentage=prospect_percentiles.get(trait['id']),
+        )
+        for trait in traits]
 
 async def get_compare_answers(
     s: t.SessionInfo,

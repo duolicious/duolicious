@@ -66,3 +66,13 @@ RETURNS SMALLINT AS $$
         answer_vector_2
     ))::SMALLINT;
 $$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
+UPDATE trait
+SET description = 'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.'
+WHERE name = 'Non-interventionism/Interventionism'
+AND description != 'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.';
+
+UPDATE trait
+SET description = 'Measures a person''s preference for a system that prioritizes fairness and equal opportunities for everyone versus a system that rewards individuals based on their abilities and achievements.'
+WHERE name = 'Equity/Meritocracy'
+AND description != 'Measures a person''s preference for a system that prioritizes fairness and equal opportunities for everyone versus a system that rewards individuals based on their abilities and achievements.';

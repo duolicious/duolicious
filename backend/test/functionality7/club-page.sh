@@ -41,6 +41,13 @@ club_page_is_precomputed_and_served () {
   for i in $(seq 1 51); do
     ../util/create-user.sh "clubber$i" 0 0
   done
+
+  # Only members with at least 50 answers count towards the personality lean.
+  assume_role clubber1
+  for i in $(seq 1 50); do
+    answer "$i" true true
+  done
+
   for i in $(seq 1 51); do
     assume_role "clubber$i"
     jc POST /join-club -d '{ "name": "anime" }'
@@ -66,8 +73,10 @@ club_page_is_precomputed_and_served () {
 
   # Empty categories are empty arrays, not null.
   [[ "$(jq -r '.demographics.religion | type' <<< "$result")" == "array" ]]
-  [[ "$(jq -r '.personality   | type'        <<< "$result")" == "array" ]]
   [[ "$(jq -r '.related_clubs | type'        <<< "$result")" == "array" ]]
+
+  jq -e '.personality | length == 46 and all(-100 <= .score and .score <= 100)' \
+    <<< "$result"
 }
 
 leading_slash_club_is_served_via_encoded_path () {

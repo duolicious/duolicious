@@ -49,7 +49,7 @@ const viewer: Person = {
   about: 'Weekend hiker, weekday baker. Ask me about sourdough.',
   occupation: 'Pastry chef',
   colours: [[230, 120, 90], [250, 200, 120]],
-  answers: Array.from({ length: 40 }, (_, i) => i % 3 !== 0),
+  answers: Array.from({ length: 60 }, (_, i) => i % 3 !== 0),
 };
 
 const blake: Person = {
@@ -60,7 +60,7 @@ const blake: Person = {
   about: 'Amateur astronomer and full-time cat parent.',
   occupation: 'Engineer',
   colours: [[70, 110, 200], [120, 170, 240]],
-  answers: Array.from({ length: 40 }, (_, i) => i % 3 !== 0 || i % 5 === 0),
+  answers: Array.from({ length: 60 }, (_, i) => i % 3 !== 0 || i % 5 === 0),
 };
 
 const cameron: Person = {
@@ -71,7 +71,7 @@ const cameron: Person = {
   about: 'Board games, bad puns and good coffee.',
   occupation: 'Librarian',
   colours: [[90, 170, 110]],
-  answers: Array.from({ length: 40 }, (_, i) => i % 2 === 0),
+  answers: Array.from({ length: 60 }, (_, i) => i % 2 === 0),
 };
 
 const dakota: Person = {
@@ -82,7 +82,7 @@ const dakota: Person = {
   about: 'Learning the cello, slowly.',
   occupation: 'Nurse',
   colours: [[170, 90, 180]],
-  answers: Array.from({ length: 40 }, (_, i) => i % 4 === 0 ? null : i % 2 === 1),
+  answers: Array.from({ length: 60 }, (_, i) => i % 4 === 0 ? null : i % 2 === 1),
 };
 
 const emery: Person = {
@@ -93,7 +93,7 @@ const emery: Person = {
   about: 'Collector of houseplants and vinyl.',
   occupation: 'Designer',
   colours: [[200, 160, 60]],
-  answers: Array.from({ length: 40 }, (_, i) => i % 5 !== 0),
+  answers: Array.from({ length: 60 }, (_, i) => i % 5 !== 0),
 };
 
 const api = async <T = unknown>(
