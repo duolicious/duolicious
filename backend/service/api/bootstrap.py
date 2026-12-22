@@ -18,7 +18,6 @@ from serviceshared.constants import (
     LAST_ONLINE_NOW_SECONDS,
 )
 from serviceshared.database import api_tx
-from serviceshared.verification.agerules import verification_required_sql
 
 logger = logging.getLogger(__name__)
 
@@ -46,36 +45,6 @@ _SQL_CONSTANTS = {
     'LAST_ONLINE_DEFAULT_NAME': LAST_ONLINE_DEFAULT_NAME,
     'LAST_ONLINE_DEFAULT_SECONDS': LAST_ONLINE_DEFAULT_SECONDS,
 }
-
-
-_Q_BACKFILL_AUTOMOD_VERIFICATION = f"""
-UPDATE
-    person
-SET
-    automod_required_verification_level_id = GREATEST(
-        automod_required_verification_level_id,
-        required_verification_level_id
-    ),
-    required_verification_level_id = GREATEST(
-        pre_automod_verification_level_id,
-        CASE
-            WHEN EXISTS (
-                SELECT
-                    1
-                FROM
-                    location
-                WHERE
-                    location.long_friendly = person.location_long_friendly
-                AND
-                    {verification_required_sql('location')}
-            ) THEN 2
-            ELSE 1
-        END
-    ),
-    pre_automod_verification_level_id = NULL
-WHERE
-    pre_automod_verification_level_id IS NOT NULL
-"""
 
 
 _Q_BACKFILL_AGE_VERIFIED = """
@@ -160,7 +129,6 @@ async def init_db() -> None:
     await run_migrations(migrations_sql_file)
 
     async with api_tx('READ COMMITTED') as tx:
-        await tx.execute(_Q_BACKFILL_AUTOMOD_VERIFICATION)
         await tx.execute(_Q_BACKFILL_AGE_VERIFIED)
 
     async with api_tx() as tx:

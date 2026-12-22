@@ -890,7 +890,7 @@ test_answered_question () {
 
   # The searcher answers publicly. Their answer appears in question_viewer,
   # but they never appear among the sample members. Answering shifts the
-  # searcher's personality, and with it the match percentages.
+  # searcher's answer vector, and with it the match percentages.
   assume_role searcher
   jc POST /answer \
     -d "{ \"question_id\": ${question_id}, \"answer\": false, \"public\": true }"
@@ -898,24 +898,18 @@ test_answered_question () {
   flush_answer_batchers
 
   match_user1=$(q "
-    select clamp(
-      0, 99,
-      100 * (1 - (a.personality <#> b.personality)) / 2
-    )::smallint
+    select match_percentage(
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user1'")
   match_user2=$(q "
-    select clamp(
-      0, 99,
-      100 * (1 - (a.personality <#> b.personality)) / 2
-    )::smallint
+    select match_percentage(
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user2'")
   match_user3=$(q "
-    select clamp(
-      0, 99,
-      100 * (1 - (a.personality <#> b.personality)) / 2
-    )::smallint
+    select match_percentage(
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user3'")
 

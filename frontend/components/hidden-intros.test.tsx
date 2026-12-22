@@ -40,6 +40,7 @@ const intro = (
   urlSlug: null,
   name: personUuid,
   matchPercentage: 50,
+  matchScore: 0,
   photoUuid: null,
   photoBlurhash: null,
   lastMessage,

@@ -89,65 +89,48 @@ visible_prospect AS (
 )
 """
 
-Q_SELECT_PERSONALITY = f"""
+Q_SELECT_TRAITS = f"""
 WITH {_VISIBLE_PROSPECT_CTE}
 SELECT
+    trait.id,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN 'Extraversion'
         ELSE trait.name
-    END                               AS trait_name,
+    END               AS trait_name,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN NULL
         ELSE trait.min_label
-    END                               AS trait_min_label,
+    END               AS trait_min_label,
     CASE
-        WHEN %(topic)s::TEXT = 'Big 5' AND trait.name = 'Introversion/Extraversion'
+        WHEN %(topic)s = 'Big 5' AND trait.name = 'Introversion/Extraversion'
         THEN NULL
         ELSE trait.max_label
-    END                               AS trait_max_label,
-    trait.description                 AS trait_description,
-    ROUND(100 * person_trait.ratio)   AS person_percentage,
-    prospect_trait.name               AS prospect_name,
-    ROUND(100 * prospect_trait.ratio) AS prospect_percentage
+    END               AS trait_max_label,
+    trait.description AS trait_description
 FROM
     trait
-LEFT JOIN
-    (
-        SELECT
-            (trait_ratio(presence_score, absence_score, 5000)).*
-        FROM
-            person
-        WHERE
-            id = %(person_id)s
-    ) AS person_trait
+JOIN
+    trait_topic
 ON
-    person_trait.trait_id = trait.id
-LEFT JOIN
-    (
-        SELECT
-            id,
-            name,
-            (trait_ratio(presence_score, absence_score, 5000)).*
-        FROM person
-        WHERE id = %(prospect_person_id)s
-    ) AS prospect_trait
-ON
-    prospect_trait.trait_id = trait.id
+    trait_topic.trait_id = trait.id
 WHERE
-    trait.id IN (
-        SELECT trait_id
-        FROM trait_topic
-        WHERE
-            trait_topic.name = %(topic)s OR
-            %(topic)s::TEXT IS NULL
-    )
+    trait_topic.name = %(topic)s
 AND
     EXISTS (SELECT 1 FROM visible_prospect)
-ORDER BY
-    COALESCE(prospect_trait.ratio, 0) DESC,
-    trait_name ASC
+"""
+
+Q_SELECT_ANSWER_VECTORS = """
+SELECT
+    id,
+    name,
+    answer_vector,
+    count_answers
+FROM
+    person
+WHERE
+    id IN (%(person_id)s, %(prospect_person_id)s)
 """
 
 # Reactivation/sign-in metadata bumps shared by `/check-otp` and the
@@ -179,9 +162,8 @@ existing_person AS (
 """
 
 # OTP-issuing CTE chain. The ban check is intentionally NOT here: the
-# OTP and social paths share `Q_IS_BANNED` for that and run it as an
-# explicit step in the same transaction, which keeps both endpoints
-# following the same control flow.
+# OTP and social paths share `Q_IS_BANNED` for that, which keeps both
+# endpoints following the same control flow.
 _OTP_CTE = f"""
 WITH random_otp AS (
     SELECT LPAD(FLOOR(RANDOM() * (10e5 + 1))::TEXT, 6, '0') AS otp
@@ -692,11 +674,13 @@ SELECT
         -- Empty for anonymous viewers, so `match_percentage` is NULL and the
         -- frontend hides the donut.
         SELECT
-            CLAMP(
-                0,
-                99,
-                100 * (1 - (viewer.personality <#> prospect.personality)) / 2
-            )::SMALLINT
+            match_percentage(
+                answer_vector_weight(viewer.answer_vector_trial),
+                viewer.personality,
+                prospect.personality,
+                viewer.answer_vector,
+                prospect.answer_vector
+            )
         FROM person AS viewer
         WHERE viewer.id = %(person_id)s
     ) AS match_percentage,
@@ -2438,7 +2422,27 @@ WITH token AS (
         shadow_banned_at = NULL,
         shadow_banned_by = NULL,
         automod_required_verification_level_id = 1,
-        age_verification_required_at = NULL
+        age_verification_required_at = NULL,
+        pre_automod_verification_level_id = NULL,
+        required_verification_level_id = GREATEST(
+            COALESCE(
+                pre_automod_verification_level_id,
+                required_verification_level_id
+            ),
+            CASE
+                WHEN EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        location
+                    WHERE
+                        location.long_friendly = person.location_long_friendly
+                    AND
+                        {verification_required_sql('location')}
+                ) THEN 2
+                ELSE 1
+            END
+        )
     FROM
         token
     WHERE
@@ -2907,9 +2911,8 @@ SELECT
 # ---------------------------------------------------------------------------
 
 # True when the caller is currently banned, by either normalized email
-# or IP. Used by both /request-otp and the social sign-in path as the
-# first statement inside their api_tx() block; the OTP-issuing /
-# session-issuing query then runs against the same snapshot.
+# or IP. Bans block sign-ups only, on both the OTP and social paths;
+# existing accounts can still sign in.
 #
 # We don't repeat the bad_email_domain check here because Apple/Google
 # already gate disposable providers, and Apple's

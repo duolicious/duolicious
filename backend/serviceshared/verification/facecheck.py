@@ -206,7 +206,6 @@ async def verify_face_check(
     audit: dict[str, Json] = dict(
         liveness_confidence=liveness_confidence,
         age_verified=age_verified,
-        age_verification_required=age_verification_required,
         challenge_age=challenge_age,
     )
 

@@ -112,7 +112,7 @@ const DonutChart = ({percentage, children, style, onPress, textStyle}: {
                 }}
               >
                 {percentage === undefined && ""}
-                {percentage !== undefined && `${percentage}%`}
+                {percentage !== undefined && `${Math.round(percentage)}%`}
               </DefaultText>
               {typeof children === 'function'
                 ? children(hovered && !!onPress)

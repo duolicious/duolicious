@@ -17,7 +17,7 @@ from serviceshared.database import (
 )
 
 SearchParam: TypeAlias = (
-    int | str | list[int] | list[str] | Vector | HalfVector | None)
+    int | float | str | list[int] | list[str] | Vector | HalfVector | None)
 
 
 def sql_fragment(text: str) -> str:
@@ -278,6 +278,9 @@ SELECT
     ) AS required_answer_question_ids,
     person.coordinates::TEXT AS searcher_coordinates,
     person.personality AS searcher_personality,
+    person.answer_vector AS searcher_answer_vector,
+    answer_vector_weight(person.answer_vector_trial)
+        AS searcher_answer_vector_weight,
     person.kv_vector AS searcher_kv_vector,
     sort_by.name AS sort_by,
     sp.min_reply_percentage,

@@ -12,7 +12,7 @@ import random
 import time
 from openai import AsyncOpenAI
 from pydantic import BaseModel
-from serviceshared.antiabuse.lodgereport import skip_by_uuid
+from serviceshared.antiabuse.lodgereport import skip_and_report
 from serviceshared.antiabuse.sql import Violation
 import logging
 
@@ -59,6 +59,7 @@ seeks_money examples:
 "I sell content, link on request"
 "my throne is: mooncat"
 "commissions open, dates and nudes included"
+"hiiii buy a cute girl things? 💕💕"
 
 offers_money examples:
 "looking for a sugar baby"
@@ -85,6 +86,7 @@ All false examples:
 "looking for an artist to commission my fursona"
 "top priority right now is a new Fortnite skin"
 "so lonely I've thought about paying an escort just to talk"
+"a pack of marlboro reds nd i'll do unspeakable things"
 """.strip()
 
 
@@ -145,7 +147,7 @@ async def moderate(bio: Bio) -> None:
     logger.info(f"{bio.object_uuid} violations: {violations}")
 
     if violations:
-        await skip_by_uuid(
+        await skip_and_report(
             subject_uuid=bio.subject_uuid,
             object_uuid=bio.object_uuid,
             reason=f"Automatically lodged report: {', '.join(violations)}",

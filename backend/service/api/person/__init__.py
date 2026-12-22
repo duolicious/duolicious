@@ -6,6 +6,7 @@ from serviceshared.database import (
     lock_people,
     person_tx,
     row_bool,
+    row_float,
     row_int,
     row_vector,
 )
@@ -14,6 +15,7 @@ from service.api.gold.paypal import live_subscription_ids
 from serviceshared import paypal
 from collections.abc import Mapping, Sequence
 from serviceshared.util import Json
+from serviceshared.matching.traits import trait_percentiles
 from serviceshared.util.coerce import string
 from service.api.person.bestage import best_age
 from service.api.person.clubsuggestions import (
@@ -126,12 +128,26 @@ class _SignupGate:
     asns: list[int] | None
 
 
-async def _gate_signup(remote_addr: str | None, is_signup: bool) -> _SignupGate:
-    """Best-effort, fail-open anonymizer gate (FireHOL lists plus the ASN
-    blocklist) for sign-ups; sign-ins get only ban-based blocking
-    (`Q_IS_BANNED`)."""
+async def _gate_signup(
+    normalized_email: str,
+    remote_addr: str | None,
+    is_signup: bool,
+) -> _SignupGate:
+    """Gate for sign-ups: bans (`Q_IS_BANNED`), then a best-effort, fail-open
+    anonymizer check (FireHOL lists plus the ASN blocklist). Sign-ins are
+    never blocked."""
     if not is_signup:
         return _SignupGate(error=None, asns=None)
+
+    async with api_tx('READ COMMITTED') as tx:
+        await tx.execute(Q_IS_BANNED, dict(
+            normalized_email=normalized_email,
+            ip_address=remote_addr,
+        ))
+        banned = await tx.fetchone()
+
+    if banned:
+        return _SignupGate(error=('Banned', 461), asns=None)
 
     if not remote_addr:
         return _SignupGate(error=('IP address blocked', 460), asns=None)
@@ -143,19 +159,6 @@ async def _gate_signup(remote_addr: str | None, is_signup: bool) -> _SignupGate:
 
     return _SignupGate(error=None, asns=result.asns)
 
-
-async def _check_banned(tx: Tx, normalized_email: str, remote_addr: str | None) -> object:
-    await tx.execute(Q_IS_BANNED, dict(
-        normalized_email=normalized_email,
-        ip_address=remote_addr,
-    ))
-
-    banned = await tx.fetchone()
-
-    if banned:
-        return 'Banned', 461
-
-    return None
 
 def _new_session_token() -> tuple[str, str]:
     session_token = secrets.token_hex(64)
@@ -247,7 +250,8 @@ async def post_request_otp(
     if not email_info.domain_ok:
         return 'Disposable email', 400
 
-    gate = await _gate_signup(remote_addr, is_signup=not email_info.registered)
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=not email_info.registered)
     if gate.error:
         return gate.error
 
@@ -273,9 +277,6 @@ async def post_request_otp(
     )
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         await tx.execute(Q_INSERT_DUO_SESSION, params)
         rows = await tx.fetchall()
 
@@ -298,11 +299,13 @@ async def post_resend_otp(
 ) -> object:
     # A session without a person is an in-progress sign-up, so the gate from
     # `post_request_otp` still applies.
-    gate = await _gate_signup(remote_addr, is_signup=s.person_id is None)
+    normalized = normalize_email(s.email)
+
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=s.person_id is None)
     if gate.error:
         return gate.error
 
-    normalized = normalize_email(s.email)
     params = dict(
         email=s.email,
         normalized_email=normalized,
@@ -312,9 +315,6 @@ async def post_resend_otp(
     )
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         await tx.execute(Q_UPDATE_OTP, params)
         rows = await tx.fetchall()
 
@@ -330,7 +330,8 @@ async def post_check_otp(
     s: t.SessionInfo,
     remote_addr: str | None,
 ) -> object:
-    gate = await _gate_signup(remote_addr, is_signup=s.person_id is None)
+    gate = await _gate_signup(
+        normalize_email(s.email), remote_addr, is_signup=s.person_id is None)
     if gate.error:
         return gate.error
 
@@ -396,9 +397,6 @@ async def _sign_in_with_social(
     trusted = provider in ('google', 'apple')
 
     async with api_tx() as tx:
-        if banned := await _check_banned(tx, normalized, remote_addr):
-            return banned
-
         row_tx = await tx.execute(Q_LOOKUP_SOCIAL_IDENTITY, dict(
             provider=provider,
             provider_sub=claims.sub,
@@ -441,7 +439,8 @@ async def _sign_in_with_social(
     # The gate does external HTTP; never hold a transaction open across it. The
     # first transaction above is read-only, so all writes stay atomic in the
     # second one below.
-    gate = await _gate_signup(remote_addr, is_signup=person_id is None)
+    gate = await _gate_signup(
+        normalized, remote_addr, is_signup=person_id is None)
     if gate.error:
         return gate.error
 
@@ -873,8 +872,33 @@ async def get_compare_personalities(
     )
 
     async with api_tx('READ COMMITTED') as tx:
-        row_tx = await tx.execute(Q_SELECT_PERSONALITY, params)
-        return await row_tx.fetchall()
+        traits_tx = await tx.execute(Q_SELECT_TRAITS, params)
+        traits = await traits_tx.fetchall()
+        people_tx = await tx.execute(Q_SELECT_ANSWER_VECTORS, params)
+        people = {row['id']: row for row in await people_tx.fetchall()}
+
+    if not traits:
+        return []
+
+    prospect = people[prospect_person_id]
+    person_percentiles, prospect_percentiles = (
+        trait_percentiles(row_vector(row, 'answer_vector'), row['count_answers'])
+        for row in (people[s.person_id], prospect))
+
+    traits.sort(key=lambda trait: (
+        -prospect_percentiles.get(trait['id'], 0), trait['trait_name']))
+
+    return [
+        dict(
+            trait_name=trait['trait_name'],
+            trait_min_label=trait['trait_min_label'],
+            trait_max_label=trait['trait_max_label'],
+            trait_description=trait['trait_description'],
+            person_percentage=person_percentiles.get(trait['id']),
+            prospect_name=prospect['name'],
+            prospect_percentage=prospect_percentiles.get(trait['id']),
+        )
+        for trait in traits]
 
 async def get_compare_answers(
     s: t.SessionInfo,
@@ -1406,6 +1430,9 @@ async def get_club_card(s: t.SessionInfo, q: t.ClubCardQuery) -> Row:
         members = await _club_members(tx, dict(
             searcher_person_id=s.person_id,
             searcher_personality=row_vector(searcher, 'personality'),
+            searcher_answer_vector=row_vector(searcher, 'answer_vector'),
+            searcher_answer_vector_weight=row_float(
+                searcher, 'answer_vector_weight'),
             searcher_verification_level_id=row_int(
                 searcher, 'verification_level_id'),
             club_name=q.name,

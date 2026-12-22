@@ -96,6 +96,23 @@ no_otp_when_ip_banned () {
   ! ../util/create-user.sh 'accused@gmail.com' 0 0
 }
 
+# A banned ip doesn't stop existing accounts signing in
+sign_in_when_ip_banned () {
+  setup
+
+  assume_role 'reporter@gmail.com'
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
+
+  c GET "/admin/ban/$(ban_token)"
+
+  q "update banned_person set normalized_email = 'nobody@example.com'"
+
+  SESSION_TOKEN=""
+  assume_role 'reporter@gmail.com'
+  c POST /check-session-token
+}
+
 # Banning one user doesn't ban everyone
 otp_when_others_are_banned () {
   setup
@@ -291,10 +308,10 @@ bans_work_despite_no_active_sessions () {
 }
 
 # Make the existing reporter plus a second reporter fully trustworthy: 30+ days
-# old, not shadow banned, a 10+ character bio, 10+ answered questions and 5+
-# people messaged. Their bot reports then count toward the automod. The accused
-# is given has_gold = false so the automod can apply to them (every user created
-# by create-user.sh starts with has_gold = true).
+# old, not shadow banned, verified, a 10+ character bio, 10+ answered questions
+# and 5+ people messaged. Their reports then count toward the automod. The
+# accused is given has_gold = false so the automod can apply to them (every user
+# created by create-user.sh starts with has_gold = true).
 setup_trustworthy_reporters () {
   setup
 
@@ -318,7 +335,8 @@ setup_trustworthy_reporters () {
   q "update person
      set sign_up_time = now() - interval '31 days',
          about = 'A genuine human bio',
-         count_answers = 10
+         count_answers = 10,
+         verification_level_id = 2
      where email in ('reporter@gmail.com', 'reporter2@gmail.com')"
 
   set_gold false "id = ${accused_id}"
@@ -433,6 +451,10 @@ accused_required_level () {
   q "select automod_required_verification_level_id from person where id = ${accused_id}"
 }
 
+count_underage_report_emails () {
+  get_emails | grep -c 'Report: .* \[member report\] \[underage\]"$' || true
+}
+
 accused_requires_age_verification () {
   q "select age_verification_required_at is not null from person where id = ${accused_id}"
 }
@@ -444,7 +466,9 @@ mark_safe_link_undoes_the_high_risk_models_actions () {
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "n/a" }'
 
   q "update person
-     set automod_required_verification_level_id = 3,
+     set required_verification_level_id = 3,
+         pre_automod_verification_level_id = 2,
+         automod_required_verification_level_id = 3,
          age_verification_required_at = now(),
          shadow_banned_at = now(),
          shadow_banned_by = 'model'
@@ -466,6 +490,7 @@ mark_safe_link_undoes_the_high_risk_models_actions () {
   [[ "$(accused_is_shadow_banned)" == f ]]
   [[ "$(accused_required_level)" == 1 ]]
   [[ "$(accused_requires_age_verification)" == f ]]
+  [[ "$(q "select required_verification_level_id from person where id = ${accused_id}")" == 2 ]]
   [[ "$(network_shadow_bans)" == 0 ]]
   [[ "$(q "select count(*) from marked_safe")" == 0 ]]
 }
@@ -474,10 +499,6 @@ mark_safe_link_undoes_report_automod () {
   setup_trustworthy_reporters
 
   set_gold false "id = ${accused_id}"
-
-  q "update person
-     set verification_level_id = 3
-     where email in ('reporter@gmail.com', 'reporter2@gmail.com')"
 
   assume_role 'reporter@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "this is a scammer" }'
@@ -629,22 +650,44 @@ automod_ignores_reporters_who_answered_few_questions () {
   [[ "$(accused_is_shadow_banned)" == f ]]
 }
 
-# The reporter has been around for over a month and is photo-verified, which
-# makes their bot reports require the accused to get verified and their
-# underage reports require the accused to get age-verified
-setup_verified_reporter () {
-  setup
+# An unverified reporter isn't trustworthy
+automod_ignores_unverified_reporters () {
+  setup_trustworthy_reporters
 
-  q "update person
-     set sign_up_time = now() - interval '31 days',
-         verification_level_id = 3
-     where email = 'reporter@gmail.com'"
+  q "update person set verification_level_id = 1 where email = 'reporter2@gmail.com'"
 
   assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "scammer" }'
+  assume_role 'reporter2@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "bot" }'
+
+  [[ "$(accused_is_shadow_banned)" == f ]]
+}
+
+# Mods and admins are trustworthy whatever their account looks like
+automod_trusts_mods_and_admins () {
+  setup
+
+  ../util/create-user.sh 'reporter2@gmail.com' 0 0
+
+  q "update person set roles = '{mod}' where email = 'reporter@gmail.com'"
+  q "update person set roles = '{admin}' where email = 'reporter2@gmail.com'"
+
+  set_gold false "id = ${accused_id}"
+
+  assume_role 'reporter@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "scammer" }'
+  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(accused_is_shadow_banned)" == f ]]
+
+  assume_role 'reporter2@gmail.com'
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "bot" }'
+  [[ "$(accused_is_shadow_banned)" == t ]]
 }
 
 bot_report_requires_verification () {
-  setup_verified_reporter
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "obviously a bot" }'
   [[ "$(accused_required_level)" == 2 ]]
@@ -652,24 +695,44 @@ bot_report_requires_verification () {
 }
 
 underage_report_requires_age_verification () {
-  setup_verified_reporter
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "They are a minor and arent 18" }'
   [[ "$(accused_required_level)" == 1 ]]
   [[ "$(accused_requires_age_verification)" == t ]]
 }
 
-underage_report_spares_the_age_verified () {
-  setup_verified_reporter
+underage_report_requires_age_verification_of_the_verified () {
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
 
-  q "update person set age_verified_at = now() where id = ${accused_id}"
+  q "update person set verification_level_id = 3 where id = ${accused_id}"
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_requires_age_verification)" == t ]]
+}
+
+underage_report_only_emails_about_the_age_verified () {
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
+
+  q "update person
+     set verification_level_id = 3, age_verified_at = now()
+     where id = ${accused_id}"
+  delete_emails
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_required_level)" == 1 ]]
   [[ "$(accused_requires_age_verification)" == f ]]
+  [[ "$(accused_is_shadow_banned)" == f ]]
+
+  assert_eventually 1 count_underage_report_emails
 }
 
 other_reports_do_not_require_verification () {
-  setup_verified_reporter
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "rude to me" }'
   [[ "$(accused_required_level)" == 1 ]]
@@ -677,9 +740,21 @@ other_reports_do_not_require_verification () {
 }
 
 unverified_reporters_do_not_require_verification () {
-  setup_verified_reporter
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
 
   q "update person set verification_level_id = 1 where email = 'reporter@gmail.com'"
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
+}
+
+reporters_with_short_bio_do_not_require_verification () {
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
+
+  q "update person set about = 'short' where email = 'reporter@gmail.com'"
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
   [[ "$(accused_required_level)" == 1 ]]
@@ -689,9 +764,11 @@ unverified_reporters_do_not_require_verification () {
 # Execute tests
 bot_report_requires_verification
 underage_report_requires_age_verification
-underage_report_spares_the_age_verified
+underage_report_requires_age_verification_of_the_verified
+underage_report_only_emails_about_the_age_verified
 other_reports_do_not_require_verification
 unverified_reporters_do_not_require_verification
+reporters_with_short_bio_do_not_require_verification
 automod_shadow_bans_after_two_bot_reports
 automod_spares_gold_users
 shadow_ban_link_shadow_bans_the_accused
@@ -707,9 +784,12 @@ automod_ignores_non_bot_reports
 automod_ignores_reporters_with_short_bio
 automod_ignores_reporters_who_messaged_few_people
 automod_ignores_reporters_who_answered_few_questions
+automod_ignores_unverified_reporters
+automod_trusts_mods_and_admins
 bans_work_despite_no_active_sessions
 no_otp_when_email_banned
 no_otp_when_ip_banned
+sign_in_when_ip_banned
 otp_when_others_are_banned
 ban_expiry
 ban_token_expiry

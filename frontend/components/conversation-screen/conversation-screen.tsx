@@ -463,9 +463,6 @@ const useOpenedFromInboxOrUrl = (routeKey: string): boolean =>
     return !home || getTopRouteName(home.state) === 'Inbox';
   });
 
-const hintedPersonUuid = (handle: string): string | undefined =>
-  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
-
 const offerNotificationsAfterSending = (name: string | undefined) =>
   offerNotificationsOnce({
     title: name ? `Know when ${name} replies` : 'Know when they reply',
@@ -498,6 +495,13 @@ const useOfferNotificationsOnReceivedMessage = (
 };
 
 const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
+
+const MIN_HIGH_MATCH_PERCENTAGE = 80;
+
+const MIN_MESSAGES_IN_LONG_SITTING = 10;
+
+const hintedPersonUuid = (handle: string): string | undefined =>
+  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootParamList, 'Conversation Screen'>) => {
   const { appTheme } = useAppTheme();
@@ -652,30 +656,52 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     messageIdsRef.current = messageIds;
   }, [messageIds]);
 
-  useEffect(() => () => {
-    if (getIsSkipped(personUuid)) return;
+  const conversation = useConversation(personUuid ?? '');
 
-    const messages = (messageIdsRef.current ?? []).flatMap((id) => {
-      const m = getMessage(id);
-      return m?.status === 'sent' && m.message.type !== 'typing'
-        ? [m.message]
-        : [];
-    });
+  const matchPercentageRef = useRef(0);
 
-    const firstReply = messages.find((m) => !m.fromCurrentUser);
+  useEffect(() => {
+    matchPercentageRef.current = conversation?.matchPercentage ?? 0;
+  }, [conversation]);
 
-    const isIntroReply =
-      messages.length < MESSAGES_PER_PAGE &&
-      messages[0]?.fromCurrentUser &&
-      firstReply !== undefined &&
-      Date.now() - firstReply.timestamp.getTime() < MAX_MS_SINCE_INTRO_REPLY;
+  useEffect(() => {
+    const openedAt = Date.now();
 
-    if (isMutualConversation(messages)) {
-      maybeRequestReview(1000);
-      maybeShowSatisfactionSurvey('mutual conversation');
-    } else if (isIntroReply) {
-      maybeShowSatisfactionSurvey('intro reply');
-    }
+    return () => {
+      if (getIsSkipped(personUuid)) return;
+
+      const messages = (messageIdsRef.current ?? []).flatMap((id) => {
+        const m = getMessage(id);
+        return m?.status === 'sent' && m.message.type !== 'typing'
+          ? [m.message]
+          : [];
+      });
+
+      const sent = messages.filter((m) => m.fromCurrentUser);
+
+      const isHighMatchIntroReply =
+        messages.length < MESSAGES_PER_PAGE &&
+        messages[0]?.fromCurrentUser === false &&
+        sent.length > 0 &&
+        Date.now() - sent[0].timestamp.getTime() < MAX_MS_SINCE_INTRO_REPLY &&
+        matchPercentageRef.current >= MIN_HIGH_MATCH_PERCENTAGE;
+
+      const isLongSitting = sent
+        .filter((m) => m.timestamp.getTime() >= openedAt)
+        .length >= MIN_MESSAGES_IN_LONG_SITTING;
+
+      if (isMutualConversation(messages)) {
+        maybeRequestReview(1000);
+        maybeShowSatisfactionSurvey('mutual conversation');
+        maybeShowSatisfactionSurvey('new member mutual conversation');
+      }
+      if (isHighMatchIntroReply) {
+        maybeShowSatisfactionSurvey('high match intro reply');
+      }
+      if (isLongSitting) {
+        maybeShowSatisfactionSurvey('long sitting');
+      }
+    };
   }, [personUuid]);
 
   const sendTypingMessage = useMemo(

@@ -305,7 +305,8 @@ const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
 };
 
 const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
-  const [name, setName] = useState<string>(data.name ?? '');
+  const [initialName] = useState<string>(data.name ?? '');
+  const name = data.name ?? '';
   const { appTheme } = useAppTheme();
 
   type State
@@ -321,12 +322,12 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
 
   const [nameState, setNameState] = useState<State>('unchanged');
 
-  const [nameSlug, setNameSlug] = useState<string | null>(data?.url_slug ?? null);
+  const nameSlug = data.url_slug;
 
-  // Whether the current slug needed a random suffix because the name collided.
+  // The slug that needed a random suffix because the name collided.
   // Tracked separately from `nameState` because a successful rename is always
   // `'saved'` (r.ok), so the random case can't be a state of its own.
-  const [nameSlugTaken, setNameSlugTaken] = useState<boolean>(false);
+  const [takenSlug, setTakenSlug] = useState<string | null>(null);
 
   const [aboutState, setAboutState] = useState<State>('unchanged');
 
@@ -344,8 +345,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
     (r: ApiResponse<ProfileInfoPatchResponse>): boolean =>
   {
     if (r.json?.url_slug) {
-      setNameSlug(r.json.url_slug);
-      setNameSlugTaken(!!r.json.is_random);
+      setTakenSlug(r.json.is_random ? r.json.url_slug : null);
     }
 
     if (r.ok && r.validationErrors === null) {
@@ -385,7 +385,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
       if (name.length > 64) { setNameState('too long'); return; }
 
       if (responseHandler(setNameState)(r)) {
-        setName(name);
+        patchProfileInfo({ name, url_slug: r.json?.url_slug });
         notify<string>('updated-name', name);
       }
     };
@@ -420,7 +420,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
         }
       </Title>
       <DefaultTextInput
-        defaultValue={data?.name ?? ''}
+        defaultValue={initialName}
         onChangeText={onChangeNameText}
         style={{
           borderWidth: 0,
@@ -446,7 +446,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
             >
               {INVITE_URL}/p/{nameSlug}
             </DefaultText>
-            {nameSlugTaken && ` (${name} is taken)`}
+            {takenSlug === nameSlug && ` (${name} is taken)`}
           </DefaultText>
         </Pressable>
       }
@@ -763,13 +763,12 @@ const Options = ({ navigation, data }: {
 
       <ButtonWithCenteredText
         onPress={() => {
-          const personUuid = data?.url_slug ?? getSignedInUser()?.personUuid;
-          if (!personUuid) return;
+          if (!data?.url_slug) return;
           navigation.navigate(
             'Prospect Profile Screen',
             {
               screen: 'Prospect Profile',
-              params: { personUuid },
+              params: { personUuid: data.url_slug },
             }
           );
         }}

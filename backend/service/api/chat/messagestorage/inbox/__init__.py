@@ -56,7 +56,9 @@ def _q_inbox_snapshot(
 WITH viewer AS (
     SELECT
         id,
-        personality
+        personality,
+        answer_vector,
+        answer_vector_weight(answer_vector_trial) AS answer_vector_weight
     FROM
         person
     WHERE
@@ -91,11 +93,19 @@ WITH viewer AS (
         COALESCE(prospect.verification_level_id > 1, FALSE) AS verified,
         photo.uuid AS image_uuid,
         photo.blurhash AS image_blurhash,
-        CLAMP(
-            0,
-            99,
-            100 * (1 - (viewer.personality <#> prospect.personality)) / 2
-        )::SMALLINT AS match_percentage,
+        match_percentage(
+            viewer.answer_vector_weight,
+            viewer.personality,
+            prospect.personality,
+            viewer.answer_vector,
+            prospect.answer_vector
+        ) AS match_percentage,
+        ROUND((
+            (viewer.answer_vector_weight - 1)
+                * (viewer.personality <#> prospect.personality)
+            - viewer.answer_vector_weight
+                * (viewer.answer_vector <#> prospect.answer_vector)
+        )::NUMERIC, 2)::FLOAT AS match_score,
         prospect.id IS NULL AS is_prospect_deleted,
         COALESCE(
             prospect.activated AND prospect.shadow_banned_at IS NULL, FALSE
@@ -219,6 +229,7 @@ SELECT
     url_slug,
     CASE WHEN is_available THEN name END AS name,
     CASE WHEN is_available THEN match_percentage END AS match_percentage,
+    CASE WHEN is_available THEN match_score END AS match_score,
     CASE WHEN is_available THEN image_uuid END AS image_uuid,
     CASE WHEN is_available THEN image_blurhash END AS image_blurhash,
     is_available AND verified AS is_verified,
@@ -513,6 +524,7 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         url_slug=row['url_slug'],
         name=row['name'],
         match_percentage=row['match_percentage'],
+        match_score=row['match_score'],
         image_uuid=row['image_uuid'],
         image_blurhash=row['image_blurhash'],
         is_verified=row['is_verified'],

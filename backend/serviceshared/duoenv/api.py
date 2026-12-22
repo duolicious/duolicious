@@ -11,6 +11,7 @@ from serviceshared.duoenv.read import (
 ENV = required_str('DUO_ENV')
 
 CORS_ORIGINS = str_with('DUO_CORS_ORIGINS', '*')
+
 COMMIT_HASH = str_with('DUO_COMMIT_HASH', 'unknown')
 
 REDIS_HOST = str_with('DUO_REDIS_HOST', 'redis')

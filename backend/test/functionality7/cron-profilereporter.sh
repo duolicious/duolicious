@@ -60,7 +60,7 @@ diff -u --color \
   <(_get_emails) \
   ../../test/fixtures/cron-emails-profilereporter
 
-[[ "$(report_subjects '[profile reporter] [age verification required] [underage]')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [underage] [age verification required]')" == 1 ]]
 
 [[ "$(shadow_banned_by user1)" == nobody ]]
 [[ "$(shadow_banned_by user2)" == nobody ]]
@@ -80,8 +80,8 @@ assume_role user4
 jc PATCH /profile-info -d '{ "about": "looking for paypigs" }'
 
 assert_eventually 2 report_subjects 'Report:'
-[[ "$(report_subjects '[profile reporter]')" == 2 ]]
-[[ "$(report_subjects '[profile reporter] [shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [asking for money]')" == 2 ]]
+[[ "$(report_subjects '[profile reporter] [asking for money] [shadow banned]')" == 1 ]]
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qxF 'Automatically lodged report: asking for money'
 
@@ -95,7 +95,7 @@ delete_emails
 assume_role user5
 jc PATCH /profile-info -d '{ "about": "looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[profile reporter] [shadow banned]'
+assert_eventually 1 report_subjects '[profile reporter] [offering money] [shadow banned]'
 [[ "$(report_subjects '[underage]')" == 0 ]]
 get_emails | grep -qxF 'Automatically lodged report: offering money'
 
@@ -131,7 +131,7 @@ assert_eventually 0 q "select count(*) from unmoderated_person"
 
 jc PATCH /profile-info -d '{ "about": "17 and looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[profile reporter] [age verification required] [underage]'
+assert_eventually 1 report_subjects '[profile reporter] [underage] [age verification required]'
 [[ "$(report_subjects 'Report:')" == 1 ]]
 get_emails | grep -qxF 'Automatically lodged report: underage'
 

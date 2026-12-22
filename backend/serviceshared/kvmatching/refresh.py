@@ -56,18 +56,10 @@ _ANSWER_QUERIES = {
     for table in ('answer', 'search_preference_answer')
 }
 
-_spec: Spec | None = None
+_SPEC = Spec()
 
 Steps = npt.NDArray[np.int32]
 Qpre = tuple[Steps, Steps]
-
-
-def spec() -> Spec:
-    """The frozen weights, loaded once per process."""
-    global _spec
-    if _spec is None:
-        _spec = Spec()
-    return _spec
 
 
 def _answer_value(answer: bool | None) -> int:
@@ -197,7 +189,7 @@ async def refresh(
     """The trigger's whole job: patch the cached sums with whatever answer
     changes were captured -- or build them the one time none exist yet --
     then re-read the bounded inputs and rerun the fixed-size tail."""
-    s = spec()
+    s = _SPEC
     person = await _person_row(tx, person_id)
     if person is None:
         return

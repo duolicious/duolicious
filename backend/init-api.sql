@@ -17,6 +17,61 @@ RETURNS FLOAT AS $$
     SELECT LEAST(hi, GREATEST(lo, val));
 $$ LANGUAGE sql IMMUTABLE LEAKPROOF PARALLEL SAFE;
 
+CREATE TABLE IF NOT EXISTS answer_vector_blend AS
+    SELECT now() AS started_at;
+
+CREATE OR REPLACE FUNCTION answer_vector_weight(answer_vector_trial BOOLEAN)
+RETURNS FLOAT AS $$
+    SELECT CASE
+        WHEN answer_vector_trial
+        THEN 1
+        ELSE LEAST(1, EXTRACT(EPOCH FROM now() - started_at) / 604800)
+    END
+    FROM answer_vector_blend;
+$$ LANGUAGE sql STABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION unrounded_match_percentage(
+    answer_vector_weight FLOAT,
+    personality_1 VECTOR,
+    personality_2 VECTOR,
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS FLOAT AS $$
+    SELECT 50 * (
+        1
+        - (1 - answer_vector_weight) * (personality_1 <#> personality_2)
+        + answer_vector_weight * CASE
+            WHEN answer_vector_1 <#> answer_vector_2 > 0
+            THEN LEAST(
+                -0.64 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
+            )
+            ELSE LEAST(
+                -3.37 * (answer_vector_1 <#> answer_vector_2),
+                tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
+            )
+        END
+    );
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
+CREATE OR REPLACE FUNCTION match_percentage(
+    answer_vector_weight FLOAT,
+    personality_1 VECTOR,
+    personality_2 VECTOR,
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS SMALLINT AS $$
+    SELECT CLAMP(0, 99, unrounded_match_percentage(
+        answer_vector_weight,
+        personality_1,
+        personality_2,
+        answer_vector_1,
+        answer_vector_2
+    ))::SMALLINT;
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+
 CREATE OR REPLACE FUNCTION base62_encode(num bigint) RETURNS text AS $$
 DECLARE
     characters text := '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -296,6 +351,10 @@ CREATE TABLE IF NOT EXISTS person (
     kv_vector HALFVEC(132) NOT NULL DEFAULT array_full(132, 0),
     kv_who_pre INT[],
     kv_look_pre INT[],
+
+    answer_vector VECTOR(64) NOT NULL DEFAULT array_full(64, 0),
+    answer_vector_sum INT[] NOT NULL DEFAULT array_full(64, 0),
+    answer_vector_trial BOOLEAN NOT NULL DEFAULT TRUE,
 
     presence_score INT[] NOT NULL DEFAULT array_full(46, 0),
     absence_score INT[] NOT NULL DEFAULT array_full(46, 0),
@@ -774,7 +833,12 @@ DO $$ BEGIN
         'qa answers',
         'verification',
         'gold purchase',
-        'app open'
+        'app open',
+        'new member mutual conversation',
+        'high match intro reply',
+        'long sitting',
+        'own personality',
+        'new member app open'
     );
 EXCEPTION
     WHEN duplicate_object THEN null;
@@ -1225,13 +1289,13 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Anxious Attachment',
-    'Measures the extent to which a person seeks reassurance and fears abandonment in close relationships. If a person scores low on this and the "Avoidant Attachment" scale, they''re said to be "securely" attached. Secure attachment is associated with longer, more stable relationships.',
+    'Measures how much closeness and reassurance a person looks for in relationships. People who score low on both this and Avoidant Attachment are often described as “securely” attached.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Avoidant Attachment',
-    'Measures the preference for emotional distance and self-reliance in relationships. If a person scores low on this and the "Anxious Attachment" scale, they''re said to be "securely" attached. Secure attachment is associated with longer, more stable relationships.',
+    'Measures how much space and self-reliance a person likes to keep in relationships. People who score low on both this and Anxious Attachment are often described as “securely” attached.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
@@ -1285,13 +1349,13 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Equanimity',
-    'This trait pertains to a person''s ability to maintain calm and composure, especially during stressful situations. Individuals who score high on this trait are able to keep their cool and think clearly, regardless of the circumstances.',
+    'Measures how a person reacts under pressure. High scorers tend to stay calm, while low scorers may feel and show their emotions more strongly.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Equity/Meritocracy',
-    'Measures a person''s preference for a system that rewards individuals based on their abilities and achievements versus a system that prioritizes fairness and equal opportunities for everyone.',
+    'Measures whether a person thinks opportunities and resources should be shared out more by people’s needs and circumstances (Equity) or by their abilities and achievements (Meritocracy).',
     'Equity',
     'Meritocracy'
 ) ON CONFLICT (name) DO NOTHING;
@@ -1309,19 +1373,19 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Honesty',
-    'This trait describes a person''s tendency to speak the truth, behave transparently, and avoid deception. Individuals who score high on this trait value truthfulness and believe in being straightforward in their communications.',
+    'Measures how openly a person says what’s on their mind. High scorers tend to be frank even when it’s awkward, while low scorers may be more tactful or private.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Humility',
-    'This trait reflects a person''s ability to remain modest and unpretentious, even in the face of success. Those who score high on this trait believe in acknowledging the role of others in their achievements and avoiding arrogance.',
+    'Measures how a person sees their own abilities and successes. High scorers tend to play them down and credit others, while low scorers may be more comfortable taking the credit.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Independence',
-    'Do you take charge of your own life and make decisions without leaning on others? This trait measures your self-reliance and ability to handle things on your own.',
+    'Measures how a person makes decisions and handles problems. High scorers tend to rely on themselves, while low scorers may prefer to involve people they trust.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
@@ -1351,7 +1415,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Libertarianism/Authoritarianism',
-    'This trait measures the preference for individual liberties and minimal government intervention, versus strong central authority and extensive government control.',
+    'Measures a person’s preference for a smaller government that leaves more decisions to individuals versus a stronger government that does more to keep order.',
     'Libertarianism',
     'Authoritarianism'
 ) ON CONFLICT (name) DO NOTHING;
@@ -1363,19 +1427,19 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Loyalty',
-    'This trait shows us how committed you are. When you make a promise, do you keep it?',
+    'Measures how strongly a person holds to their commitments. High scorers tend to stick with people and promises, while low scorers may be readier to move on when circumstances change.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Maturity',
-    'A measure of how much a person takes responsibility for their actions, understands the world around them, and is ready to deal with complex issues. It is not about age, but about mindset and experience.',
+    'Measures how a person approaches responsibility and serious subjects. High scorers tend to think ahead and tackle difficult topics head-on, while low scorers may be more carefree. It isn’t about age.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Non-interventionism/Interventionism',
-    'Measures a person''s preference for an active foreign policy with military and diplomatic interventions versus a non-interventionist approach that emphasizes diplomacy and trade.',
+    'Measures a person''s preference for a non-interventionist foreign policy that emphasizes diplomacy and trade versus an active one with military and diplomatic interventions.',
     'Non-interventionism',
     'Interventionism'
 ) ON CONFLICT (name) DO NOTHING;
@@ -1387,7 +1451,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Patience',
-    'Measures your ability to stay calm and tolerant when facing challenges.',
+    'Measures how a person feels about waiting and slow progress. High scorers tend to take delays in their stride, while low scorers may like things to move quickly.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
@@ -1429,7 +1493,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Self-acceptance',
-    'This trait measures your level of acceptance and appreciation for who you are as an individual. It doesn''t mean being complacent or avoiding personal growth, but rather denotes a healthy self-perception and an acceptance of one''s strengths and weaknesses.',
+    'Measures how comfortable a person is with who they are now. High scorers tend to accept themselves as they are, while low scorers may be more focused on what they’d like to change.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;
@@ -1489,7 +1553,7 @@ INSERT INTO trait (name, description, min_label, max_label) VALUES (
 ) ON CONFLICT (name) DO NOTHING;
 INSERT INTO trait (name, description, min_label, max_label) VALUES (
     'Wholesomeness',
-    'This trait measures a person''s inclination towards innocence, kindness, and a general appreciation for the simple things in life. High scorers are typically viewed as pure-hearted and genuine.',
+    'Measures a person’s taste for innocence and simple pleasures. High scorers tend to enjoy gentle, sweet things, while low scorers may have an edgier or darker sense of humor.',
     NULL,
     NULL
 ) ON CONFLICT (name) DO NOTHING;

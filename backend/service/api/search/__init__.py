@@ -2,12 +2,11 @@ import asyncio
 import psycopg
 import service.api.duotypes as t
 from service.api import sessioncache
-from serviceshared.matching import personality
+from serviceshared.matching import answervector
 from pgvector import Vector
 
-from serviceshared.database import Tx, api_tx, row_bool, row_int
+from serviceshared.database import api_tx, row_bool, row_int
 from serviceshared.util.coerce import integer
-from serviceshared.matching.personality import Q_QUESTION_SCORE_VECTORS
 from service.api.search.rediscache import redis_cache
 from service.api.redisclient import make_redis_client
 from collections.abc import Sequence
@@ -189,26 +188,9 @@ async def get_public_search(q: t.PublicSearchQuery) -> object:
     return public_search[q.o:q.o + q.n]
 
 
-async def _searcher_personality(
-    tx: Tx,
-    answers: list[t.PublicAnswer],
-) -> Vector:
-    await tx.execute(
-        Q_QUESTION_SCORE_VECTORS,
-        dict(question_ids=[a.question_id for a in answers]),
-    )
-    questions = {
-        row_int(q, 'id'): q
-        for q in await tx.fetchall()
-    }
-
-    presence, absence, count = personality.accumulate(
-        (questions[a.question_id], a.answer)
-        for a in answers
-        if a.question_id in questions
-    )
-
-    return Vector(personality.personality_vector(presence, absence, count))
+def _searcher_answer_vector(answers: list[t.PublicAnswer]) -> Vector:
+    return Vector(answervector.from_answers(
+        (a.question_id, a.answer) for a in answers))
 
 
 async def _get_public_search_with_answers(
@@ -218,7 +200,7 @@ async def _get_public_search_with_answers(
 ) -> object:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SEARCH_WITH_ANSWERS, dict(
-            searcher_personality=await _searcher_personality(tx, answers),
+            searcher_answer_vector=_searcher_answer_vector(answers),
             gender=gender,
             min_age=q.min_age,
             max_age=q.max_age,
@@ -253,7 +235,7 @@ async def similar_profiles(
 
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SIMILAR_PROFILES_WITH_ANSWERS, dict(
-            searcher_personality=await _searcher_personality(tx, answers),
+            searcher_answer_vector=_searcher_answer_vector(answers),
             prospect_person_id=prospect_person_id,
             n=_NUM_SIMILAR_PROFILES,
         ))

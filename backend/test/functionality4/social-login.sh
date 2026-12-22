@@ -208,6 +208,33 @@ status=$(curl -s -o "$response_file" -w "%{http_code}" \
 rm -f "$response_file"
 
 # ---------------------------------------------------------------------------
+# 7b. Banned IP address → existing accounts still sign in; sign-ups get 461.
+# ---------------------------------------------------------------------------
+reset_db
+SESSION_TOKEN=""
+
+g_token=$(mint_google_token --sub google-existing --email existing@example.com)
+response=$(jc POST /sign-in-with-google -d "{ \"id_token\": \"${g_token}\" }")
+SESSION_TOKEN=$(jq -r .session_token <<< "$response")
+complete_onboarding_for_current_session
+existing_id=$(get_id 'existing@example.com')
+
+q "insert into banned_person (normalized_email, ip_address) select distinct 'nobody@example.com', ip_address from duo_session where person_id = $existing_id"
+[[ "$(q "select count(*) from banned_person")" -ge 1 ]]
+
+SESSION_TOKEN=""
+g_token=$(mint_google_token --sub google-existing --email existing@example.com)
+response=$(jc POST /sign-in-with-google -d "{ \"id_token\": \"${g_token}\" }")
+[[ "$(jq -r .person_id <<< "$response")" = "$existing_id" ]]
+
+g_token=$(mint_google_token --sub google-newcomer --email newcomer@example.com)
+status=$(curl -s -o /dev/null -w "%{http_code}" \
+  -X POST http://localhost:5000/sign-in-with-google \
+  -H "Content-Type: application/json" \
+  -d "{ \"id_token\": \"${g_token}\" }")
+[[ "$status" = "461" ]]
+
+# ---------------------------------------------------------------------------
 # 8. Bad audience → 401.
 # ---------------------------------------------------------------------------
 bad_aud=$(mint_google_token --sub x --email a@b.com --aud not-our-client-id)

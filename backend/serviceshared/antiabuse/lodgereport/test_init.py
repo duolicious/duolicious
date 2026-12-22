@@ -102,7 +102,12 @@ class TestIsOffensive(unittest.TestCase):
         )
         self.assertEqual(
             subject('member report', ['fake'], 'verification required'),
-            "Report: (5) 12 - 34 [member report] [verification required]",
+            "Report: (5) 12 - 34 [member report] [fake] "
+            "[verification required]",
+        )
+        self.assertEqual(
+            subject('member report', ['fake'], None),
+            "Report: (5) 12 - 34 [member report] [fake]",
         )
         self.assertEqual(
             subject('member report', ['underage'], None),
@@ -117,23 +122,26 @@ class TestIsOffensive(unittest.TestCase):
                 'profile reporter',
                 ['underage', 'asking for money'],
                 'shadow banned'),
-            "Report: (5) 12 - 34 [profile reporter] [shadow banned] [underage]",
+            "Report: (5) 12 - 34 [profile reporter] [underage] "
+            "[asking for money] [shadow banned]",
         )
         self.assertEqual(
             subject('profile reporter', ['offering money'], 'shadow banned'),
-            "Report: (5) 12 - 34 [profile reporter] [shadow banned]",
+            "Report: (5) 12 - 34 [profile reporter] [offering money] "
+            "[shadow banned]",
         )
         self.assertEqual(
             subject('profile reporter', ['asking for money'], None),
-            "Report: (5) 12 - 34 [profile reporter]",
+            "Report: (5) 12 - 34 [profile reporter] [asking for money]",
         )
         self.assertEqual(
             subject('high-risk model', ['fake'], 'verification required'),
-            "Report: (5) 12 - 34 [high-risk model] [verification required]",
+            "Report: (5) 12 - 34 [high-risk model] [fake] "
+            "[verification required]",
         )
         self.assertEqual(
             subject('high-risk model', ['fake'], None),
-            "Report: (5) 12 - 34 [high-risk model]",
+            "Report: (5) 12 - 34 [high-risk model] [fake]",
         )
 
     def test_report_template_sections(self) -> None:

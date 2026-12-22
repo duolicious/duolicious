@@ -21,6 +21,7 @@ import { useBackButtonClaim } from '../events/back-button';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { ProspectParamList } from '../navigation/linking';
 import { useSignedInUser } from '../events/signed-in-user';
+import { maybeShowSatisfactionSurvey } from './modal/satisfaction-survey-modal';
 import { getProspectHint, setProspectHint } from '../navigation/prospect-cache';
 import { useNavigationToConversation } from '../navigation/use-navigation-to-conversation';
 import { quizCardQuoteText } from './conversation-screen/quote';
@@ -53,6 +54,7 @@ type InDepthListItem =
 
 type ProspectProfileResponse = {
   person_id: number,
+  person_uuid: string,
   name: string,
   url_slug: string,
 };
@@ -254,13 +256,13 @@ const fetchPersonalityPage = (personId: number, m: number) => async (n: number):
 
 const InDepthAnswer = ({
   personId,
-  personUuid,
+  handle,
   photoUuid,
   photoBlurhash,
   item,
 }: {
   personId: number,
-  personUuid: string | undefined,
+  handle: string,
   photoUuid: string | null,
   photoBlurhash: string | null,
   item: CompareAnswer,
@@ -275,9 +277,12 @@ const InDepthAnswer = ({
   const prospectAnswer =
     isViewingSelf ? viewerAnswer.answer : item.prospect_answer;
 
+  const hint = getProspectHint(handle);
+  const personUuid = hint?.personUuid;
+
   const onPressReply = useNavigationToConversation(
     personUuid ?? '',
-    getProspectHint(personUuid)?.urlSlug ?? null,
+    hint?.urlSlug ?? null,
     item.prospect_name,
     photoUuid,
     photoBlurhash,
@@ -308,13 +313,13 @@ const InDepthAnswer = ({
 
 const InDepthItem = ({
   personId,
-  personUuid,
+  handle,
   photoUuid,
   photoBlurhash,
   item,
 }: {
   personId: number,
-  personUuid: string | undefined,
+  handle: string,
   photoUuid: string | null,
   photoBlurhash: string | null,
   item: InDepthListItem,
@@ -323,7 +328,7 @@ const InDepthItem = ({
     case 'answer':
       return <InDepthAnswer
         personId={personId}
-        personUuid={personUuid}
+        handle={handle}
         photoUuid={photoUuid}
         photoBlurhash={photoBlurhash}
         item={item.item}
@@ -348,13 +353,13 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
     onPress: () => navigation.goBack(),
   });
 
-  // Only `personUuid` lives in the URL. Numeric `personId` (used by the
-  // `/compare-*` endpoints) and the prospect's display `name` come from the
-  // prospect-cache hint that the parent profile screen populates after its
-  // own fetch. On a direct deep-link we won't have a hint, so we fall back
-  // to fetching `/prospect-profile/:personUuid` here.
-  const personUuid: string | undefined = route?.params?.personUuid;
-  const initialHint = getProspectHint(personUuid) ?? {};
+  // Only the handle (a url_slug) lives in the URL. Numeric `personId`
+  // (used by the `/compare-*` endpoints) and the prospect's display `name` come
+  // from the prospect-cache hint that the parent profile screen populates after
+  // its own fetch. On a direct deep-link we won't have a hint, so we fall back
+  // to fetching `/prospect-profile/:handle` here.
+  const handle = route.params.personUuid;
+  const initialHint = getProspectHint(handle) ?? {};
 
   const photoUuid = initialHint.photoUuid ?? null;
   const photoBlurhash = initialHint.photoBlurhash ?? null;
@@ -364,32 +369,31 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
   const [name, setName] = useState<string>(initialHint.name ?? '');
   const [fetchFailed, setFetchFailed] = useState(false);
 
-  // Re-seed from the (possibly newly populated) hint on every personUuid
+  // Re-seed from the (possibly newly populated) hint on every handle
   // change. `useState` initializers only run on first mount, so without
   // this we'd briefly show the previous prospect's name/id when the same
-  // screen instance is reused with a different uuid.
-  const [seededPersonUuid, setSeededPersonUuid] = useState(personUuid);
-  if (personUuid && seededPersonUuid !== personUuid) {
-    const hint = getProspectHint(personUuid) ?? {};
-    setSeededPersonUuid(personUuid);
+  // screen instance is reused with a different handle.
+  const [seededHandle, setSeededHandle] = useState(handle);
+  if (seededHandle !== handle) {
+    const hint = getProspectHint(handle) ?? {};
+    setSeededHandle(handle);
     setPersonId(hint.personId);
     setName(hint.name ?? '');
     setFetchFailed(false);
   }
 
   useEffect(() => {
-    if (!personUuid) return;
-    const hint = getProspectHint(personUuid) ?? {};
+    const hint = getProspectHint(handle) ?? {};
 
     // Skip the network round-trip if the hint already has everything we
     // need. The common case is "Prospect Profile -> In-Depth" where the
     // parent screen has just populated the cache with the same fields the
-    // `/prospect-profile/:uuid` endpoint would return.
+    // `/prospect-profile/:handle` endpoint would return.
     if (hint.personId !== undefined && hint.name) return;
 
     let cancelled = false;
     (async () => {
-      const response = await api<ProspectProfileResponse>('get', `/prospect-profile/${personUuid}`);
+      const response = await api<ProspectProfileResponse>('get', `/prospect-profile/${handle}`);
       if (cancelled) return;
       if (!response.ok || !response.json) {
         setFetchFailed(true);
@@ -399,14 +403,15 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
       setPersonId(j.person_id);
       setName(j.name ?? '');
       setFetchFailed(false);
-      setProspectHint(personUuid, {
+      setProspectHint(handle, {
         personId: j.person_id,
+        personUuid: j.person_uuid,
         name: j.name,
         urlSlug: j.url_slug,
       });
     })();
     return () => { cancelled = true; };
-  }, [personUuid]);
+  }, [handle]);
 
   // Surface the prospect's name in the browser tab. App.tsx's
   // `documentTitle.formatter` reads `options.title` from the focused screen.
@@ -420,6 +425,19 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
   const [idx2, setIdx2] = useState(0);
   const [idx3, setIdx3] = useState(0);
   const [idx4, setIdx4] = useState(0);
+
+  const [signedInUser] = useSignedInUser();
+
+  const isViewingOwnPersonality =
+    idx1 === 1 &&
+    personId !== undefined &&
+    personId === signedInUser?.personId;
+
+  useEffect(() => {
+    if (isViewingOwnPersonality) {
+      maybeShowSatisfactionSurvey('own personality', 5000);
+    }
+  }, [isViewingOwnPersonality]);
 
   const insets = useSafeAreaInsets();
 
@@ -493,7 +511,7 @@ const InDepthScreen = ({navigation, route}: NativeStackScreenProps<ProspectParam
           renderItem={({item}) =>
             <InDepthItemMemo
               personId={personId}
-              personUuid={personUuid}
+              handle={handle}
               photoUuid={photoUuid}
               photoBlurhash={photoBlurhash}
               item={item}

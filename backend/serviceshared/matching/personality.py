@@ -9,7 +9,7 @@ with the change (`Watch.capture`).
 """
 import numpy
 import numpy.typing as npt
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from pgvector import Vector
@@ -102,21 +102,9 @@ def fold(
     )
 
 
-def accumulate(
-    answered_questions: Iterable[tuple[Mapping[str, ScoreValues], bool | None]],
-) -> tuple[IntArray, IntArray, int]:
-    """Accumulate scores over a batch of (question, answer) pairs, starting from
-    zero. Returns (presence, absence, count) as numpy arrays / int."""
-    presence = numpy.zeros(TRAIT_COUNT, dtype=numpy.int64)
-    absence = numpy.zeros(TRAIT_COUNT, dtype=numpy.int64)
-    count = 0
-
-    for question, answer in answered_questions:
-        given_presence, given_absence = given_score_vectors(question, answer)
-        presence, absence, count = fold(
-            presence, absence, count, given_presence, given_absence, +1)
-
-    return presence, absence, count
+def answer_count_weight(count_answers: int) -> float:
+    ll = lambda x: numpy.log(numpy.log(x + 1) + 1)
+    return float(numpy.clip(ll(count_answers) / ll(250), 0, 1))
 
 
 def personality_vector(
@@ -136,13 +124,10 @@ def personality_vector(
         where=denominator != 0,
     )
 
-    ll = lambda x: numpy.log(numpy.log(x + 1) + 1)
-    weight = numpy.clip(ll(count_answers) / ll(250), 0, 1)
-
     personality = numpy.asarray(2 * trait_percentages - 1, dtype=numpy.float64)
     personality = numpy.concatenate([personality, [_CONSTANT_DIMENSION]])
     personality = personality / numpy.linalg.norm(personality)
-    personality = personality * weight
+    personality = personality * answer_count_weight(count_answers)
 
     return personality
 
