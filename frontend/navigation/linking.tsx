@@ -197,7 +197,7 @@ const homeConfig: PathConfig<HomeParamList> = {
 const prospectConfig: PathConfig<ProspectParamList> = {
   screens: {
     'Prospect Profile': `:personUuid(${UUID_REGEX_SOURCE}|${SLUG_REGEX_SOURCE})`,
-    'In-Depth': `in-depth/:personUuid(${UUID_REGEX_SOURCE})`,
+    'In-Depth': `in-depth/:personUuid(${UUID_REGEX_SOURCE}|${SLUG_REGEX_SOURCE})`,
   },
 };
 

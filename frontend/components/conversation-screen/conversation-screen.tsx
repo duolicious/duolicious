@@ -50,7 +50,7 @@ import RotateCcw from "react-native-feather/lib/RotateCcw";
 import Flag from "react-native-feather/lib/Flag";
 import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
-import { delay, isUuid, possessive } from '../../util/util';
+import { delay, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { listen, notify } from '../../events/events';
 import { ImageBackground } from 'expo-image';
@@ -74,7 +74,7 @@ import { SomethingWentWrongToast } from '../toast';
 import { OnlineIndicator } from '../online-indicator';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useHover } from '../hover';
-import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
+import { getProspectHint, hintedPersonUuid, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { COLUMN_MAX_WIDTH } from '../../constants/constants';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
@@ -462,9 +462,6 @@ const useOpenedFromInboxOrUrl = (routeKey: string): boolean =>
 
     return !home || getTopRouteName(home.state) === 'Inbox';
   });
-
-const hintedPersonUuid = (handle: string): string | undefined =>
-  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 const offerNotificationsAfterSending = (name: string | undefined) =>
   offerNotificationsOnce({
