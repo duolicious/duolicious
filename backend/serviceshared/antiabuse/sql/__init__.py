@@ -330,17 +330,6 @@ INSERT INTO skipped (
 ) ON CONFLICT DO NOTHING
 """
 
-Q_TRUSTWORTHY_REPORTER = f"""
-SELECT
-    1
-FROM
-    person
-WHERE
-    uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-AND
-    {is_trustworthy_reporter_sql('person')}
-"""
-
 Q_REQUIRE_VERIFICATION = f"""
 UPDATE
     person
@@ -352,6 +341,16 @@ SET
     required_verification_level_id = GREATEST(required_verification_level_id, 2)
 WHERE
     uuid = uuid_or_null(%(object_uuid)s::TEXT)
+AND EXISTS (
+    SELECT
+        1
+    FROM
+        person AS reporter
+    WHERE
+        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+    AND
+        {is_trustworthy_reporter_sql('reporter')}
+)
 AND EXISTS (
     SELECT unnest(%(violations)s::violation[])
     EXCEPT
