@@ -899,17 +899,17 @@ test_answered_question () {
 
   match_user1=$(q "
     select match_percentage(
-      true, null, null, a.answer_vector, b.answer_vector)
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user1'")
   match_user2=$(q "
     select match_percentage(
-      true, null, null, a.answer_vector, b.answer_vector)
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user2'")
   match_user3=$(q "
     select match_percentage(
-      true, null, null, a.answer_vector, b.answer_vector)
+      1, a.personality, b.personality, a.answer_vector, b.answer_vector)
     from person a, person b
     where a.name = 'searcher' and b.name = 'user3'")
 

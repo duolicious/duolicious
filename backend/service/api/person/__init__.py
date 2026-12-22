@@ -6,6 +6,7 @@ from serviceshared.database import (
     lock_people,
     person_tx,
     row_bool,
+    row_float,
     row_int,
     row_vector,
 )
@@ -1404,8 +1405,8 @@ async def get_club_card(s: t.SessionInfo, q: t.ClubCardQuery) -> Row:
             searcher_person_id=s.person_id,
             searcher_personality=row_vector(searcher, 'personality'),
             searcher_answer_vector=row_vector(searcher, 'answer_vector'),
-            searcher_answer_vector_trial=row_bool(
-                searcher, 'answer_vector_trial'),
+            searcher_answer_vector_weight=row_float(
+                searcher, 'answer_vector_weight'),
             searcher_verification_level_id=row_int(
                 searcher, 'verification_level_id'),
             club_name=q.name,

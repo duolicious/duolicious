@@ -235,7 +235,7 @@ WITH searcher AS (
         location_country AS searcher_country,
         personality,
         answer_vector,
-        answer_vector_trial,
+        answer_vector_weight(answer_vector_trial) AS answer_vector_weight,
         verification_level_id
     FROM
         person
@@ -293,7 +293,7 @@ WITH searcher AS (
         mapped_last_event_name,
         mapped_last_event_data,
         match_percentage(
-            searcher.answer_vector_trial,
+            searcher.answer_vector_weight,
             searcher.personality,
             prospect.personality,
             searcher.answer_vector,
