@@ -1020,35 +1020,48 @@ summary {
   border-radius: 999px;
 }
 
+#faq-hero {
+  background-color: #70f;
+  color: white;
+  border-bottom: 5px solid black;
+  margin-top: -1px;
+  padding: 40px 20px 30px;
+}
+
+#faq-hero > div {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+#faq-hero h1 {
+  font-size: max(min(46px, 5vw), 28px);
+  font-weight: 900;
+  margin: 0;
+}
+
 #faq-stats {
-  margin-top: 24px;
-  padding: 20px 24px;
-  border-radius: 10px;
-  background-color: #f1e5ff;
+  margin: 35px 0 30px;
   display: grid;
-  grid-template-columns: repeat(3, auto);
-  justify-content: space-around;
-  gap: 24px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 25px 20px;
 }
 
 #faq-stats > div {
   display: flex;
   flex-direction: column;
-  align-items: center;
   font-size: 14px;
   font-weight: 500;
+  text-wrap: balance;
 }
 
 #faq-stats .faq-stat {
   font-size: 32px;
   font-weight: 900;
-  color: #70f;
 }
 
 #faq-stats-note {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #666;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .stat-bars {
@@ -1096,25 +1109,52 @@ summary {
   text-align: right;
 }
 
-#age-buckets {
-  max-width: 500px;
+#age-buckets .stat-bar {
+  grid-template-columns: 50px 1fr 40px;
+}
+
+#faq-index {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 30px 40px;
+  margin: 40px 0 50px;
+}
+
+#faq-index b {
+  font-size: 18px;
+  font-weight: 900;
+  color: #70f;
 }
 
 #faq-index ul {
-  margin-top: 32px;
-  padding-left: 0;
   list-style-type: none;
-  column-count: 2;
-  column-gap: 40px;
+  margin: 10px 0 0;
+  padding: 0;
 }
 
 #faq-index li {
+  line-height: 22px;
   margin-bottom: 10px;
-  break-inside: avoid;
 }
 
 #faq-index a {
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.pills {
+  list-style-type: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pills li {
+  background-color: #f1e5ff;
+  border-radius: 999px;
+  padding: 3px 15px;
+  font-size: 14px;
 }
 
 #content h2 {
@@ -1125,17 +1165,16 @@ summary {
   color: #bbb;
 }
 
-@media only screen and (max-width: 790px) {
+@media only screen and (max-width: 700px) {
   #faq-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #faq-stats .faq-stat {
+    font-size: 24px;
+  }
+
+  #faq-index {
     grid-template-columns: 1fr;
-    gap: 18px;
-  }
-
-  #faq-stats > div {
-    align-items: flex-start;
-  }
-
-  #faq-index ul {
-    column-count: 1;
   }
 }
