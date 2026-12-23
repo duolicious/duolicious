@@ -35,6 +35,7 @@ import {
   dragDismissRadius,
   dragDistance,
   focalZoomPosition,
+  isWithinImage,
   lockedDragMode,
   pageNavDirection,
   zoomTransform,
@@ -252,7 +253,8 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
   viewport: { width: number, height: number },
   zoom: PinchyZoom,
   // When provided, a single-finger drag on the zoomed-out photo moves it by
-  // this offset, and `onDismiss` fires if it's dragged past the threshold.
+  // this offset, and `onDismiss` fires if it's dragged past the threshold or
+  // the area around the photo is tapped.
   dismiss?: PinchyDismiss,
   onDismiss?: () => void,
   // When provided, a sideways drag toward a neighbouring photo pages to it
@@ -260,9 +262,9 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
   // dismisses, unless the drag before it paged, in which case it snaps back.
   page?: PinchyPage,
   onNavigate?: (dir: number) => void,
-  // When provided, a tap on the left or right third of the viewport pages to
-  // the neighbour. A gesture rather than overlay views, which would swallow
-  // the pan and double-tap wherever they sat.
+  // When provided, a tap on the photo within the left or right third of the
+  // viewport pages to the neighbour. A gesture rather than overlay views, which
+  // would swallow the pan and double-tap wherever they sat.
   onTapEdge?: (dir: number) => void,
   backgroundColor?: string,
 }) => {
@@ -330,6 +332,27 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
     },
     [imageWidth, imageHeight],
   );
+
+  const isOnPhoto = useCallback((point: { x: number, y: number }) => {
+    'worklet';
+    return isWithinImage(
+      point,
+      scale.value,
+      { x: positionX.value, y: positionY.value },
+      imageWidth.value,
+      imageHeight.value,
+      viewportWidthSv.value,
+      viewportHeightSv.value,
+    );
+  }, [
+    scale,
+    positionX,
+    positionY,
+    imageWidth,
+    imageHeight,
+    viewportWidthSv,
+    viewportHeightSv,
+  ]);
 
   const pinch = useMemo(
     () => Gesture.Pinch()
@@ -503,7 +526,7 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
       .maxDistance(10)
       .onEnd((e, success) => {
         'worklet';
-        if (!success) return;
+        if (!success || !isOnPhoto(e)) return;
         const isZoomed = scale.value > 1 + 1e-5;
         if (isZoomed) {
           scale.set(withTiming(1, ZOOM_TIMING));
@@ -533,7 +556,19 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
           positionY.set(withTiming(newPos.y, ZOOM_TIMING));
         }
       }),
-    [scale, positionX, positionY],
+    [scale, positionX, positionY, isOnPhoto],
+  );
+
+  const outsideTap = useMemo(
+    () => Gesture.Tap()
+      .maxDuration(300)
+      .maxDistance(10)
+      .onEnd((e, success) => {
+        'worklet';
+        if (!success || !onDismiss || isOnPhoto(e)) return;
+        runOnJS(onDismiss)();
+      }),
+    [onDismiss, isOnPhoto],
   );
 
   const edgeTap = useMemo(
@@ -542,19 +577,24 @@ const Pinchy = ({uuid, extraExts, blurhash, geometry, viewport, zoom, dismiss, o
       .maxDistance(10)
       .onEnd((e, success) => {
         'worklet';
-        if (!success || !onTapEdge) return;
+        if (!success || !onTapEdge || !isOnPhoto(e)) return;
         const width = viewportWidthSv.value;
         if (e.x < width / 3) runOnJS(onTapEdge)(-1);
         else if (e.x > width * 2 / 3) runOnJS(onTapEdge)(1);
       }),
-    [onTapEdge],
+    [onTapEdge, isOnPhoto],
   );
 
   const composed = useMemo(
     // Exclusive so a double-tap zooms without also paging: the edge tap only
     // activates once the double-tap window has passed.
-    () => Gesture.Simultaneous(pinch, pan, Gesture.Exclusive(doubleTap, edgeTap)),
-    [pinch, pan, doubleTap, edgeTap],
+    () => Gesture.Simultaneous(
+      pinch,
+      pan,
+      outsideTap,
+      Gesture.Exclusive(doubleTap, edgeTap),
+    ),
+    [pinch, pan, outsideTap, doubleTap, edgeTap],
   );
 
   const animatedStyle = useAnimatedStyle<ViewStyle>(() => {
