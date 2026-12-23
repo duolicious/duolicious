@@ -4,7 +4,10 @@ import {
   Seed,
   api,
   blake,
+  createPerson,
+  emery,
   readSeed,
+  sendMessage,
   signIn,
   steadyTimeZone,
   viewer,
@@ -291,6 +294,111 @@ for (const theme of ['light', 'dark']) {
     } finally {
       await api('POST', `/unskip/by-uuid/${seed.uuids.emery}`, session);
     }
+  });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`deleting conversations in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+
+    const hasInboxPanel = testInfo.project.name === 'desktop';
+    const session = await signInPage(page, readSeed(), theme);
+    const quinn = await createPerson({
+      ...emery,
+      email: `quinn-${theme}-${Date.now()}@example.com`,
+      name: 'Quinn',
+      answers: [],
+    });
+
+    await sendMessage(quinn, session, `This is intro number ${Date.now()}`);
+    await sendMessage(session, quinn, 'Let’s start over');
+    await api('POST', `/delete-conversation/by-uuid/${quinn.uuid}`, session);
+    await sendMessage(quinn, session, 'You there?');
+    await sendMessage(session, quinn, 'Hi Quinn, sorry I missed you');
+    await sendMessage(quinn, session, 'Wow, OK. Knew you’d be like this');
+
+    const chat = `/chat/${quinn.uuid}`;
+    const openChatMenu = async (readyText: string) => {
+      await page.goto(chat);
+      await shown(page, readyText);
+      await tap(page, '\uf2d4');
+    };
+    const quinnIsInInbox = async (isInInbox: boolean, message: string) => {
+      await page.goto('/inbox');
+      await page.getByRole('radio', { name: /^Chats/ }).click();
+      await shown(page, 'Definitely sourdough');
+      await expect(page.getByText(message).filter({ visible: true })).toHaveCount(isInInbox ? 1 : 0);
+    };
+
+    await openChatMenu('Knew you’d be like this');
+    await snap(page, `${theme}-conversation-menu`);
+    await tap(page, 'Report');
+    await shown(page, 'Delete the conversation too');
+    await snap(page, `${theme}-report-conversation`);
+    await tap(page, 'Cancel');
+    await tap(page, '\uf2d4');
+    await tap(page, 'Delete');
+    await shown(page, 'Delete and skip');
+    await snap(page, `${theme}-delete-conversation`);
+    await tap(page, 'Skip Quinn too');
+    await shown(page, 'If Quinn messages you again, a new conversation will start');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await expect(page).toHaveURL(hasInboxPanel ? chat : '/inbox');
+    if (hasInboxPanel) {
+      await snap(page, `${theme}-conversation-deleted`);
+    }
+    await quinnIsInInbox(false, 'Knew you’d be like this');
+
+    await sendMessage(quinn, session, 'Me again');
+    await quinnIsInInbox(true, 'Me again');
+
+    await openChatMenu('Me again');
+    await expect(page.getByText('Knew you’d be like this')).toHaveCount(0);
+    await tap(page, 'Delete');
+    await tap(page, 'Delete and skip');
+    await shown(page, hasInboxPanel ? 'You skipped Quinn, so they' : 'Conversation deleted, Quinn skipped');
+    await quinnIsInInbox(false, 'Me again');
+
+    await page.goto(chat);
+    await tap(page, 'Undo skip');
+    await sendMessage(quinn, session, 'Still here');
+    await shown(page, 'Still here');
+    await api('POST', `/skip/by-uuid/${quinn.uuid}`, session);
+    await page.goto(chat);
+    await shown(page, 'so you can’t message each other');
+    await tap(page, 'Delete');
+    await shown(page, 'Quinn will stay skipped');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await page.goto(chat);
+    await shown(page, 'so you can’t message each other');
+    await expect(page.getByText('Still here')).toHaveCount(0);
+    await tap(page, 'Undo skip');
+
+    await sendMessage(quinn, session, 'Don’t skip me');
+    await shown(page, 'Don’t skip me');
+    await page.route('**/skip/by-uuid/**', (route) => route.fulfill({ body: '' }));
+    await tap(page, '\uf2d4');
+    await tap(page, 'Report');
+    await page.getByPlaceholder('Write here...').filter({ visible: true }).fill('Kept messaging after I said no thanks.');
+    await tap(page, 'Delete the conversation too');
+    await tap(page, 'Submit');
+    await shown(page, hasInboxPanel ? 'Thanks for telling us' : 'Conversation deleted, Quinn reported');
+    await page.unroute('**/skip/by-uuid/**');
+    await page.goto(chat);
+    await expect(composer(page)).toBeVisible();
+    await expect(page.getByText('Don’t skip me')).toHaveCount(0);
+
+    await sendMessage(quinn, session, 'Bye then');
+    await shown(page, 'Bye then');
+    await api('DELETE', '/account', quinn);
+    await page.goto(chat);
+    await shown(page, 'This person isn’t available right now');
+    await tap(page, 'Delete');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await quinnIsInInbox(false, 'Bye then');
   });
 }
 

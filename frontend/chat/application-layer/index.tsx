@@ -843,6 +843,17 @@ const setConversationArchived = (personUuid: string, isSkipped: boolean) => {
   notify<Inbox>('inbox', inbox_);
 };
 
+const removeConversation = (personUuid: string) => {
+  const inbox = getInbox();
+  if (!inbox) return;
+
+  notify<Inbox>('inbox', conversationsToInbox([
+    ...inbox.chats.conversations,
+    ...inbox.intros.conversations,
+    ...inbox.archive.conversations,
+  ].filter((c) => c.personUuid !== personUuid)));
+};
+
 const onReceiveMessage = (
   callback?: (message: Message) => void,
   otherPersonUuid?: string,
@@ -1214,6 +1225,7 @@ export {
   refreshInbox,
   registerPushToken,
   registerWebPushSubscription,
+  removeConversation,
   sendMessage,
   setConversationArchived,
   getInbox,

@@ -97,7 +97,7 @@ const CheckBoxLayout = ({
 
   const { hovered, hoverProps } = useHover();
 
-  const label = <DefaultText>{children}</DefaultText>;
+  const label = <DefaultText style={styles.label}>{children}</DefaultText>;
 
   return (
     <GestureDetector gesture={gesture}>
@@ -192,6 +192,32 @@ const StatelessCheckBox = ({children, ...rest}: {
   );
 };
 
+const CheckBoxCard = ({ title, description, value, onValueChange }: {
+  title: string,
+  description: string,
+  value: boolean,
+  onValueChange: (value: boolean) => void,
+}) => {
+  const { appTheme } = useAppTheme();
+
+  return (
+    <StatelessCheckBox
+      value={value}
+      onValueChange={onValueChange}
+      containerStyle={{
+        ...styles.card,
+        borderColor: appTheme.interactiveBorderColor,
+      }}
+    >
+      <DefaultText style={styles.cardTitle}>{title}</DefaultText>
+      {'\n'}
+      <DefaultText style={{ fontSize: 13, color: appTheme.hintColor }}>
+        {description}
+      </DefaultText>
+    </StatelessCheckBox>
+  );
+};
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
@@ -209,6 +235,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  label: {
+    flexShrink: 1,
+  },
+  card: {
+    margin: 0,
+    marginTop: 0,
+    marginBottom: 0,
+    padding: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
   boxLeft: {
     marginRight: 8,
   },
@@ -218,4 +259,4 @@ const styles = StyleSheet.create({
 });
 
 export default CheckBox;
-export { StatelessCheckBox };
+export { CheckBoxCard, StatelessCheckBox };

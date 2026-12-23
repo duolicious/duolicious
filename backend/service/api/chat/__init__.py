@@ -19,6 +19,7 @@ from service.api.chat.notifications import (
 )
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
+    fetch_is_deleted,
     fetch_is_hidden,
     get_inbox_entry,
     get_inbox_snapshot,
@@ -410,7 +411,7 @@ async def _handle_reaction(
             )
         ])
 
-    if deliver_to_partner and stored.is_new_visible_reaction:
+    if stored.partner_inbox_updated and stored.is_new_visible_reaction:
         enqueue_notification_due(partner_id, 'chat')
         await send_reaction_notifications(
             from_id=from_id,
@@ -643,6 +644,10 @@ async def process_text(
         if is_intro and not hidden
         else None)
 
+    is_restarting_deleted = not is_intro and await fetch_is_deleted(
+        viewer_username=from_username,
+        prospect_username=to_username)
+
     async def store_audio_and_notify() -> None:
         if \
                 isinstance(maybe_message, AudioMessage) and \
@@ -732,6 +737,11 @@ async def process_text(
                 immediate_data=immediate_data,
                 has_subscribers=to_has_subscribers,
             )
+
+        if is_restarting_deleted:
+            await _publish_inbox_entry(
+                viewer_username=from_username,
+                prospect_username=to_username)
 
         await redis_publish_many(connection_uuid, [response])
 

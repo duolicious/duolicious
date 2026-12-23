@@ -77,6 +77,8 @@ WITH viewer AS (
         inbox
     WHERE
         luser = %(username)s::text
+    AND
+        timestamp > deleted_up_to
     {entry_predicate}
 ), conversation AS (
     SELECT
@@ -362,7 +364,7 @@ SELECT 1
 """
 
 
-Q_SET_INBOX_REACTION = f"""
+Q_SET_INBOX_REACTION = """
 WITH update_reactor AS (
     UPDATE inbox SET
         reaction = %(reaction)s,
@@ -378,24 +380,36 @@ WITH update_reactor AS (
         luser = %(reactor_username)s
     AND
         remote_bare_jid = %(partner_jid)s
+    AND
+        %(target_timestamp)s > deleted_up_to
+    RETURNING
+        1
+), update_partner AS (
+    UPDATE inbox SET
+        reaction = %(reaction)s,
+        reaction_target_mam_id = %(reaction_target_mam_id)s,
+        reaction_body = %(reaction_body)s,
+        box = 'chats',
+        timestamp = %(timestamp)s,
+        unread_count = CASE
+            WHEN reaction_target_mam_id = %(reaction_target_mam_id)s
+            THEN GREATEST(COALESCE(unread_count, 0), 1)
+            ELSE COALESCE(unread_count, 0) + 1
+        END
+    WHERE
+        %(deliver_to_recipient)s::BOOLEAN
+    AND
+        luser = %(partner_username)s
+    AND
+        remote_bare_jid = %(reactor_jid)s
+    AND
+        %(target_timestamp)s > deleted_up_to
+    RETURNING
+        1
 )
-UPDATE inbox SET
-    reaction = %(reaction)s,
-    reaction_target_mam_id = %(reaction_target_mam_id)s,
-    reaction_body = %(reaction_body)s,
-    box = 'chats',
-    timestamp = %(timestamp)s,
-    unread_count = CASE
-        WHEN reaction_target_mam_id = %(reaction_target_mam_id)s
-        THEN GREATEST(COALESCE(unread_count, 0), 1)
-        ELSE COALESCE(unread_count, 0) + 1
-    END
-WHERE
-    %(deliver_to_recipient)s::BOOLEAN
-AND
-    luser = %(partner_username)s
-AND
-    remote_bare_jid = %(reactor_jid)s
+SELECT
+    EXISTS (SELECT 1 FROM update_reactor) AS reactor_updated,
+    EXISTS (SELECT 1 FROM update_partner) AS partner_updated
 """
 
 
@@ -447,6 +461,33 @@ AND
     remote_bare_jid = %(remote_bare_jid)s
 AND
     hidden
+"""
+
+
+Q_IS_DELETED = """
+SELECT
+    1
+FROM
+    inbox
+WHERE
+    luser = %(luser)s
+AND
+    remote_bare_jid = %(remote_bare_jid)s
+AND
+    timestamp <= deleted_up_to
+"""
+
+
+Q_DELETE_CONVERSATION = """
+UPDATE
+    inbox
+SET
+    deleted_up_to = timestamp,
+    unread_count = 0
+WHERE
+    luser = %(luser)s
+AND
+    remote_bare_jid = %(remote_bare_jid)s
 """
 
 
@@ -513,6 +554,26 @@ async def fetch_is_hidden(viewer_username: str, prospect_username: str) -> bool:
             remote_bare_jid=f'{prospect_username}@{LSERVER}',
         ))
         return await tx.fetchone() is not None
+
+
+async def fetch_is_deleted(viewer_username: str, prospect_username: str) -> bool:
+    async with api_tx('read committed') as tx:
+        await tx.execute(Q_IS_DELETED, dict(
+            luser=viewer_username,
+            remote_bare_jid=f'{prospect_username}@{LSERVER}',
+        ))
+        return await tx.fetchone() is not None
+
+
+async def delete_conversation(
+    viewer_username: str,
+    prospect_username: str,
+) -> None:
+    async with api_tx('read committed') as tx:
+        await tx.execute(Q_DELETE_CONVERSATION, dict(
+            luser=viewer_username,
+            remote_bare_jid=f'{prospect_username}@{LSERVER}',
+        ))
 
 
 # The wire shape itself is defined beside the stanzas that carry it
@@ -641,6 +702,12 @@ async def get_inbox_entry(
         return []
 
 
+@dataclass(frozen=True)
+class SetInboxReaction:
+    reactor_updated: bool = False
+    partner_updated: bool = False
+
+
 async def set_inbox_reaction(
     tx: Tx,
     reactor_username: str,
@@ -648,9 +715,10 @@ async def set_inbox_reaction(
     reaction_target_mam_id: int,
     emoji: str,
     target_body: str,
+    target_timestamp: int,
     timestamp: int,
     deliver_to_recipient: bool,
-) -> None:
+) -> SetInboxReaction:
     await tx.execute(
         Q_SET_INBOX_REACTION,
         dict(
@@ -661,9 +729,16 @@ async def set_inbox_reaction(
             reaction_target_mam_id=reaction_target_mam_id,
             reaction=emoji,
             reaction_body=target_body,
+            target_timestamp=target_timestamp,
             timestamp=timestamp,
             deliver_to_recipient=deliver_to_recipient,
         ),
+    )
+    row = await tx.fetchone()
+
+    return SetInboxReaction(
+        reactor_updated=bool(row and row['reactor_updated']),
+        partner_updated=bool(row and row['partner_updated']),
     )
 
 

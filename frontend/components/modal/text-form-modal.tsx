@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { useCallback, useRef, useState } from 'react';
+import { ReactNode, useCallback, useRef, useState } from 'react';
 import { DefaultText } from './../default-text';
 import { Title } from './../title';
 import { DefaultLongTextInput } from './../default-long-text-input';
@@ -20,6 +20,7 @@ const TextFormModal = ({
   submitColor,
   onClose,
   onSubmit,
+  children,
 }: {
   visible: boolean
   title: string
@@ -27,6 +28,7 @@ const TextFormModal = ({
   submitColor?: string
   onClose: () => void
   onSubmit: (text: string) => Promise<string | undefined>
+  children?: ReactNode
 }) => {
   const { appThemeName, appTheme } = useAppTheme();
   const [text, setText] = useState('');
@@ -150,6 +152,7 @@ const TextFormModal = ({
               </DefaultText>
             </View>
           </View>
+          {children}
           <View
             style={{
               flexDirection: 'row',

@@ -5,6 +5,7 @@ from service.api.chat.messagestorage.inbox import (
         set_inbox_reaction,
 )
 from service.api.chat.messagestorage.mam import (
+        mam_message_id_to_microseconds,
         process_store_mam_message_batch,
         StoreMamMessageJob)
 from service.api.chat.messagestorage.minorconfession import (
@@ -132,13 +133,15 @@ async def store_reaction(
             return None
 
         if is_new_visible_reaction:
-            await set_inbox_reaction(
+            inbox_reaction = await set_inbox_reaction(
                 tx,
                 reactor_username=reactor_username,
                 partner_username=partner_username,
                 reaction_target_mam_id=reactor_copy_id,
                 emoji=emoji,
                 target_body=target_body,
+                target_timestamp=mam_message_id_to_microseconds(
+                    reactor_copy_id),
                 timestamp=timestamp_microseconds,
                 deliver_to_recipient=deliver_to_recipient,
             )
@@ -152,8 +155,8 @@ async def store_reaction(
             ])
             return StoredReaction(
                 is_new_visible_reaction=True,
-                reactor_inbox_updated=True,
-                partner_inbox_updated=deliver_to_recipient,
+                reactor_inbox_updated=inbox_reaction.reactor_updated,
+                partner_inbox_updated=inbox_reaction.partner_updated,
             )
 
         if not emoji:

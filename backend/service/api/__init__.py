@@ -54,6 +54,7 @@ from service.api.ratelimit import (
 )
 from service.api.routing import rate_limit_exempt
 from service.api.chat import process_websocket_messages
+from service.api.chat.messagestorage.inbox import delete_conversation
 from serviceshared.util.coerce import string
 
 def get_ttl_hash(seconds: int = 10) -> int:
@@ -357,6 +358,16 @@ async def post_unskip_by_uuid(
     s: t.SessionInfo = Depends(session()),
 ) -> object:
     await person.post_unskip_by_uuid(s, prospect_uuid)
+    return None
+
+@app.post('/delete-conversation/by-uuid/{prospect_uuid}')
+async def post_delete_conversation_by_uuid(
+    prospect_uuid: str,
+    s: t.SessionInfo = Depends(session()),
+) -> object:
+    await delete_conversation(
+        viewer_username=string(s.person_uuid, 'person_uuid'),
+        prospect_username=prospect_uuid)
     return None
 
 @app.get('/compare-personalities/{prospect_person_id:int}/{topic}')
