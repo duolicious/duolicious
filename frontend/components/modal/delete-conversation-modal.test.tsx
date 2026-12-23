@@ -1,12 +1,10 @@
+import { Keyboard } from 'react-native';
 import { listen } from '../../events/events';
-import { japi } from '../../api/api';
 import { getIsSkipped, setSkipped } from '../../hide-and-block/hide-and-block';
-import {
-  removeConversation,
-  setConversationArchived,
-} from '../../chat/application-layer';
+import { removeConversation } from '../../chat/application-layer';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { CheckBoxCard } from '../check-box';
+import { ChoiceModal } from './choice-modal';
 import {
   DeleteConversationModal,
   openDeleteConversationModal,
@@ -15,153 +13,139 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
 
+const mockJapi = jest.fn();
+
 jest.mock('../logo/logo-activity-indicator', () => ({
   LogoActivityIndicator: () => null,
 }));
 
-jest.mock('../../api/api', () => ({ japi: jest.fn() }));
+jest.mock('../../api/api', () => ({
+  japi: (...args: unknown[]) => mockJapi(...args),
+}));
 
 jest.mock('../../chat/application-layer', () => ({
   removeConversation: jest.fn(),
   setConversationArchived: jest.fn(),
 }));
 
-type Renderer = ReturnType<typeof create>;
-type Node = Renderer['root'];
+let renderer: ReturnType<typeof create>;
 
-const SKIP = ['post', '/skip/by-uuid/kai', undefined];
-const DELETE = ['post', '/delete-conversation/by-uuid/kai'];
+const deleteRequest = (skip?: { report_reason?: string }) => [
+  'post',
+  '/delete-conversation/by-uuid/kai',
+  { skip },
+  { maxRetries: 0 },
+];
 
-const mockedJapi = jest.mocked(japi);
+const isVisible = (): boolean =>
+  renderer.root.findByType(ChoiceModal).props.visible;
 
-const respondWith = (isOk: (endpoint: string) => boolean) =>
-  mockedJapi.mockImplementation(async (_method, endpoint) => ({
-    ok: isOk(endpoint),
-    clientError: false,
-    json: undefined,
-    text: undefined,
-    status: isOk(endpoint) ? 200 : 500,
-    validationErrors: null,
+const button = (label: string) =>
+  renderer.root.findAllByType(ButtonWithCenteredText)
+    .find((b: typeof renderer.root) => b.props.children === label);
+
+const press = (label: string) =>
+  act(async () => button(label).props.onPress?.());
+
+const untickSkip = () => act(async () =>
+  renderer.root.findByType(CheckBoxCard).props.onValueChange(false));
+
+const open = (isAvailableUser = true, isSkipped = false) => act(async () =>
+  openDeleteConversationModal({
+    personUuid: 'kai',
+    name: 'Kai',
+    isAvailableUser,
+    isSkipped,
   }));
 
-const buttons = (renderer: Renderer): string[] =>
-  renderer.root
-    .findAllByType(ButtonWithCenteredText)
-    .map((b: Node) => b.props.children);
-
-const press = async (renderer: Renderer, label: string) => {
-  await act(async () => {
-    await renderer.root
-      .findAllByType(ButtonWithCenteredText)
-      .find((b: Node) => b.props.children === label)
-      .props.onPress();
-  });
-};
-
-const untickSkip = async (renderer: Renderer) => {
-  await act(async () => {
-    renderer.root.findByType(CheckBoxCard).props.onValueChange(false);
-  });
-};
-
-const open = async (isAvailableUser = true) => {
-  const onDeleted = jest.fn();
-  let renderer!: Renderer;
-
-  await act(async () => {
-    renderer = create(<DeleteConversationModal />);
-  });
-  await act(async () => {
-    openDeleteConversationModal({
-      personUuid: 'kai',
-      name: 'Kai',
-      isAvailableUser,
-      onDeleted,
-    });
-  });
-
-  return { renderer, onDeleted };
-};
-
 describe('DeleteConversationModal', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
-    setSkipped('kai', { isSkipped: false, deletion: 'not requested' });
-    respondWith(() => true);
+    setSkipped('kai', { isSkipped: false });
+    mockJapi.mockResolvedValue({ ok: true });
+    await act(async () => { renderer = create(<DeleteConversationModal />); });
   });
 
-  test('skips and then deletes by default', async () => {
-    const { renderer, onDeleted } = await open();
+  test('deletes and skips in one request by default', async () => {
+    await open();
 
-    await press(renderer, 'Delete and skip');
+    await press('Delete and skip');
 
-    expect(mockedJapi.mock.calls).toEqual([SKIP, DELETE]);
-    expect(removeConversation).toHaveBeenCalledWith('kai');
+    expect(mockJapi.mock.calls).toEqual([deleteRequest({})]);
+    expect(removeConversation)
+      .toHaveBeenCalledWith({ personUuid: 'kai', justSkipped: 'skipped' });
     expect(getIsSkipped('kai')).toBe(true);
-    expect(onDeleted).not.toHaveBeenCalled();
+    expect(isVisible()).toBe(false);
   });
 
   test('only deletes when the skip box is unticked', async () => {
-    const { renderer, onDeleted } = await open();
+    await open();
 
-    await untickSkip(renderer);
-    await press(renderer, 'Delete');
+    await untickSkip();
+    await press('Delete');
 
-    expect(mockedJapi.mock.calls).toEqual([DELETE]);
+    expect(mockJapi.mock.calls).toEqual([deleteRequest()]);
+    expect(removeConversation).toHaveBeenCalledWith({ personUuid: 'kai' });
     expect(getIsSkipped('kai')).toBe(false);
-    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(isVisible()).toBe(false);
   });
 
   test.each([
-    ['is already skipped', true, true],
     ['is unavailable', false, false],
-  ])('doesn’t offer to skip someone who %s', async (_, isSkipped, isAvailable) => {
-    setSkipped('kai', { isSkipped });
-    const { renderer } = await open(isAvailable);
+    ['is already skipped', true, true],
+  ])('doesn’t offer to skip someone who %s', async (_, isAvailable, isSkipped) => {
+    await open(isAvailable, isSkipped);
 
     expect(renderer.root.findAllByType(CheckBoxCard)).toHaveLength(0);
-    expect(buttons(renderer)).toContain('Delete');
+    expect(button('Delete')).toBeDefined();
   });
 
-  test('neither deletes nor closes when skipping fails', async () => {
-    respondWith((endpoint) => !endpoint.startsWith('/skip'));
+  test('changes nothing and stays open when the request fails', async () => {
+    mockJapi.mockResolvedValue({ ok: false });
     const onToast = jest.fn();
     const unlisten = listen('toast', onToast);
-    const { renderer } = await open();
+    await open();
 
-    await press(renderer, 'Delete and skip');
+    await press('Delete and skip');
     unlisten();
 
-    expect(mockedJapi.mock.calls).toEqual([SKIP]);
     expect(removeConversation).not.toHaveBeenCalled();
+    expect(getIsSkipped('kai')).toBe(false);
     expect(onToast).toHaveBeenCalledTimes(1);
-    expect(buttons(renderer)).toContain('Delete and skip');
+    expect(isVisible()).toBe(true);
   });
 
-  test('keeps the person skipped and the chat archived when deleting fails', async () => {
-    respondWith((endpoint) => endpoint.startsWith('/skip'));
-    const { renderer } = await open();
+  test('can’t be cancelled once the request is on its way', async () => {
+    let respond!: (response: { ok: boolean }) => void;
+    mockJapi.mockReturnValue(new Promise((resolve) => { respond = resolve; }));
+    await open();
 
-    await press(renderer, 'Delete and skip');
+    await act(async () => {
+      renderer.root.findByType(ChoiceModal).props.onPressPrimary();
+    });
+    await press('Cancel');
+    expect(isVisible()).toBe(true);
 
-    expect(getIsSkipped('kai')).toBe(true);
-    expect(removeConversation).not.toHaveBeenCalled();
-    expect(setConversationArchived).toHaveBeenCalledWith('kai', true);
+    await act(async () => respond({ ok: true }));
+    expect(isVisible()).toBe(false);
+  });
+
+  test('closes the keyboard, which would cover Cancel', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+
+    await open();
+
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   test('ticks the skip box again each time it opens', async () => {
-    const { renderer } = await open();
+    await open();
+    await untickSkip();
+    await press('Cancel');
+    expect(isVisible()).toBe(false);
 
-    await untickSkip(renderer);
-    await act(async () => {
-      openDeleteConversationModal({
-        personUuid: 'kai',
-        name: 'Kai',
-        isAvailableUser: true,
-        onDeleted: jest.fn(),
-      });
-    });
+    await open();
 
-    expect(buttons(renderer)).toContain('Delete and skip');
+    expect(button('Delete and skip')).toBeDefined();
   });
 });

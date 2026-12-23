@@ -28,6 +28,8 @@ import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
 import { DefaultText } from '../default-text';
 import {
+  DeletedConversation,
+  EV_CONVERSATION_DELETED,
   MESSAGES_PER_PAGE,
   Message,
   markDisplayed,
@@ -37,6 +39,7 @@ import {
   getMessage,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
+  useMessage,
 } from '../../chat/application-layer/hooks/message'
 import { useConversation } from '../../chat/application-layer/hooks/conversation';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
@@ -50,7 +53,6 @@ import Flag from "react-native-feather/lib/Flag";
 import Trash2 from "react-native-feather/lib/Trash2";
 import X from "react-native-feather/lib/X";
 import {
-  DeletionOutcome,
   getIsSkipped,
   postSkipped,
   setSkipped,
@@ -108,27 +110,13 @@ type ConversationProspectResponse = {
   url_slug?: string | null,
 };
 
-const firstMamId = (messageIds: string[] | null): string => {
-  if (!messageIds) {
-    return ''
-  }
+const firstMamId = (messageIds: string[]): string => {
+  for (const id of messageIds) {
+    const message = getMessage(id)?.message;
 
-  if (!messageIds.length) {
-    return ''
-  }
-
-  const firstMessageId = messageIds[0];
-
-  const message = getMessage(firstMessageId);
-
-  if (!message) {
-    return '';
-  }
-
-  if (message.message.type === 'chat-text') {
-    return message.message.mamId ?? '';
-  } else if (message.message.type === 'chat-audio') {
-    return message.message.mamId ?? '';
+    if (message && message.type !== 'typing' && message.mamId) {
+      return message.mamId;
+    }
   }
 
   return '';
@@ -289,7 +277,8 @@ const Menu = ({
           Icon={Trash2}
           strokeWidth={3}
           label="Delete"
-          description={
+          description={isSkipped ?
+            'Removes the conversation for good' :
             'Removes the conversation for good, and blocks them if you want'
           }
           isLoading={isLoading}
@@ -533,7 +522,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isOnline, setIsOnline] = useState(false);
 
   const [messageIds, setMessageIds] = useState<string[] | null>(null);
-  const hasFetchedAll = useRef(false);
+  const oldestMessageId = useRef<string>(undefined);
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -564,7 +553,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [urlSlug, setUrlSlug] = useState<string | null>(null);
   const [justSkipped, setJustSkipped] =
     useState<'skipped' | 'reported' | null>(null);
-  const [justDeleted, setJustDeleted] = useState(false);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const justDeleted = isDeleted && !messageIds?.length;
 
   // If the user navigates to the conversation screen via a deep link, but the
   // conversation screen was already open on a conversation with a different
@@ -612,7 +602,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     const hint = getProspectHint(handle) ?? {};
     setPersonUuid(hintedPersonUuid(handle));
     setJustSkipped(null);
-    setJustDeleted(false);
+    setIsDeleted(false);
     setName(hint.name);
     setPhotoUuid(hint.photoUuid);
     setPhotoBlurhash(hint.photoBlurhash);
@@ -649,7 +639,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [navigation, name]);
 
   // Load & persist draft message for this conversation (after personUuid available)
-  const [draft, saveDraft] = useDraftMessage(personUuid);
+  const [draft, saveDraft, clearDraft] = useDraftMessage(personUuid);
 
   const listRef = useRef<ScrollView>(null);
 
@@ -774,7 +764,11 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [messageIds]);
 
   const maybeLoadNextPage = useCallback(async () => {
-    if (hasFetchedAll.current || !personUuid) {
+    if (
+      !personUuid ||
+      !messageIds?.length ||
+      messageIds[0] === oldestMessageId.current
+    ) {
       return;
     }
 
@@ -790,14 +784,19 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     isFetchingNextPage.current = false;
 
-    if (fetchedMessageIds !== 'timeout') {
+    if (
+      fetchedMessageIds !== 'timeout' &&
+      messageIdsRef.current?.[0] === messageIds[0]
+    ) {
       // Prevents the list from moving up to the newly added speech bubbles and
       // triggering another fetch
       if (listRef.current) listRef.current.scrollTo({ y: 2, animated: false });
 
-      setMessageIds([...(fetchedMessageIds ?? []), ...(messageIds ?? [])]);
+      setMessageIds((current) => current?.[0] === messageIds[0] ?
+        [...fetchedMessageIds, ...current] :
+        current);
 
-      hasFetchedAll.current = !(fetchedMessageIds && fetchedMessageIds.length);
+      if (!fetchedMessageIds.length) oldestMessageId.current = messageIds[0];
     }
   }, [messageIds]);
 
@@ -854,49 +853,37 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [lastMessageId, personUuid]);
 
-  const afterDelete = useCallback((toastSuffix: string = '') => {
-    messageIdsRef.current = [];
-    setMessageIds([]);
-    saveDraft('');
+  useLayoutEffect(() => listen<DeletedConversation>(
+    EV_CONVERSATION_DELETED,
+    (deleted) => {
+      if (!deleted || deleted.personUuid !== personUuid) return;
 
+      messageIdsRef.current = [];
+      setMessageIds([]);
+      clearDraft();
+
+      if (showInboxPanel) {
+        setIsDeleted(true);
+        setJustSkipped(deleted.justSkipped ?? null);
+      } else if (navigation.isFocused()) {
+        notifyIconToast(
+          name && deleted.justSkipped
+            ? `Conversation deleted, ${name} ${deleted.justSkipped}`
+            : 'Conversation deleted',
+          (color) => <Trash2 stroke={color} height={20} width={20} />,
+        );
+        navigation.popToTop();
+      }
+    },
+  ), [personUuid, name, showInboxPanel, navigation, clearDraft]);
+
+  const onPostSkip = useCallback((wasReported: boolean) => {
     if (showInboxPanel) {
-      setJustDeleted(true);
-    } else {
-      notifyIconToast(
-        `Conversation deleted${toastSuffix}`,
-        (color) => <Trash2 stroke={color} height={20} width={20} />,
-      );
-    }
-  }, [showInboxPanel, saveDraft]);
-
-  const onDeleted = useCallback(() => {
-    afterDelete();
-
-    if (!showInboxPanel) {
+      setJustSkipped(wasReported ? 'reported' : 'skipped');
+    } else if (navigation.isFocused()) {
       navigation.popToTop();
     }
-  }, [afterDelete, showInboxPanel, navigation]);
-
-  const onPostSkip = useCallback((
-    wasReported: boolean,
-    deletion: DeletionOutcome,
-  ) => {
-    const verb = wasReported ? 'reported' : 'skipped';
-
-    if (deletion === 'deleted') {
-      afterDelete(name && `, ${name} ${verb}`);
-    }
-
-    if (deletion === 'failed') {
-      notify<React.FC>('toast', SomethingWentWrongToast);
-    }
-
-    if (showInboxPanel) {
-      setJustSkipped(verb);
-    } else {
-      navigation.popToTop();
-    }
-  }, [afterDelete, name, showInboxPanel, navigation]);
+  }, [showInboxPanel, navigation]);
 
   const { isSkipped, isPosting } = useSkipped(personUuid, onPostSkip);
 
@@ -906,12 +893,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         personUuid,
         name,
         isAvailableUser,
-        onDeleted,
+        isSkipped,
       });
     }
-  }, [personUuid, name, isAvailableUser, onDeleted]);
+  }, [personUuid, name, isAvailableUser, isSkipped]);
 
-  const canDelete = !!messageIds?.length;
+  useMessage(lastMessageId ?? '');
+
+  const canDelete =
+    conversation !== null ||
+    !!messageIds?.some((id) => getMessage(id)?.status === 'sent');
 
   const skippedNotice = isSkipped && justSkipped;
   const NoticeIcon =
@@ -931,7 +922,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         }
 
         if (await postSkipped(personUuid, false)) {
-          setJustDeleted(false);
+          setIsDeleted(false);
         } else {
           notify<React.FC>('toast', SomethingWentWrongToast);
         }
@@ -953,28 +944,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     </ButtonWithCenteredText>
   );
 
-  // Fetch the first page of messages when the conversation is first opened
-  // while online
-  const fetchFirstPage = useCallback((personUuid: string) =>
-    fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (fetchedMessageIds === 'timeout') {
-        return;
-      }
-
-      setMessageIds((messageIds) => {
-        const lastIdOfPage = _.last(fetchedMessageIds);
-
-        if (
-          messageIds === null ||
-          lastIdOfPage && !messageIds.includes(lastIdOfPage)
-        ) {
-          return fetchedMessageIds;
-        } else {
-          return messageIds;
-        }
-      });
-    }), []);
-
   useEffect(() => {
     const onChangeAppState = (state: AppStateStatus) => {
       setIsActive(state === 'active');
@@ -993,10 +962,30 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, []);
 
-  useEffect(() => {
-    if (isActive && isOnline && personUuid) {
-      fetchFirstPage(personUuid)
-    }
+  // Fetch the first page of messages when the conversation is first opened
+  // while online
+  useLayoutEffect(() => {
+    if (!isActive || !isOnline || !personUuid) return;
+
+    let cancelled = false;
+    (async () => {
+      const sentMessageIds = _.filter(messageIds, (id) =>
+        getMessage(id)?.status === 'sent');
+      const fetchedMessageIds = await fetchConversationAndNotify(personUuid);
+      if (cancelled || fetchedMessageIds === 'timeout') return;
+
+      setMessageIds((current) =>
+        fetchedMessageIds.length &&
+        fetchedMessageIds.every((id) => current?.includes(id)) ?
+          current :
+          _.union(
+            fetchedMessageIds,
+            current?.filter((id, index) =>
+              index >= current.indexOf(messageIds?.[0] ?? '') &&
+              !sentMessageIds.includes(id)),
+          ));
+    })();
+    return () => { cancelled = true; };
   }, [personUuid, isActive && isOnline]);
 
   // Clear this conversation's notifications from the tray when the
@@ -1020,14 +1009,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
 
   // Listen for new messages
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!personUuid) return;
 
     return onReceiveMessageAndNotify(
       (message: Message) => {
         if (message.type === 'chat-text' || message.type === 'chat-audio') {
           setMessageIds(messageIds => [...(messageIds ?? []), message.id]);
-          setJustDeleted(false);
         }
       },
       personUuid,
@@ -1233,7 +1221,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             </View>
           </ScrollView>
         }
-        {isAvailableUser && !isSkipped && draft !== null &&
+        {isAvailableUser && !isSkipped && !justDeleted && draft !== null &&
           <Input
             initialValue={draft}
             onPressSend={onPressSend}
@@ -1311,6 +1299,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             style={[
               styles.skippedBar,
               { backgroundColor: appTheme.interactiveBorderColor },
+              !canDelete && { paddingBottom: 10 },
             ]}
           >
             <DefaultText style={styles.skippedBarText}>

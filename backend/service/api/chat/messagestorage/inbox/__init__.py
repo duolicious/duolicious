@@ -479,15 +479,34 @@ AND
 
 
 Q_DELETE_CONVERSATION = """
-UPDATE
-    inbox
-SET
-    deleted_up_to = timestamp,
-    unread_count = 0
+INSERT INTO inbox (
+    luser,
+    remote_bare_jid,
+    body,
+    direction,
+    timestamp,
+    unread_count,
+    deleted_up_to
+)
+SELECT
+    %(viewer_username)s,
+    %(prospect_jid)s,
+    '',
+    'O',
+    COALESCE(max(id) >> 8, 0),
+    0,
+    COALESCE(max(id) >> 8, 0)
+FROM
+    mam_message
 WHERE
-    luser = %(luser)s
+    person_id = %(viewer_id)s
 AND
-    remote_bare_jid = %(remote_bare_jid)s
+    remote_bare_jid = %(prospect_username)s
+ON CONFLICT (luser, remote_bare_jid) DO UPDATE SET
+    deleted_up_to = GREATEST(inbox.timestamp, EXCLUDED.deleted_up_to),
+    unread_count = 0,
+    hidden = FALSE,
+    intro_score = NULL
 """
 
 
@@ -566,13 +585,16 @@ async def fetch_is_deleted(viewer_username: str, prospect_username: str) -> bool
 
 
 async def delete_conversation(
+    viewer_id: int | None,
     viewer_username: str,
     prospect_username: str,
 ) -> None:
     async with api_tx('read committed') as tx:
         await tx.execute(Q_DELETE_CONVERSATION, dict(
-            luser=viewer_username,
-            remote_bare_jid=f'{prospect_username}@{LSERVER}',
+            viewer_id=viewer_id,
+            viewer_username=viewer_username,
+            prospect_username=prospect_username,
+            prospect_jid=f'{prospect_username}@{LSERVER}',
         ))
 
 

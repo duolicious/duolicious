@@ -1182,7 +1182,9 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
   // `notFound` flips on for 404'd profiles.
   const showAnonymousSignInCta =
     isAnonymousViewer && !!data && !hideBottomButtonsHint;
-  useSkipped(personUuid, () => navigation.popToTop());
+  useSkipped(personUuid, () => {
+    if (navigation.isFocused()) navigation.popToTop();
+  });
 
   // Surface the prospect's name in the browser tab. We prefer the freshly
   // fetched name but fall back to the optimistic hint while the API is in

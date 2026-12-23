@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Keyboard } from 'react-native';
 import { listen, notify } from '../../events/events';
 import {
   deleteConversation,
-  getIsSkipped,
   postSkipped,
 } from '../../hide-and-block/hide-and-block';
 import { CheckBoxCard } from '../check-box';
@@ -15,16 +15,17 @@ type DeleteConversationModalData = {
   personUuid: string
   name: string | undefined
   isAvailableUser: boolean
-  onDeleted: () => void
+  isSkipped: boolean
 };
 
-const openDeleteConversationModal = (data: DeleteConversationModalData) =>
+const openDeleteConversationModal = (data: DeleteConversationModalData) => {
+  Keyboard.dismiss();
   notify<DeleteConversationModalData>(EV_OPEN_DELETE_CONVERSATION_MODAL, data);
+};
 
 const DeleteConversationModal = () => {
   const [data, setData] = useState<DeleteConversationModalData | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-  const [isSkipped, setIsSkipped] = useState(false);
   const [alsoSkip, setAlsoSkip] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -34,7 +35,6 @@ const DeleteConversationModal = () => {
       if (!data) return;
 
       setData(data);
-      setIsSkipped(getIsSkipped(data.personUuid));
       setAlsoSkip(true);
       setIsVisible(true);
     },
@@ -42,13 +42,13 @@ const DeleteConversationModal = () => {
 
   const name = data?.name ?? 'this person';
   const sentenceName = data?.name ?? 'This person';
-  const canSkip = !!data?.isAvailableUser && !isSkipped;
+  const canSkip = !!data?.isAvailableUser && !data.isSkipped;
   const willSkip = canSkip && alsoSkip;
 
   const message =
     canSkip ?
       `It’ll be gone from your inbox for good. ${sentenceName} will keep their copy.` :
-    isSkipped ?
+    data?.isSkipped ?
       `It’ll be gone from your archive for good. ${sentenceName} will stay skipped.` :
       'It’ll be gone from your archive for good.';
 
@@ -61,15 +61,10 @@ const DeleteConversationModal = () => {
       : await deleteConversation(data.personUuid);
     setIsLoading(false);
 
-    if (!ok) {
+    if (ok) {
+      setIsVisible(false);
+    } else {
       notify<React.FC>('toast', SomethingWentWrongToast);
-      return;
-    }
-
-    setIsVisible(false);
-
-    if (!willSkip) {
-      data.onDeleted();
     }
   };
 

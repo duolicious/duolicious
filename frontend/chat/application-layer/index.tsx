@@ -33,6 +33,8 @@ const AUDIO_MESSAGE = 'Audio message';
 
 const MESSAGES_PER_PAGE = 50;
 
+const EV_CONVERSATION_DELETED = 'conversation-deleted';
+
 const messageTimeout = 10000;
 const fetchConversationTimeout = 15000;
 const fetchInboxTimeout = 30000;
@@ -177,6 +179,11 @@ type ConversationsMap = { [key: string]: Conversation };
 type Conversations = {
   conversations: Conversation[]
   conversationsMap: ConversationsMap
+};
+
+type DeletedConversation = {
+  personUuid: string
+  justSkipped?: 'skipped' | 'reported'
 };
 
 type Inbox = {
@@ -843,7 +850,9 @@ const setConversationArchived = (personUuid: string, isSkipped: boolean) => {
   notify<Inbox>('inbox', inbox_);
 };
 
-const removeConversation = (personUuid: string) => {
+const removeConversation = (deleted: DeletedConversation) => {
+  notify<DeletedConversation>(EV_CONVERSATION_DELETED, deleted);
+
   const inbox = getInbox();
   if (!inbox) return;
 
@@ -851,7 +860,7 @@ const removeConversation = (personUuid: string) => {
     ...inbox.chats.conversations,
     ...inbox.intros.conversations,
     ...inbox.archive.conversations,
-  ].filter((c) => c.personUuid !== personUuid)));
+  ].filter((c) => c.personUuid !== deleted.personUuid)));
 };
 
 const onReceiveMessage = (
@@ -1105,12 +1114,18 @@ const fetchConversation = async (
   // this query is guaranteed onto the wire before theirs.
   markConversationFetchDispatched(withPersonUuid);
 
+  const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
+
   const response = await send({
     data,
     responseDetector,
     sentinelDetector,
     timeoutMs: fetchConversationTimeout,
   });
+
+  if (lastEvent(EV_CONVERSATION_DELETED) !== lastDeleted) {
+    return fetchConversation(withPersonUuid, beforeId);
+  }
 
   if (response !== 'timeout' && response.length > 0) {
     const lastMessage = response[response.length - 1];
@@ -1148,6 +1163,8 @@ const refreshInbox = async (): Promise<void> => {
     }
   };
 
+  const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
+
   const response = await send({
     data,
     responseDetector,
@@ -1156,6 +1173,10 @@ const refreshInbox = async (): Promise<void> => {
 
   if (response === 'timeout') {
     return;
+  }
+
+  if (lastEvent(EV_CONVERSATION_DELETED) !== lastDeleted) {
+    return refreshInbox();
   }
 
   notify<Inbox>('inbox', conversationsToInbox(response));
@@ -1208,9 +1229,11 @@ listen(EV_CHAT_WS_OPEN, onWebsocketOpen);
 listen(EV_CHAT_WS_CLOSE, onWebsocketClose);
 
 export {
+  EV_CONVERSATION_DELETED,
   MESSAGES_PER_PAGE,
   Conversation,
   Conversations,
+  DeletedConversation,
   Inbox,
   Message,
   ChatMessage,

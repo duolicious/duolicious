@@ -839,6 +839,10 @@ class PostSkip(BaseModel):
         return value.strip()
 
 
+class PostDeleteConversation(BaseModel):
+    skip: PostSkip | None = None
+
+
 class PostVerificationSelfie(BaseModel):
     base64_file: Base64File
 

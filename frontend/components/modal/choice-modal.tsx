@@ -31,11 +31,13 @@ const ChoiceModal = ({
 }) => {
   const { appTheme } = useAppTheme();
 
+  const onDismiss = isPrimaryLoading ? undefined : onPressSecondary;
+
   return (
     <DefaultModal
       transparent={true}
       visible={visible}
-      onRequestClose={onPressSecondary}
+      onRequestClose={onDismiss}
     >
       <View
         style={{
@@ -88,7 +90,7 @@ const ChoiceModal = ({
             {primaryLabel}
           </ButtonWithCenteredText>
           <ButtonWithCenteredText
-            onPress={onPressSecondary}
+            onPress={onDismiss}
             secondary={true}
             containerStyle={{ marginTop: 0, marginBottom: 0 }}
             textStyle={{ fontWeight: '700' }}

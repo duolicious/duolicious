@@ -15,12 +15,9 @@ type SkippedNetworkState
   | 'posting'
   | 'settled'
 
-type DeletionOutcome = 'not requested' | 'deleted' | 'failed';
-
 type SkippedState = {
   isSkipped: boolean
   wasReported: boolean
-  deletion: DeletionOutcome
   wasPostSkipFiredInThisSession: boolean
   networkState: SkippedNetworkState
 };
@@ -28,7 +25,6 @@ type SkippedState = {
 const INITIAL_STATE: SkippedState = {
   isSkipped: false,
   wasReported: false,
-  deletion: 'not requested',
   wasPostSkipFiredInThisSession: false,
   networkState: 'settled',
 };
@@ -50,7 +46,7 @@ const lastState = (personUuid: string | null | undefined) => {
 
 const useSkipped = (
   personUuid: string | null | undefined,
-  onPostSkip?: (wasReported: boolean, deletion: DeletionOutcome) => void
+  onPostSkip?: (wasReported: boolean) => void
 ) => {
   const [statePersonUuid, setStatePersonUuid] = useState(personUuid);
   const [state, setState] = useState<SkippedState>(lastState(personUuid));
@@ -85,7 +81,7 @@ const useSkipped = (
           oldState.isSkipped !== newState.isSkipped &&
           newState.isSkipped
         ) {
-          onPostSkip?.(newState.wasReported, newState.deletion);
+          onPostSkip?.(newState.wasReported);
         }
 
         if (_.isEqual(oldState, newState)) {
@@ -132,14 +128,22 @@ const setSkipped = (
   );
 };
 
-const deleteConversation = async (personUuid: string): Promise<boolean> => {
+const deleteConversation = async (
+  personUuid: string,
+  skip?: { report_reason?: string },
+): Promise<boolean> => {
   const response = await japi(
     'post',
     `/delete-conversation/by-uuid/${personUuid}`,
+    { skip },
+    { maxRetries: 0 },
   );
 
   if (response.ok) {
-    removeConversation(personUuid);
+    removeConversation({
+      personUuid,
+      justSkipped: skip && (skip.report_reason ? 'reported' : 'skipped'),
+    });
   }
 
   return response.ok;
@@ -158,30 +162,23 @@ const postSkipped = async (
     `/skip/by-uuid/${personUuid}` :
     `/unskip/by-uuid/${personUuid}`);
 
-  const payload =
-    (isSkipped && reportReason) ?
-    { report_reason: reportReason } :
-    undefined;
+  const payload = { report_reason: reportReason };
 
   setSkipped(personUuid, { networkState: 'posting' });
 
-  const response = await japi('post', endpoint, payload);
+  const ok = alsoDelete ?
+    await deleteConversation(personUuid, payload) :
+    (await japi('post', endpoint, payload)).ok;
 
-  if (!response.ok) {
+  if (!ok) {
     setSkipped(personUuid, { networkState: 'settled' });
     return false;
   }
-
-  const deletion: DeletionOutcome =
-    !alsoDelete ? 'not requested' :
-    await deleteConversation(personUuid) ? 'deleted' :
-    'failed';
 
   setSkipped(
     personUuid,
     {
       isSkipped,
-      deletion,
       wasReported: isSkipped && !!reportReason,
       networkState: 'settled',
     }
@@ -196,7 +193,6 @@ const getIsSkipped = (personUuid: string | null | undefined) =>
   lastState(personUuid).isSkipped;
 
 export {
-  DeletionOutcome,
   deleteConversation,
   getIsSkipped,
   postSkipped,

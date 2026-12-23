@@ -7,7 +7,7 @@ source ../util/setup.sh
 
 set -xe
 
-sleep 3 # The chat service takes some time to flush messages to the DB
+sleep 3
 
 q "delete from person"
 q "delete from banned_person"
@@ -20,23 +20,24 @@ q "delete from intro_hash"
 
 ../util/create-user.sh user1 0 0
 ../util/create-user.sh user2 0 0
+../util/create-user.sh user3 0 0
 
-# Age the accounts so the intro spam heuristic treats them as trusted
 q "update person set sign_up_time = now() - interval '7 days'"
 
-# Everyone wants immediate notifications and has never been notified
 q "update person
    set intros_notification = 1, chats_notification = 1,
        intro_seconds = 0, chat_seconds = 0"
 
 assume_role user2 ; user2token=$SESSION_TOKEN
+assume_role user3 ; user3token=$SESSION_TOKEN
 assume_role user1 ; user1token=$SESSION_TOKEN
 
 user1uuid=$(get_uuid 'user1@example.com')
 user2uuid=$(get_uuid 'user2@example.com')
+user3uuid=$(get_uuid 'user3@example.com')
 
 user1id=$(get_id 'user1@example.com')
-user2id=$(get_id 'user2@example.com')
+user3id=$(get_id 'user3@example.com')
 
 send_as () {
   curl -sX GET "http://localhost:3001/pop?id=$1" > /dev/null
@@ -52,7 +53,7 @@ inbox_messages () {
   curl -sX GET "http://localhost:3001/pop?id=$1" | jq -rs '
     [.[] | .duo_inbox | select(. != null)][0].conversations
     | map("\(.location) \(.last_message_read) \(.last_message)")
-    | join(",")'
+    | join(",")' || echo "no answer"
 }
 
 conversation () {
@@ -85,8 +86,12 @@ conversation () {
 
 conversation_messages () {
   conversation "$1" "$2" | jq -rs '
-    [.[] | .message.result.forwarded.message.body | select(. != null)]
-    | join(",")'
+    if any(.[]; .iq.fin) then
+      [.[] | .message.result.forwarded.message.body | select(. != null)]
+      | join(",")
+    else
+      "no answer"
+    end'
 }
 
 pushed_inbox_entry () {
@@ -96,6 +101,7 @@ pushed_inbox_entry () {
 
 chat_auth_as user1 "$user1uuid" "$user1token"
 chat_auth_as user2 "$user2uuid" "$user2token"
+chat_auth_as user3 "$user3uuid" "$user3token"
 
 send_as user1 '{ "duo_register_push_token": { "@token": "user-1-token" } }'
 
@@ -166,18 +172,67 @@ send_as user1 "$(chat_message_json "$user1uuid" "$user2uuid" "new from 1" id5)"
 [[ "$(conversation_messages user1 "$user2uuid")" == "new from 1" ]]
 
 
+echo "Deleting removes a last message that's newer than its inbox entry"
+
+q "update inbox set timestamp = timestamp - 1 where luser = '${user1uuid}'"
+c POST "/delete-conversation/by-uuid/${user2uuid}"
+
+[[ "$(inbox_messages user1)" == "" ]]
+[[ "$(conversation_messages user1 "$user2uuid")" == "" ]]
+
+
+echo "A conversation with no inbox entry can be deleted"
+
+q "delete from inbox where luser = '${user1uuid}'"
+[[ "$(conversation_messages user1 "$user2uuid")" == *"new from 1" ]]
+
+c POST "/delete-conversation/by-uuid/${user2uuid}"
+
+[[ "$(inbox_messages user1)" == "" ]]
+[[ "$(conversation_messages user1 "$user2uuid")" == "" ]]
+
+
+echo "The sender of a deleted hidden intro starts over"
+
+send_as user3 "$(chat_message_json "$user3uuid" "$user1uuid" "ur tiddies look nice" id6)"
+[[ "$(inbox_messages user1)" == "intros true ur tiddies look nice" ]]
+
+c POST "/delete-conversation/by-uuid/${user3uuid}"
+send_as user3 "$(chat_message_json "$user3uuid" "$user1uuid" "how was your week" id7)"
+[[ "$(inbox_messages user1)" == "intros false how was your week" ]]
+
+
+echo "A conversation with no messages can be deleted, and its sender skipped"
+
+q "delete from mam_message
+   where person_id = ${user1id} and remote_bare_jid = '${user3uuid}'"
+jc POST "/delete-conversation/by-uuid/${user3uuid}" -d '{ "skip": {} }'
+
+[[ "$(inbox_messages user1)" == "" ]]
+[[ "$(q "select count(intro_score) from inbox
+         where luser = '${user1uuid}'")" == 0 ]]
+[[ "$(q "select reported from skipped
+         where subject_person_id = ${user1id}
+         and object_person_id = ${user3id}")" == f ]]
+
+
 echo "Moderators get the deleted messages when the deleter reports"
 
 delete_emails
-c POST "/delete-conversation/by-uuid/${user2uuid}"
-jc POST "/skip/by-uuid/${user2uuid}" -d '{ "report_reason": "rude" }'
+send_as user2 "$(chat_message_json "$user2uuid" "$user1uuid" "back again" id8)"
+jc POST "/delete-conversation/by-uuid/${user2uuid}" \
+  -d '{ "skip": { "report_reason": "rude" } }'
+send_as user2 "$(chat_message_json "$user2uuid" "$user1uuid" "blocked" id9)"
 
-report_mentions_deleted_message () { get_emails | grep -c "rude from 2"; }
-assert_eventually 1 report_mentions_deleted_message
+deleted_messages_in_report () {
+  get_emails | grep -cE "rude from 2|back again" || true
+}
+assert_eventually 2 deleted_messages_in_report
 
 [[ "$(inbox_messages user1)" == "" ]]
 
 
-echo "Deleting a conversation that doesn't exist is harmless"
+echo "Skipping and deleting someone who's gone is harmless"
 
-c POST "/delete-conversation/by-uuid/00000000-0000-4000-8000-000000000000"
+jc POST "/delete-conversation/by-uuid/00000000-0000-4000-8000-000000000000" \
+  -d '{ "skip": {} }'

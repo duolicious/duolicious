@@ -358,10 +358,11 @@ for (const theme of ['light', 'dark']) {
     await tap(page, 'Delete');
     await tap(page, 'Delete and skip');
     await shown(page, hasInboxPanel ? 'You skipped Quinn, so they' : 'Conversation deleted, Quinn skipped');
-    await quinnIsInInbox(false, 'Me again');
-
     await page.goto(chat);
+    await shown(page, 'This is the start of your conversation with Quinn');
+
     await tap(page, 'Undo skip');
+    await expect(composer(page)).toBeVisible();
     await sendMessage(quinn, session, 'Still here');
     await shown(page, 'Still here');
     await api('POST', `/skip/by-uuid/${quinn.uuid}`, session);
@@ -372,23 +373,22 @@ for (const theme of ['light', 'dark']) {
     await tap(page, 'Delete');
     await shown(page, 'Conversation deleted');
     await page.goto(chat);
-    await shown(page, 'so you can’t message each other');
-    await expect(page.getByText('Still here')).toHaveCount(0);
-    await tap(page, 'Undo skip');
+    await shown(page, 'This is the start of your conversation with Quinn');
 
+    await tap(page, 'Undo skip');
+    await expect(composer(page)).toBeVisible();
     await sendMessage(quinn, session, 'Don’t skip me');
     await shown(page, 'Don’t skip me');
-    await page.route('**/skip/by-uuid/**', (route) => route.fulfill({ body: '' }));
+    await page.route('**/delete-conversation/by-uuid/**', (route) => route.continue({ postData: {} }));
     await tap(page, '\uf2d4');
     await tap(page, 'Report');
     await page.getByPlaceholder('Write here...').filter({ visible: true }).fill('Kept messaging after I said no thanks.');
     await tap(page, 'Delete the conversation too');
     await tap(page, 'Submit');
     await shown(page, hasInboxPanel ? 'Thanks for telling us' : 'Conversation deleted, Quinn reported');
-    await page.unroute('**/skip/by-uuid/**');
     await page.goto(chat);
+    await shown(page, 'This is the start of your conversation with Quinn');
     await expect(composer(page)).toBeVisible();
-    await expect(page.getByText('Don’t skip me')).toHaveCount(0);
 
     await sendMessage(quinn, session, 'Bye then');
     await shown(page, 'Bye then');
@@ -399,6 +399,9 @@ for (const theme of ['light', 'dark']) {
     await tap(page, 'Delete');
     await shown(page, 'Conversation deleted');
     await quinnIsInInbox(false, 'Bye then');
+    await page.getByRole('button', { name: 'Archive' }).click();
+    await shown(page, 'archived conversations to show');
+    await expect(page.getByText('Bye then')).toHaveCount(0);
   });
 }
 

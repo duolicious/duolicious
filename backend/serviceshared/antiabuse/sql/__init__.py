@@ -322,12 +322,17 @@ INSERT INTO skipped (
     object_person_id,
     reported,
     report_reason
-) VALUES (
-    (SELECT id FROM subject_person_id),
-    (SELECT id FROM object_person_id),
+)
+SELECT
+    subject_person_id.id,
+    object_person_id.id,
     %(reported)s,
     %(report_reason)s
-) ON CONFLICT DO NOTHING
+FROM
+    subject_person_id
+CROSS JOIN
+    object_person_id
+ON CONFLICT DO NOTHING
 """
 
 Q_REQUIRE_VERIFICATION = f"""
