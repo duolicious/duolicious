@@ -24,10 +24,10 @@ import { ClubsPanel } from './clubs-panel';
 import { ClubCardBody, ClubCardCache, ClubCardTitle } from './club-card';
 import { placePopover } from './place-popover';
 import { useLatest } from '../../util/use-latest';
+import { POPOVER_FADE_MS } from '../../animation/animation';
 
 const POPOVER_WIDTH = 360;
 const EDGE = 8;
-const FADE_DURATION = 150;
 
 const clubCardChain = (card: OpenClubCard): OpenClubCard[] =>
   card.previous ? [...clubCardChain(card.previous), card] : [card];
@@ -59,13 +59,13 @@ const Popover = ({
   return (
     visible &&
     <Animated.View
-      entering={FadeIn.duration(FADE_DURATION).withCallback((finished) => {
+      entering={FadeIn.duration(POPOVER_FADE_MS).withCallback((finished) => {
         'worklet';
         if (finished && onOpened) {
           runOnJS(onOpened)();
         }
       })}
-      exiting={FadeOut.duration(FADE_DURATION).withCallback((finished) => {
+      exiting={FadeOut.duration(POPOVER_FADE_MS).withCallback((finished) => {
         'worklet';
         if (finished && onClosed) {
           runOnJS(onClosed)();
