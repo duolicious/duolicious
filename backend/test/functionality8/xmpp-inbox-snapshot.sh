@@ -409,22 +409,14 @@ match_percentage_and_score () {
 
 q "
   update person set
-    personality = array_full(47, 0.1)::vector,
     answer_vector = array_full(64, 0.1)::vector
   where id = ${user1id}"
 q "
   update person set
-    personality = array_full(47, 0.01)::vector,
     answer_vector = array_full(64, -0.01)::vector
   where id = ${user2id}"
 
 [[ "$(match_percentage_and_score)" == "48 -0.06" ]]
-
-q "update person set answer_vector_trial = false where id = ${user1id}"
-
-[[ "$(match_percentage_and_score)" == "52 0.05" ]]
-
-q "update person set answer_vector_trial = true where id = ${user1id}"
 
 curl -sX GET "http://localhost:3001/pop?id=user1" > /dev/null
 
