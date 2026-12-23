@@ -38,40 +38,6 @@ user2uuid=$(get_uuid 'user2@example.com')
 user1id=$(get_id 'user1@example.com')
 user2id=$(get_id 'user2@example.com')
 
-# Like setup.sh's chat_auth, but on a named harness connection so that several
-# users can be online at once.
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -X POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-}
-
 send_as () {
   curl -sX GET "http://localhost:3001/pop?id=$1" > /dev/null
   curl -sX POST "http://localhost:3001/send?id=$1" \

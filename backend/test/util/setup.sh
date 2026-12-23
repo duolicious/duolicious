@@ -678,6 +678,40 @@ EOF
     -d "$authJson"
 }
 
+# Like chat_auth, but on a named connection so that several users can be online.
+# Example: chat_auth_as user1 "$userUuid" "$userToken"
+chat_auth_as () {
+  local connectionId=$1
+  local fromUuid=$2
+  local fromToken=$3
+
+  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
+
+  read -r -d '' authJson <<EOF || true
+{
+  "auth": {
+    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
+    "@mechanism": "PLAIN",
+    "#text": "${auth64}"
+  }
+}
+EOF
+
+  curl -sX POST "http://localhost:3001/config?id=${connectionId}" \
+    -H "Content-Type: application/json" \
+    -d '{ "server": "ws://api:5000/chat" }'
+
+  sleep 0.2
+
+  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
+    -H "Content-Type: application/json" \
+    -d "$authJson"
+
+  sleep 1
+
+  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
+}
+
 chat_message_json () {
   local fromUuid=$1
   local toUuid=$2
