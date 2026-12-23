@@ -503,6 +503,10 @@ a:hover {
   position: relative;
 }
 
+#content-inset.article {
+  max-width: 760px;
+}
+
 #content-inset.club-search {
   display: flex;
   flex-direction: column;
