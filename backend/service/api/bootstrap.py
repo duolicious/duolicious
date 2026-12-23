@@ -47,23 +47,6 @@ _SQL_CONSTANTS = {
 }
 
 
-_Q_BACKFILL_AGE_VERIFIED = """
-UPDATE
-    person
-SET
-    age_verified_at = now(),
-    age_verification_required_at = NULL
-FROM
-    verification_job
-WHERE
-    verification_job.person_id = person.id
-AND
-    verification_job.age_checked
-AND
-    person.age_verified_at IS NULL
-"""
-
-
 def _read_sql(path: Path) -> str:
     sql = path.read_text()
 
@@ -127,9 +110,6 @@ async def init_db() -> None:
     await maybe_run_init()
 
     await run_migrations(migrations_sql_file)
-
-    async with api_tx('READ COMMITTED') as tx:
-        await tx.execute(_Q_BACKFILL_AGE_VERIFIED)
 
     async with api_tx() as tx:
         await tx.execute(email_domains_bad_file)

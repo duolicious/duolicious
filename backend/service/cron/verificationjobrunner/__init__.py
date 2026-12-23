@@ -137,6 +137,7 @@ async def do_verification_job(verification_job: VerificationJob) -> None:
 
 async def verify_once() -> None:
     async with api_tx() as tx:
+        await tx.execute(Q_BACKFILL_AGE_VERIFIED)
         cur = await tx.execute(Q_QUEUED_VERIFICATION_JOBS)
         rows = await cur.fetchall()
 

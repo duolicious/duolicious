@@ -493,6 +493,37 @@ EOF
   [[ "$(q "select age_verification_required_at is null from person where name = 'user1'")" == t ]]
 }
 
+test_age_check_passed_on_previous_deploy () {
+  setup
+  assume_role user1
+
+  q "update person set age_verification_required_at = now() where name = 'user1'"
+
+  reach_age_check
+
+  wait_for_verification_result "$(age_check_result)"
+
+  q "update verification_job set status = 'queued', age_checked = true"
+
+  wait_for_verification_result "$(cat <<EOF
+{
+  "message": "",
+  "status": "success",
+  "verified_age": true,
+  "verified_ethnicity": false,
+  "verified_gender": true,
+  "verified_photos": {
+    "1": true,
+    "2": false,
+    "3": false
+  }
+}
+EOF
+)"
+
+  [[ "$(q "select age_verified_at is not null and age_verification_required_at is null from person where name = 'user1'")" == t ]]
+}
+
 test_age_verified_skips_age_check () {
   setup
   assume_role user1
@@ -624,4 +655,5 @@ test_underage_looking_adult_gets_age_check
 test_underage_looking_gets_age_check_where_not_required
 test_moving_during_age_check
 test_age_verification_required_gets_age_check
+test_age_check_passed_on_previous_deploy
 test_age_verified_skips_age_check

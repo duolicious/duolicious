@@ -1,3 +1,19 @@
+Q_BACKFILL_AGE_VERIFIED = """
+UPDATE
+    person
+SET
+    age_verified_at = now(),
+    age_verification_required_at = NULL
+FROM
+    verification_job
+WHERE
+    verification_job.person_id = person.id
+AND
+    verification_job.age_checked
+AND
+    person.age_verified_at IS NULL
+"""
+
 Q_QUEUED_VERIFICATION_JOBS = """
 SELECT
     verification_job.id,

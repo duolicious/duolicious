@@ -45,18 +45,14 @@ WITH finished_job AS (
         id = %(verification_job_id)s
     AND
         status = 'age-check'
-    RETURNING
-        person_id
 )
 UPDATE
     person
 SET
     age_verified_at = now(),
     age_verification_required_at = NULL
-FROM
-    finished_job
 WHERE
-    person.id = finished_job.person_id
+    id = %(person_id)s
 AND
     %(passed)s
 """

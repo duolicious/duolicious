@@ -6,7 +6,7 @@ from service.api.agecheck.sql import (
     Q_FINISH_AGE_CHECK,
     Q_SET_AGE_CHECK_ID,
 )
-from serviceshared.database import api_tx
+from serviceshared.database import api_tx, person_tx
 from serviceshared.database.tx import Row
 from serviceshared.kid import claim, get_challenge_status, get_session
 from serviceshared.util import Json
@@ -31,6 +31,7 @@ async def _is_adult(session_id: str | None) -> bool:
 
 
 async def _finish_age_check(
+    person_id: int | None,
     verification_job_id: int,
     challenge_id: str,
 ) -> dict[str, Json] | None:
@@ -42,8 +43,9 @@ async def _finish_age_check(
     passed = challenge.status == 'PASS' and await _is_adult(challenge.sessionId)
     status, message = ('queued', V_FINISHING) if passed else ('failure', V_AGE)
 
-    async with api_tx('READ COMMITTED') as tx:
+    async with person_tx(person_id) as tx:
         await tx.execute(Q_FINISH_AGE_CHECK, dict(
+            person_id=person_id,
             verification_job_id=verification_job_id,
             status=status,
             message=message,
@@ -61,7 +63,7 @@ async def post_age_check(s: t.SessionInfo) -> Json | tuple[str, int]:
 
     try:
         finished = job['kid_verification_id'] and await _finish_age_check(
-            job['id'], job['kid_verification_id'])
+            s.person_id, job['id'], job['kid_verification_id'])
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
@@ -105,7 +107,7 @@ async def post_age_check_finish(s: t.SessionInfo) -> Json | tuple[str, int]:
 
     try:
         finished = await _finish_age_check(
-            job['id'], job['kid_verification_id'])
+            s.person_id, job['id'], job['kid_verification_id'])
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
