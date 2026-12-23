@@ -527,7 +527,7 @@ mark_safe_link_undoes_report_automod () {
   assume_role 'reporter@gmail.com'
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "they are 16" }'
   [[ "$(accused_is_shadow_banned)" == f ]]
-  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_required_level)" == 2 ]]
   [[ "$(accused_requires_age_verification)" == t ]]
 }
 
@@ -699,7 +699,7 @@ underage_report_requires_age_verification () {
   assume_role 'reporter@gmail.com'
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "They are a minor and arent 18" }'
-  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_required_level)" == 2 ]]
   [[ "$(accused_requires_age_verification)" == t ]]
 }
 
@@ -710,7 +710,19 @@ underage_report_requires_age_verification_of_the_verified () {
   q "update person set verification_level_id = 3 where id = ${accused_id}"
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_required_level)" == 1 ]]
   [[ "$(accused_requires_age_verification)" == t ]]
+}
+
+underage_report_requires_verification_of_the_unverified_who_passed_an_age_check () {
+  setup_trustworthy_reporters
+  assume_role 'reporter@gmail.com'
+
+  q "update person set age_verified_at = now() where id = ${accused_id}"
+
+  jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
+  [[ "$(accused_required_level)" == 2 ]]
+  [[ "$(accused_requires_age_verification)" == f ]]
 }
 
 underage_report_only_emails_about_the_age_verified () {
@@ -718,12 +730,13 @@ underage_report_only_emails_about_the_age_verified () {
   assume_role 'reporter@gmail.com'
 
   q "update person
-     set verification_level_id = 3, age_verified_at = now()
+     set verification_level_id = 3, age_verified_at = now(),
+         automod_required_verification_level_id = 2
      where id = ${accused_id}"
   delete_emails
 
   jc POST "/skip/by-uuid/${accused_uuid}" -d '{ "report_reason": "underage" }'
-  [[ "$(accused_required_level)" == 1 ]]
+  [[ "$(accused_required_level)" == 2 ]]
   [[ "$(accused_requires_age_verification)" == f ]]
   [[ "$(accused_is_shadow_banned)" == f ]]
 
@@ -765,6 +778,7 @@ reporters_with_short_bio_do_not_require_verification () {
 bot_report_requires_verification
 underage_report_requires_age_verification
 underage_report_requires_age_verification_of_the_verified
+underage_report_requires_verification_of_the_unverified_who_passed_an_age_check
 underage_report_only_emails_about_the_age_verified
 other_reports_do_not_require_verification
 unverified_reporters_do_not_require_verification

@@ -38,14 +38,22 @@ Q_REQUIRE_AGE_VERIFICATION = f"""
 UPDATE
     person
 SET
-    age_verification_required_at = COALESCE(
-        age_verification_required_at,
-        now()
-    )
+    age_verification_required_at = CASE
+        WHEN age_verified_at IS NULL
+        THEN COALESCE(age_verification_required_at, now())
+    END,
+    automod_required_verification_level_id = CASE
+        WHEN verification_level_id = 1
+        THEN GREATEST(automod_required_verification_level_id, 2)
+        ELSE automod_required_verification_level_id
+    END
 WHERE
     id = %(person_id)s
-AND
-    age_verified_at IS NULL
+AND (
+        age_verified_at IS NULL
+    OR
+        verification_level_id = 1
+)
 AND
     {_NOT_MARKED_SAFE}
 """

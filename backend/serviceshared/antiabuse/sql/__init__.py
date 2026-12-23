@@ -289,8 +289,11 @@ SELECT
         THEN 'shadow banned'
         WHEN age_verification_required_at IS NOT NULL
         THEN 'age verification required'
-        WHEN automod_required_verification_level_id > 1
-        OR pre_automod_verification_level_id IS NOT NULL
+        WHEN verification_level_id < automod_required_verification_level_id
+        OR (
+            pre_automod_verification_level_id IS NOT NULL
+            AND verification_level_id < required_verification_level_id
+        )
         THEN 'verification required'
     END AS moderation
 FROM
