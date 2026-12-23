@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TOP_NAV_BAR_HEIGHT, TopNavBar } from '../top-nav-bar';
 import { STATUS_BAR_SPACER_EXTRA_HEIGHT } from '../status-bar-spacer';
@@ -74,6 +75,7 @@ import { SomethingWentWrongToast } from '../toast';
 import { OnlineIndicator } from '../online-indicator';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useHover } from '../hover';
+import { POPOVER_FADE_MS } from '../../animation/animation';
 import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { COLUMN_MAX_WIDTH } from '../../constants/constants';
@@ -205,7 +207,9 @@ const Menu = ({
   const borderRadius = 10;
 
   return (
-    <View
+    <Animated.View
+      entering={FadeIn.duration(POPOVER_FADE_MS)}
+      exiting={FadeOut.duration(POPOVER_FADE_MS)}
       style={{
         position: 'absolute',
         top: 45,
@@ -297,7 +301,7 @@ const Menu = ({
           <LogoActivityIndicator size="large" color={appTheme.brandColor} />
         </View>
       }
-    </View>
+    </Animated.View>
   );
 };
 

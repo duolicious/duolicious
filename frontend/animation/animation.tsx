@@ -8,6 +8,8 @@ import {
 import { useAppTheme } from '../app-theme/app-theme';
 import { HOVER_DURATION_MS, useHover } from '../components/hover';
 
+const POPOVER_FADE_MS = 150;
+
 const usePressableAnimation = (isPressed = false) => {
   const { appTheme } = useAppTheme();
   const { hovered, hoverProps } = useHover();
@@ -42,5 +44,6 @@ const usePressableAnimation = (isPressed = false) => {
 };
 
 export {
+  POPOVER_FADE_MS,
   usePressableAnimation,
 };
