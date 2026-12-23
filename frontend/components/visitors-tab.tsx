@@ -87,12 +87,7 @@ const VisitorsItemContent = ({
   const { appTheme } = useAppTheme();
 
   const { isSkipped } = useSkipped(dataItem.person_uuid);
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
   const onVisit = useCallback(() => {
     markVisitorChecked(dataItem.person_uuid);
 
@@ -126,8 +121,7 @@ const VisitorsItemContent = ({
   return (
     <Pressable
       style={styles.pressableStyle}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
+      {...pressProps}
       {...profileLink}
       {...hoverProps}
     >
