@@ -7,9 +7,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  TextStyle,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Pressable } from '../pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -83,7 +81,7 @@ import { SomethingWentWrongToast, notifyIconToast } from '../toast';
 import { OnlineIndicator } from '../online-indicator';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useHover } from '../hover';
-import { POPOVER_FADE_MS } from '../../animation/animation';
+import { POPOVER_FADE_MS, usePressableAnimation } from '../../animation/animation';
 import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { COLUMN_MAX_WIDTH } from '../../constants/constants';
@@ -136,6 +134,69 @@ const firstMamId = (messageIds: string[] | null): string => {
   return '';
 };
 
+const MenuItem = ({
+  Icon,
+  strokeWidth,
+  label,
+  description,
+  isLoading,
+  onPress,
+}: {
+  Icon: typeof X,
+  strokeWidth: number,
+  label: string,
+  description: string,
+  isLoading: boolean,
+  onPress: () => void,
+}) => {
+  const { appTheme } = useAppTheme();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
+
+  const skeletonStyle = isLoading && {
+    color: '#ddd',
+    backgroundColor: '#ddd',
+    borderRadius: 3,
+  };
+
+  return (
+    <Pressable
+      role="button"
+      disabled={isLoading}
+      onPress={onPress}
+      {...pressProps}
+      {...hoverProps}
+    >
+      <Animated.View
+        style={[
+          { flexDirection: 'row', gap: 10, padding: 20, borderRadius: 5 },
+          backgroundStyle,
+        ]}
+      >
+        <Icon
+          style={[{ flexShrink: 0 }, skeletonStyle]}
+          stroke={isLoading ? '#ddd' : appTheme.secondaryColor}
+          strokeWidth={strokeWidth}
+          height={18}
+          width={18}
+        />
+        <View style={{ gap: 5, flexShrink: 1 }}>
+          <DefaultText
+            style={[
+              { fontSize: 16, fontWeight: '600', color: '#777' },
+              skeletonStyle,
+            ]}
+          >
+            {label}
+          </DefaultText>
+          <DefaultText style={[{ color: '#aaa' }, skeletonStyle]}>
+            {description}
+          </DefaultText>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+};
+
 const Menu = ({
   name,
   personUuid,
@@ -180,43 +241,6 @@ const Menu = ({
     notify('open-report-modal', data);
   }, [name, personUuid, onPressDelete, closeFn]);
 
-  const pressableStyle: ViewStyle = {
-    flexDirection: 'row',
-    gap: 10,
-  };
-
-  const iconContainerStyle: ViewStyle = {
-    flexGrow: 1,
-  };
-
-  const iconStyle = {
-    backgroundColor: isLoading ? '#ddd' : 'transparent',
-    borderRadius: 3,
-  };
-
-  const labelContainerStyle: ViewStyle = {
-    gap: 5,
-    flexShrink: 1,
-  };
-
-  const labelStyle: TextStyle = {
-    fontSize: 16,
-    fontWeight: '600',
-    color: isLoading ? '#ddd' : '#777',
-    backgroundColor: isLoading ? '#ddd' : undefined,
-    borderRadius: 3,
-  };
-
-  const subLabelStyle: TextStyle = {
-    color: isLoading ? '#ddd' : '#aaa',
-    backgroundColor: isLoading ? '#ddd' : undefined,
-    borderRadius: 3,
-  };
-
-  const iconStroke = isLoading ? "transparent" : appTheme.secondaryColor;
-
-  const borderRadius = 10;
-
   return (
     <Animated.View
       entering={FadeIn.duration(POPOVER_FADE_MS)}
@@ -225,11 +249,9 @@ const Menu = ({
         position: 'absolute',
         top: 45,
         right: 5,
-        padding: 25,
-        gap: 40,
-        flexDirection: 'column',
+        padding: 5,
         backgroundColor: appTheme.primaryColor,
-        borderRadius: borderRadius,
+        borderRadius: 10,
         borderWidth: 1,
         borderColor: '#999',
         zIndex: 999,
@@ -237,88 +259,42 @@ const Menu = ({
         maxWidth: 350,
       }}
     >
-      <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressSkip}>
-        {isSkipped &&
-          <View style={iconContainerStyle}>
-            <RotateCcw
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={4}
-              height={18}
-              width={18}
-            />
-          </View>
+      <MenuItem
+        Icon={isSkipped ? RotateCcw : X}
+        strokeWidth={4}
+        label={isSkipped ? 'Undo skip' : 'Skip'}
+        description={isSkipped ?
+          'Unblocks them and moves the conversation out of your archive' :
+          'Blocks them from seeing your profile or messaging you, and ' +
+          'moves the conversation to your archive'
         }
-        {!isSkipped &&
-          <View style={iconContainerStyle}>
-            <X
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={4}
-              height={18}
-              width={18}
-            />
-          </View>
-        }
-        <View style={labelContainerStyle}>
-          <DefaultText style={labelStyle}>
-            {isSkipped ? 'Undo skip' : 'Skip'}
-          </DefaultText>
-          <DefaultText style={subLabelStyle}>
-            {isSkipped ?
-              'Unblocks them and moves the conversation out of your archive' :
-              'Blocks them from seeing your profile or messaging you, and ' +
-              'moves the conversation to your archive'
-            }
-          </DefaultText>
-        </View>
-      </Pressable>
+        isLoading={isLoading}
+        onPress={onPressSkip}
+      />
       {!isSkipped &&
-        <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressReport}>
-          <View style={iconContainerStyle}>
-            <Flag
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={3}
-              height={18}
-              width={18}
-            />
-          </View>
-          <View style={labelContainerStyle}>
-            <DefaultText style={labelStyle}>
-              Report
-            </DefaultText>
-            <DefaultText style={subLabelStyle}>
-              Blocks them, moves the conversation to your archive, and
-              notifies moderators
-            </DefaultText>
-          </View>
-        </Pressable>
+        <MenuItem
+          Icon={Flag}
+          strokeWidth={3}
+          label="Report"
+          description={
+            'Blocks them, moves the conversation to your archive, and ' +
+            'notifies moderators'
+          }
+          isLoading={isLoading}
+          onPress={onPressReport}
+        />
       }
       {onPressDelete &&
-        <Pressable
-          role="button"
-          style={pressableStyle}
-          onPress={isLoading ? undefined : () => { closeFn(); onPressDelete(); }}
-        >
-          <View style={iconContainerStyle}>
-            <Trash2
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={3}
-              height={18}
-              width={18}
-            />
-          </View>
-          <View style={labelContainerStyle}>
-            <DefaultText style={labelStyle}>
-              Delete
-            </DefaultText>
-            <DefaultText style={subLabelStyle}>
-              Removes the conversation for good, and blocks them if you want
-            </DefaultText>
-          </View>
-        </Pressable>
+        <MenuItem
+          Icon={Trash2}
+          strokeWidth={3}
+          label="Delete"
+          description={
+            'Removes the conversation for good, and blocks them if you want'
+          }
+          isLoading={isLoading}
+          onPress={() => { closeFn(); onPressDelete(); }}
+        />
       }
       {isUpdating &&
         <View

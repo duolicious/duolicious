@@ -50,12 +50,7 @@ const IntrosItem = ({
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(isOpen);
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation(isOpen);
 
   const onPress = useCallback(() => {
     if (!isMobile() || !urlSlug) {
@@ -76,13 +71,7 @@ const IntrosItem = ({
   }, [personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
 
   return (
-    <Pressable
-      role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onPress={onPress}
-      {...hoverProps}
-    >
+    <Pressable role="button" onPress={onPress} {...pressProps} {...hoverProps}>
       <Animated.View style={[styles.row, backgroundStyle]}>
         <Avatar
           percentage={matchPercentage}
@@ -146,12 +135,7 @@ const ChatsItem = ({
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(isOpen);
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation(isOpen);
 
   const onPress = useCallback(() => {
     navigateToConversation(
@@ -161,13 +145,7 @@ const ChatsItem = ({
   }, [personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
 
   return (
-    <Pressable
-      role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onPress={onPress}
-      {...hoverProps}
-    >
+    <Pressable role="button" onPress={onPress} {...pressProps} {...hoverProps}>
       <Animated.View style={[styles.row, backgroundStyle]}>
         <Avatar
           percentage={matchPercentage}
@@ -207,19 +185,13 @@ const showHiddenIntros = () => setInboxSettings({ showHidden: true });
 const HiddenIntrosItem = ({ count }: { count: number | null }) => {
   const { appTheme } = useAppTheme();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(false);
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
   return (
     <Pressable
       role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
       onPress={showHiddenIntros}
+      {...pressProps}
       {...hoverProps}
     >
       <Animated.View style={[styles.row, backgroundStyle]}>

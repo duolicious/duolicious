@@ -252,16 +252,10 @@ const MemberRow = memo(({ member }: { member: ClubMember }) => {
     member.photo_blurhash,
     member.verification_required_to_view,
   );
-  const { backgroundStyle, onPressIn, onPressOut, hoverProps } =
-    usePressableAnimation();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
   return (
-    <Pressable
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      {...hoverProps}
-      {...profileLink}
-    >
+    <Pressable {...pressProps} {...hoverProps} {...profileLink}>
       <Animated.View style={[styles.memberRow, backgroundStyle]}>
         <Avatar
           size={64}

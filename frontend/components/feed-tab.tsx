@@ -487,15 +487,9 @@ const FeedItemJoined = ({ fields }: { fields: JoinedFields }) => {
     null,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   return (
     <Pressable style={styles.pressableStyle} {...props}>
@@ -880,7 +874,7 @@ const FeedItemJoinedClub = ({ fields }: { fields: JoinedClubFields }) => {
     null,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
   const isMember = useIsClubMember(fields.joined_club_name);
 
@@ -893,13 +887,7 @@ const FeedItemJoinedClub = ({ fields }: { fields: JoinedClubFields }) => {
   const countMembers = memberCountNow(
     fields.club_count_members, fields.viewer_was_member ?? false, isMember);
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   return (
     <Pressable style={styles.pressableStyle} {...props}>
@@ -1097,7 +1085,7 @@ const FeedItemAnsweredQuestion = ({
     null,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
   const viewerAnswer = useViewerAnswer(fields.answered_question_id);
 
@@ -1135,13 +1123,7 @@ const FeedItemAnsweredQuestion = ({
     },
   );
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   const extraChildren = (
     <QuestionFacepiles
@@ -1255,15 +1237,9 @@ const FeedItemAddedPhoto = ({
     null,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   return (
     <Pressable style={styles.pressableStyle} {...props}>
@@ -1321,15 +1297,9 @@ const FeedItemAddedVoiceBio = ({
     null,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   return (
     <Pressable style={styles.pressableStyle} {...props}>
@@ -1392,15 +1362,9 @@ const FeedItemUpdatedBio = ({
     fields.added_text,
   );
 
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
-  const props = isMobile() ? {
-    onPress,
-    onPressIn,
-    onPressOut,
-  } : {
-    disabled: true,
-  };
+  const props = isMobile() ? { onPress, ...pressProps } : { disabled: true };
 
   return (
     <Pressable style={styles.pressableStyle} {...props}>
