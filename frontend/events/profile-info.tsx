@@ -62,6 +62,7 @@ type ProfileInfo = {
   verified_gender?: boolean;
   verified_age?: boolean;
   verified_ethnicity?: boolean;
+  age_verification_required?: boolean;
   audio_bio?: string | null;
   audio_bio_max_seconds?: number;
   [key: string]: unknown;

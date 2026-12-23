@@ -464,6 +464,8 @@ test_age_verification_required_gets_age_check () {
   jc PATCH /profile-info -d '{ "location": "Berlin, Berlin, Germany" }'
   q "update person set age_verification_required_at = now() where name = 'user1'"
 
+  [[ "$(jc GET /profile-info | jq .age_verification_required)" == true ]]
+
   reach_age_check
 
   wait_for_verification_result "$(age_check_result)"
@@ -491,6 +493,7 @@ EOF
 
   [[ "$(q "select age_verified_at is not null from person where name = 'user1'")" == t ]]
   [[ "$(q "select age_verification_required_at is null from person where name = 'user1'")" == t ]]
+  [[ "$(jc GET /profile-info | jq .age_verification_required)" == false ]]
 }
 
 test_age_check_passed_on_previous_deploy () {

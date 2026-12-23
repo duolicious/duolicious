@@ -639,6 +639,7 @@ const Options = ({ navigation, data }: {
       if (v.gender !== undefined) patch.verified_gender = v.gender;
       if (v.age !== undefined) patch.verified_age = v.age;
       if (v.ethnicity !== undefined) patch.verified_ethnicity = v.ethnicity;
+      if (v.status === 'success') patch.age_verification_required = false;
 
       if (Object.keys(patch).length > 0) patchProfileInfo(patch);
     });
@@ -682,7 +683,8 @@ const Options = ({ navigation, data }: {
     Object.values(data?.photo_verification ?? {}).every(Boolean) &&
     (data?.verified_gender ?? false) &&
     (data?.verified_age ?? false) &&
-    (data?.verified_ethnicity ?? false)
+    (data?.verified_ethnicity ?? false) &&
+    !data?.age_verification_required
   );
 
   return (
