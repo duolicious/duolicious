@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   interpolateColor,
   useAnimatedStyle,
@@ -32,15 +32,13 @@ const usePressableAnimation = (isPressed = false) => {
     backgroundColor: interpolateColor(progress.value, [0, 0.5, 1], colors),
   }), colors);
 
-  const onPressIn = useCallback(() => {
-    progress.set(1);
-  }, []);
+  const pressProps = useMemo(() => ({
+    onPressIn: () => progress.set(1),
+    onPressOut: () => progress.set(
+      withTiming(restingValue, { duration: HOVER_DURATION_MS })),
+  }), [restingValue]);
 
-  const onPressOut = useCallback(() => {
-    progress.set(withTiming(restingValue, { duration: HOVER_DURATION_MS }));
-  }, [restingValue]);
-
-  return { backgroundStyle, onPressIn, onPressOut, hoverProps };
+  return { backgroundStyle, pressProps, hoverProps };
 };
 
 export {
