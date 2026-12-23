@@ -680,7 +680,7 @@ const Options = ({ navigation, data }: {
   }, []);
 
   const isCompletelyVerified = (
-    Object.values(data?.photo_verification ?? {}).every(Boolean) &&
+    !Object.values(data?.photo_verification ?? {}).includes(false) &&
     (data?.verified_gender ?? false) &&
     (data?.verified_age ?? false) &&
     (data?.verified_ethnicity ?? false) &&

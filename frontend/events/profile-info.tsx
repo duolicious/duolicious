@@ -58,7 +58,7 @@ type ProfileInfo = {
   photo?: { [position: string]: string | null };
   photo_extra_exts?: { [position: string]: string[] };
   photo_blurhash?: { [position: string]: string | null };
-  photo_verification?: { [position: string]: boolean };
+  photo_verification?: { [position: string]: boolean | null };
   verified_gender?: boolean;
   verified_age?: boolean;
   verified_ethnicity?: boolean;
