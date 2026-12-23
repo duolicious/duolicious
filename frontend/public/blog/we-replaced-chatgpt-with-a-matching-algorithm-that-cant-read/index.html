@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, maximum-scale=1, user-scalable=no" />
+
+  <meta name="theme-color" content="#70f">
+
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <meta name="description" content="71% of our members think online dating is bad for relationships, and they told us so on a dating app. Meet the algorithm that has to find them a date. It can’t read.">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Duolicious">
+  <meta property="og:title" content="Duolicious | Other dating apps are adding AI. We stopped using ChatGPT to match people">
+  <meta property="og:description" content="71% of our members think online dating is bad for relationships, and they told us so on a dating app. Meet the algorithm that has to find them a date. It can’t read.">
+  <meta property="og:image" content="https://duolicious.app/assets/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/social.png">
+  <meta property="og:url" content="https://duolicious.app/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/">
+  <link rel="canonical" href="https://duolicious.app/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Duolicious | Other dating apps are adding AI. We stopped using ChatGPT to match people">
+  <meta name="twitter:description" content="71% of our members think online dating is bad for relationships, and they told us so on a dating app. Meet the algorithm that has to find them a date. It can’t read.">
+  <meta name="twitter:image" content="https://duolicious.app/assets/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/social.png">
+
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/style.css">
+  <script src="/assets/blog/we-replaced-chatgpt-with-a-matching-algorithm-that-cant-read/script.js" defer></script>
+  <noscript><style>.demo, .figure:has(svg:empty) { display: none !important; }</style></noscript>
+
+  <title>Duolicious | Other dating apps are adding AI. We stopped using ChatGPT to match people</title>
+</head>
+
+<body>
+
+  <div id="header">
+    <div id="header-inset">
+      <a href="/" id="logo">
+        <div class="big-logo">
+          <svg id="mySvg" width="48" height="48" viewBox="0 0 4.2333331 4.2333332">
+            <g id="myGroup"></g>
+          </svg>
+
+          <script>
+            // Existing SVG animation logic remains unchanged
+
+            const logo16RectCoordinates = [
+              { x: 1.5875,     y: 1.5875    },
+              { x: 1.3229166,  y: 1.5875    },
+              { x: 1.0583335,  y: 1.8520836 },
+              { x: 0.79375011, y: 1.5875    },
+              { x: 0.52916676, y: 1.5875    },
+              { x: 0.26458347, y: 1.8520836 },
+              { x: 0.26458347, y: 2.1166666 },
+              { x: 0.52916676, y: 2.3812499 },
+              { x: 0.79375011, y: 2.6458333 },
+              { x: 1.0583335,  y: 2.9104166 },
+              { x: 1.3229166,  y: 2.6458333 },
+              { x: 1.5875,     y: 2.3812499 },
+              { x: 1.8520833,  y: 2.1166666 },
+              { x: 1.8520833,  y: 1.8520836 },
+              { x: 2.1166666,  y: 1.5875    },
+              { x: 2.1166666,  y: 1.3229166 },
+              { x: 2.3812499,  y: 1.0583333 },
+              { x: 2.6458333,  y: 1.0583333 },
+              { x: 2.9104166,  y: 1.3229166 },
+              { x: 3.175,      y: 1.0583333 },
+              { x: 3.4395833,  y: 1.0583333 },
+              { x: 3.7041664,  y: 1.3229166 },
+              { x: 3.7041664,  y: 1.5875    },
+              { x: 3.4395833,  y: 1.8520833 },
+              { x: 3.175,      y: 2.1166666 },
+              { x: 2.9104166,  y: 2.3812499 },
+              { x: 2.6458333,  y: 2.1166666 },
+              { x: 2.3812499,  y: 1.8520833 },
+            ];
+
+            const color = 'white';
+            const rectSize = 0.26458332;
+            const duration = 400;
+            const stagger = 40;
+
+            const svgGroup = document.getElementById('myGroup');
+            const svgNS = 'http://www.w3.org/2000/svg';
+
+            const rects = logo16RectCoordinates.map((coord) => {
+              const rect = document.createElementNS(svgNS, 'rect');
+              rect.setAttribute('width', rectSize);
+              rect.setAttribute('height', rectSize);
+              rect.setAttribute('x', coord.x);
+              rect.setAttribute('y', coord.y);
+              rect.setAttribute('fill', color);
+              rect.setAttribute('opacity', 0);
+              svgGroup.appendChild(rect);
+              return rect;
+            });
+
+            function fadeStagger(rectEls, targetOpacity, fadeDuration, fadeStagger) {
+              return new Promise((resolve) => {
+                const startTime = performance.now();
+
+                function frame(now) {
+                  let allDone = true;
+
+                  rectEls.forEach((rect, i) => {
+                    const localDelay = i * fadeStagger;
+                    const localElapsed = now - startTime - localDelay;
+
+                    if (localElapsed < 0) {
+                      allDone = false;
+                    } else if (localElapsed < fadeDuration) {
+                      allDone = false;
+                      const progress = localElapsed / fadeDuration;
+                      const currentOpacity = parseFloat(rect.getAttribute('opacity'));
+                      const newOpacity =
+                        currentOpacity + (targetOpacity - currentOpacity) * progress;
+                      rect.setAttribute('opacity', newOpacity);
+                    } else {
+                      rect.setAttribute('opacity', targetOpacity);
+                    }
+                  });
+
+                  if (!allDone) {
+                    requestAnimationFrame(frame);
+                  } else {
+                    resolve();
+                  }
+                }
+                requestAnimationFrame(frame);
+              });
+            }
+
+            async function animateLoop() {
+              while (true) {
+                await fadeStagger(rects, 1, duration, stagger);
+                await new Promise((r) => setTimeout(r, 5000));
+                await fadeStagger(rects, 0, duration, stagger);
+              }
+            }
+
+            window.addEventListener('load', function() {
+              animateLoop();
+            });
+          </script>
+        </div>
+
+        <span>Duolicious</span>
+      </a>
+
+      <div class="links">
+        <a href="/clubs/">Clubs</a>
+        <a href="/guidelines/">Guidelines</a>
+        <a href="/faq/">FAQ</a>
+        <a href="https://github.com/duolicious">Open Source</a>
+      </div>
+
+      <div id="sign-up-container">
+        <a href="/" class="sign-up">
+          Sign Up
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div id="content">
+    <div id="content-inset">
+      <h1>Other dating apps are adding AI. We stopped using ChatGPT to match people</h1>
+
+      <i>Published December 22, 2026</i>
+
+      <p>
+        Tinder has an AI that <a
+        href="https://gizmodo.com/tinder-is-testing-ai-features-that-look-through-your-camera-roll-2000682170">wants
+        to go through your camera roll</a>. Bumble’s founder once described a
+        future where <a
+        href="https://www.nbcnews.com/tech/internet/ai-personas-are-future-dating-bumble-founder-says-many-arent-buying-rcna151738">your
+        AI goes on dates with other people’s AIs</a>. We went the other way. Our
+        matching algorithm <a
+        href="/blog/psychoanalysing-chatgpt-using-statistics-to-make-a-decent-dating-app/">used
+        to learn about people from ChatGPT</a>. We replaced it with one that has
+        never seen your photos, can’t write you a pickup line, and can’t read.
+      </p>
+
+      <p>
+        It has its work cut out for it. 71% of our members think online dating
+        is bad for relationships, and they told us so on a dating app. 56% would
+        date a robot, as long as it had a great personality. The algorithm
+        doesn’t know any of that. All it ever sees is that somebody said yes to
+        question 36 and no to question 16. It has no idea that those are “Do you
+        pray?” and “Do you even lift?”
+      </p>
+
+      <p>
+        They’re from the quiz that Duolicious uses to match people. There are
+        2005 questions in it, about everything from God to toilet seats. You get
+        matched with people who are similar to you, and the hard part is working
+        out who’s similar when the two of you might have answered completely
+        different questions.
+      </p>
+
+      <p>
+        The new algorithm is still machine learning, but it’s tiny next to
+        ChatGPT, and everything it knows comes from our members’ answers.
+      </p>
+
+      <p>
+        Here’s the real thing, running in your browser. Answer twelve questions,
+        and it’ll rank twelve singles who are all dead, fictional or both. Your
+        answers never leave this page.
+      </p>
+
+      <noscript><p><b>You’ll need to turn on JavaScript to play with the demos in this article.</b></p></noscript>
+
+      <section class="demo" id="matches" aria-label="Demo: who would the algorithm match you with?">
+        <div class="card">
+          <div class="asking">
+            <p class="progress"></p>
+            <p class="question" aria-live="polite"></p>
+            <p class="sees"></p>
+            <div class="buttons">
+              <button type="button" class="no">✕ No</button>
+              <button type="button" class="yes">✓ Yes</button>
+            </div>
+            <button type="button" class="skip plain">Skip</button>
+          </div>
+          <div class="result" tabindex="-1" hidden>
+            <div class="ranking">
+              <p class="progress">Your best match</p>
+              <p class="best headline"></p>
+              <p class="progress">Your worst match</p>
+              <p class="worst headline"></p>
+              <div class="buttons">
+                <button type="button" class="share">Share</button>
+              </div>
+            </div>
+            <p class="skipped headline" hidden>You skipped everything. Dracula respects the mystery.</p>
+            <button type="button" class="again plain">Start again</button>
+          </div>
+        </div>
+        <ol class="people"></ol>
+      </section>
+
+      <p>
+        Tap on anybody to see their answers. (None of them replied to our
+        messages, so we had to guess.) And if you’ve ever wondered who Elizabeth
+        Bennet should have married, it’s Frankenstein’s monster.
+      </p>
+
+      <p>
+        You can have more answers in common with somebody and still see them
+        ranked lower. Some of your answers say a lot more about you than others,
+        and the algorithm worked out which ones by itself.
+      </p>
+
+      <h2>Your answers predict your other answers</h2>
+
+      <p>
+        These are real results from our members. Guess which group was more
+        likely to say yes.
+      </p>
+
+      <section class="demo" id="quiz" aria-label="Demo: guess who said yes">
+        <div class="card">
+          <div class="asking">
+            <p class="progress"></p>
+            <p>Who’s more likely to say yes to this?</p>
+            <p class="question" aria-live="polite"></p>
+            <div class="groups">
+              <button type="button"></button>
+              <button type="button"></button>
+            </div>
+            <p class="outcome" aria-live="polite"></p>
+            <button type="button" class="next"></button>
+          </div>
+          <div class="result" tabindex="-1" hidden>
+            <p class="score headline"></p>
+            <div class="buttons">
+              <button type="button" class="share">Share</button>
+            </div>
+            <button type="button" class="again plain">Play again</button>
+          </div>
+        </div>
+      </section>
+
+      <p>
+        The algorithm finds connections like these by noticing who says yes to
+        what. We tested it on about 107,000 matchups like the ones you just
+        played, all with a clear right answer. They came from around 19,000
+        members whose answers we’d kept out of its training. It picked the right
+        group 87% of the time.
+      </p>
+
+      <h2>Learning from people instead of ChatGPT</h2>
+
+      <p>
+        The old algorithm learned from role-play. We made ChatGPT pretend to be
+        introverts, extroverts and dozens of other kinds of people, had it take
+        our quiz as each of them, and used its answers to work out what yours
+        say about you. It worked well. When we tested it by having one person
+        make two accounts and answer different questions on each, <a
+        href="/blog/psychoanalysing-chatgpt-using-statistics-to-make-a-decent-dating-app/">it
+        matched the two accounts with each other</a>.
+      </p>
+
+      <p>
+        The new one learned from actual humans, by playing a guessing game 34
+        million times. Each round, we take two members who gave opposite answers
+        to a question. Say one of them cares how many people their partner has
+        slept with, and the other one doesn’t. We hide those two answers, show
+        the algorithm everything else they’ve both said, and ask it who gave
+        which answer.
+      </p>
+
+      <p>
+        The only way for it to win is to learn which answers tend to come from
+        the same kind of person. That’s also how it can tell that you’re similar
+        to somebody, even if you’ve answered different questions.
+      </p>
+
+      <h2>Every answer is a step</h2>
+
+      <p>
+        The algorithm gives each question an arrow. (It’s really a list of 64
+        numbers, which is an arrow in 64 dimensions.) Answering yes takes you a
+        step the way the arrow points, and answering no takes you a step the
+        opposite way.
+      </p>
+
+      <p>
+        The rarer answer to a question always takes you further. Nearly
+        everybody wants to share hobbies with their partner, so saying yes to
+        that barely moves you. If you’re one of the 3% who say no, you move a
+        lot.
+      </p>
+
+      <figure class="figure" id="sizes">
+        <svg viewBox="0 0 400 200" role="img" aria-label="Four arrows, to scale. For “Would you want to share hobbies with your partner?”, no is 34 times as long as yes. For “Are you a virgin?”, they’re the same length."></svg>
+        <figcaption>On hobbies, a no takes you 34 times as far as a yes</figcaption>
+      </figure>
+
+      <p>
+        Take all of your steps, one after another, and you get an arrow of your
+        own. It points from where you started to where you ended up. Everybody
+        else has one, too.
+      </p>
+
+      <figure class="figure" id="steps">
+        <svg viewBox="0 0 400 270" role="img" aria-label="Two paths made of steps, one for each person, ending in different directions"></svg>
+        <div class="demo controls">
+          <button type="button">Play</button>
+          <input type="range" min="0" value="0" aria-label="Answers added">
+        </div>
+        <figcaption></figcaption>
+      </figure>
+
+      <p>
+        If you answered the questions at the top, that’s you in purple, and your
+        best match in black. (If you didn’t, it’s Robin Hood and Ebenezer
+        Scrooge, who were never going to work out.) Each dot is one answer, and
+        the big arrows point from where each person started to where they ended
+        up. Press play to watch the purple steps add up, one answer at a time.
+      </p>
+
+      <h2>A 50% match is a right angle</h2>
+
+      <p>
+        Your match percentage comes from the angle between your arrow and
+        somebody else’s. If they point the same way, it’s high. If they’re at a
+        right angle, it’s 50%. The closer they get to pointing in opposite
+        directions, the lower it goes.
+      </p>
+
+      <figure class="figure" id="angles">
+        <svg viewBox="0 0 400 330" role="img" aria-label="One person’s arrow pointing up, and everybody else’s arrows fanned out by their angle from it"></svg>
+        <figcaption></figcaption>
+      </figure>
+
+      <p>
+        If either of you has only answered a few questions, the algorithm keeps
+        your match close to 50%, because it doesn’t know enough about you yet.
+        The more you both answer, the further from 50% it can go.
+      </p>
+
+      <h2>How it learns</h2>
+
+      <p>
+        The algorithm uses arrows to play the guessing game, too. Say Joan of
+        Arc and Sherlock Holmes disagree about “Do you pray?” The algorithm
+        works out each person’s arrow from their other eleven answers, and
+        checks whose is closer to that question’s arrow.
+      </p>
+
+      <figure class="figure" id="round">
+        <svg viewBox="0 0 400 180" role="img" aria-label="Two pairs of arrows. Joan of Arc’s arrow is closer to the arrow for “Do you pray?” than Sherlock Holmes’s is."></svg>
+        <figcaption>So it says that Joan of Arc is the one who prays</figcaption>
+      </figure>
+
+      <p>
+        That only works if the questions’ arrows point somewhere sensible, and
+        to begin with, they’re random. But every thousand rounds or so, we tell
+        the algorithm who really gave which answer, and turn the arrows a tiny
+        bit so that it’ll do better next time.
+      </p>
+
+      <p>
+        Here’s a recording of it learning. The purple arrow is “Are you a
+        virgin?”, and the others are ten more questions, at their real angles
+        from it. They all start out at roughly a right angle to it, because
+        two random arrows in 64 dimensions almost always are. Press play.
+      </p>
+
+      <figure class="figure" id="learning">
+        <svg viewBox="0 0 400 330" role="img" aria-label="Ten arrows that start out at a right angle to the arrow for “Are you a virgin?”, and swing toward it or away from it as the algorithm learns"></svg>
+        <div class="demo controls">
+          <button type="button">Play</button>
+          <input type="range" min="0" value="0" aria-label="Rounds played">
+        </div>
+        <figcaption></figcaption>
+      </figure>
+
+      <p>
+        Arrows swing up if virgins are more likely than other people to say yes,
+        and down if they’re less likely. Believing in ghosts ends up about where
+        it started, because it has almost nothing to do with whether you’re a
+        virgin.
+      </p>
+
+      <p>
+        It does this for all 2005 arrows at once. The whole thing takes about
+        five minutes on a gaming graphics card.
+      </p>
+
+      <h2>It’s never heard of anime</h2>
+
+      <p>
+        When it’s done, you can read things off the arrows. If two of them point
+        in similar directions, the same sort of people say yes to both
+        questions. If they point in more or less opposite directions, people who
+        say yes to one tend to say no to the other. At a right angle, one answer
+        doesn’t tell you much about the other.
+      </p>
+
+      <figure class="figure" id="arrows">
+        <svg viewBox="0 0 400 270" role="img" aria-label="Three pairs of arrows. “Are you a weeb?” and “Do you watch anime?” point in similar directions. “Are you a weeb?” and “Do you pray?” are at a right angle. “Are you a virgin?” and “Have you ever been in a relationship?” point in nearly opposite directions."></svg>
+        <figcaption>Three pairs of questions, and the real angles between their arrows</figcaption>
+      </figure>
+
+      <p>
+        So you can pick a type of person, and see what else the algorithm thinks
+        they’ll say. Tap on any of the questions to keep going.
+      </p>
+
+      <section class="demo" id="types" aria-label="Demo: what each type of person is likely to say yes to">
+        <div class="chips">
+          <button type="button" class="random">Surprise me</button>
+        </div>
+        <div>
+          <p class="question" tabindex="-1" aria-live="polite"></p>
+          <div class="related">
+            <div class="more">
+              <b>…more likely to say yes to</b>
+              <ul></ul>
+            </div>
+            <div class="less">
+              <b>…less likely to say yes to</b>
+              <ul></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <p>
+        Tap on “Weebs” (people who are really into Japanese pop culture), and
+        anime and cosplay go straight to the top of the list. The algorithm has
+        never read either word.
+      </p>
+
+      <p>
+        It also worked out which questions matter. The size of your step doesn’t
+        only depend on how rare your answer is, because some questions have
+        longer arrows than others. The questions that move people the furthest
+        on average are largely about gender, religion, sex, weed and
+        immigration. “Are you a virgin?” comes fourth out of 2005.
+      </p>
+
+      <h2>Right 78% of the time, up from 65%</h2>
+
+      <p>
+        We made the old algorithm and the new one play the guessing game with
+        those same 19,000 members. Two people gave opposite answers to a
+        question. Which one of them said yes? It’s harder than the quiz you
+        played, because there’s only one person on each side instead of a whole
+        group. Flipping a coin gets it right 50% of the time.
+      </p>
+
+      <figure class="figure">
+        <svg viewBox="0 0 415 265" role="img" aria-label="How often each algorithm works out who said yes. With 1 answer to go on, both are right about half the time. With 1,000, the old one is right 65% of the time and the new one 78%.">
+          <line x1="45" x2="330" y1="215" y2="215" stroke="#ddd" />
+          <text x="38" y="219" text-anchor="end">50%</text>
+          <line x1="45" x2="330" y1="155" y2="155" stroke="#ddd" />
+          <text x="38" y="159" text-anchor="end">60%</text>
+          <line x1="45" x2="330" y1="95" y2="95" stroke="#ddd" />
+          <text x="38" y="99" text-anchor="end">70%</text>
+          <line x1="45" x2="330" y1="35" y2="35" stroke="#ddd" />
+          <text x="38" y="39" text-anchor="end">80%</text>
+          <text x="45" y="236" text-anchor="middle">1</text>
+          <text x="90" y="236" text-anchor="middle">3</text>
+          <text x="140" y="236" text-anchor="middle">10</text>
+          <text x="185" y="236" text-anchor="middle">30</text>
+          <text x="235" y="236" text-anchor="middle">100</text>
+          <text x="280" y="236" text-anchor="middle">300</text>
+          <text x="330" y="236" text-anchor="middle">1,000</text>
+          <text x="188" y="258" text-anchor="middle">Answers it has seen from each person</text>
+          <polyline points="45,204 90,194 140,177 185,162 235,144 280,131 330,127" fill="none" stroke="#767676" stroke-width="2.5" />
+          <circle cx="45" cy="204" r="4" fill="#767676"><title>1 answer: 52%</title></circle>
+          <circle cx="90" cy="194" r="4" fill="#767676"><title>3 answers: 54%</title></circle>
+          <circle cx="140" cy="177" r="4" fill="#767676"><title>10 answers: 56%</title></circle>
+          <circle cx="185" cy="162" r="4" fill="#767676"><title>30 answers: 59%</title></circle>
+          <circle cx="235" cy="144" r="4" fill="#767676"><title>100 answers: 62%</title></circle>
+          <circle cx="280" cy="131" r="4" fill="#767676"><title>300 answers: 64%</title></circle>
+          <circle cx="330" cy="127" r="4" fill="#767676"><title>1,000 answers: 65%</title></circle>
+          <polyline points="45,199 90,185 140,160 185,128 235,88 280,62 330,45" fill="none" stroke="#70f" stroke-width="2.5" />
+          <circle cx="45" cy="199" r="4" fill="#70f"><title>1 answer: 53%</title></circle>
+          <circle cx="90" cy="185" r="4" fill="#70f"><title>3 answers: 55%</title></circle>
+          <circle cx="140" cy="160" r="4" fill="#70f"><title>10 answers: 59%</title></circle>
+          <circle cx="185" cy="128" r="4" fill="#70f"><title>30 answers: 65%</title></circle>
+          <circle cx="235" cy="88" r="4" fill="#70f"><title>100 answers: 71%</title></circle>
+          <circle cx="280" cy="62" r="4" fill="#70f"><title>300 answers: 76%</title></circle>
+          <circle cx="330" cy="45" r="4" fill="#70f"><title>1,000 answers: 78%</title></circle>
+          <text x="340" y="49">New: 78%</text>
+          <text x="340" y="130">Old: 65%</text>
+        </svg>
+        <figcaption>How often each algorithm works out who said yes</figcaption>
+      </figure>
+
+      <p>
+        With 1,000 answers from each person, the old algorithm gets it right 65%
+        of the time, and the new one gets it right 78% of the time. The new one
+        keeps getting better the more you tell it, which is why the app asks
+        so many questions.
+      </p>
+
+      <p>
+        The old one was already good. When it was doing the matching, your
+        chance of getting a reply was <a
+        href="/blog/how-to-get-more-replies-on-dating-apps/">about 1 in 4 from a
+        50% match, and 2 in 3 from a 99% match</a>.
+      </p>
+
+      <p>
+        The new one should start fewer arguments, too. Pick a left-wing member
+        and a right-wing member at random, going by their answers to our
+        questions about politics. The old algorithm had a 15% chance of calling
+        them an 80% match or better. With the new one, it’s 4%. (Matches that
+        high got rarer for everybody, but not by as much. Among members with at
+        least 50 answers, they went from 30% of all pairs to 17%.)
+      </p>
+
+      <h2>Steal our algorithm</h2>
+
+      <p>
+        All that training boils down to 128,384 numbers, which is about a third
+        of what the old algorithm needed. It’s small enough to run on your
+        phone, and if you played with the demos on your phone, it already has.
+        Duolicious is open source, so here’s <a
+        href="https://github.com/duolicious/duolicious/blob/main/backend/serviceshared/matching/answervector.py">the
+        code that runs it</a> and <a
+        href="https://github.com/duolicious/duolicious/tree/main/backend/answervector">the
+        script that trains it</a>.
+      </p>
+
+      <details>
+        <summary><b>The math, if you scrolled down here looking for the math</b></summary>
+
+        <p>
+          In jargon, it’s collaborative filtering, trained with a contrastive
+          loss. In code, here’s how your answers become a vector, and how two
+          vectors become a match percentage. Yes is 1, no is −1, and questions
+          you skipped are left out.
+        </p>
+
+<pre>
+def vector(answers):
+    steps = sum(
+        (answer - average_answer[question]) * arrow[question]
+        for question, answer in answers)
+    direction = unit(unit(steps) + correction)
+    return direction * min(1, loglog(len(answers)) / loglog(250))
+
+def match(you, them):
+    return curve(dot(you, them))
+</pre>
+
+        <p>
+          <code>unit</code> scales a vector to a length of 1, and
+          <code>loglog(x)</code> is <code>log(log(x + 1) + 1)</code>, which is
+          what keeps your matches close to 50% until you’ve answered plenty of
+          questions. The arrows and the correction (one extra arrow that gets
+          added to everybody) are learned. Subtracting the average answer is
+          what makes rarer answers count for more.
+        </p>
+
+        <p>
+          <code>curve</code> turns 0 into 50%, and never changes who’s ahead of
+          whom.
+        </p>
+
+        <p>
+          In training, we take two members who gave opposite answers to a
+          question, and split each of them into two vectors, without the
+          <code>loglog</code> part: one made from that answer, and one made from
+          the rest. <code>own</code> is the dot product of a member’s two
+          vectors, <code>other</code> is the dot product of one member’s single
+          answer and the other member’s rest, and this is what we minimize:
+        </p>
+
+<pre>
+relu(-own)**2 + relu(other)**2
+    + 0.05 * ((a * own - 1)**2 + (a * other + 1)**2)
+</pre>
+
+        <p>
+          <code>relu(x)</code> is <code>max(0, x)</code>, so the first line
+          wants <code>own</code> to be positive and <code>other</code> to be
+          negative. On its own, it’d be perfectly happy with both of them at
+          zero, which is what the second line prevents. The number
+          <code>a</code> is learned as well.
+        </p>
+
+        <p>
+          For the 87%, we took pairs of questions, and split the 19,000 members
+          into two groups by their answer to the first one. We counted every
+          pair where at least 100 members of each group had answered the second
+          question, and where the share of them saying yes differed by more than
+          10 percentage points and more than 4 standard errors.
+        </p>
+
+        <p>
+          In the chart, both algorithms saw the same people and the same answers.
+          Each point is from members who’ve answered at least that many
+          questions, so fewer members count toward the points on the right.
+        </p>
+      </details>
+
+      <div class="finale">
+        <h2>Now try it on the living</h2>
+
+        <p>
+          All 2005 questions are in the app, along with lots of people who are
+          neither dead nor fictional. Matching and messaging are free. The
+          pickup line is still your job.
+        </p>
+
+        <a class="cta" href="/">Sign up free</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer">
+    <div>
+      <div id="bottom-nav">
+        <div>
+          <span>About</span>
+          <ul>
+            <li><a href="/clubs/">Clubs</a></li>
+            <li><a href="/blog/">Blog</a></li>
+            <li><a href="/faq/">FAQ</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <span>Legal</span>
+          <ul>
+            <li><a href="/guidelines/">Guidelines</a></li>
+            <li><a href="/terms/">Terms</a></li>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href="/consumer-health-data/">Consumer Health Data</a></li>
+          </ul>
+        </div>
+
+      </div>
+
+      <div id="footer-legal">
+        <div class="logo">Duolicious</div>
+
+        <p class="foss">Duolicious is free software licensed under the <a target="_blank" href="https://www.gnu.org/licenses/agpl-3.0.en.html">AGPLv3</a>. The source code used to make Duolicious is available <a target="_blank" href="https://github.com/duolicious">here</a>.</p>
+      </div>
+    </div>
+
+    <div id="socials">
+      <ul>
+        <li>
+          <a target="_blank" href="https://twitter.com/duoliciousapp">
+            <img src="/assets/social/twitter-white.svg" />
+          </a>
+        </li>
+        <li>
+          <a target="_blank" href="https://www.reddit.com/r/duolicious">
+            <img src="/assets/social/reddit-white.svg" />
+          </a>
+        </li>
+        <li>
+          <a target="_blank" href="https://github.com/duolicious">
+            <img src="/assets/social/github-white.svg" />
+          </a>
+        </li>
+      </ul>
+    </div>
+  </div>
+
+</body>
+</html>
