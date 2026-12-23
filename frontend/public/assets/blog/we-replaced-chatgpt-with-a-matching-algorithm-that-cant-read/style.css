@@ -1,0 +1,396 @@
+#content-inset {
+  min-width: 0;
+}
+
+.demo, .figure {
+  margin: 35px 0;
+}
+
+.demo button, .cta {
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  color: black;
+  background-color: white;
+  border: 1pt solid black;
+  border-radius: 999px;
+  padding: 12px 24px;
+}
+
+.demo button:disabled {
+  cursor: default;
+}
+
+.demo button.plain {
+  color: inherit;
+  background: none;
+  border: none;
+  font-size: 13px;
+}
+
+.demo [hidden] {
+  display: none;
+}
+
+.demo .result, #types .question {
+  outline: none;
+}
+
+.loading .card > *, .loading #types > *, .loading .controls > * {
+  visibility: hidden;
+}
+
+.loading :is(p, button, figcaption):empty::before {
+  content: '\a0';
+}
+
+.loading .people {
+  min-height: 576px;
+}
+
+.loading #types {
+  min-height: 520px;
+}
+
+.demo ul, .demo ol {
+  list-style-type: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  background-color: #70f;
+  color: white;
+  border-radius: 10px;
+  padding: 25px 20px;
+  box-sizing: border-box;
+  text-align: center;
+  display: grid;
+  align-items: center;
+}
+
+.card > div {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.card > [hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.card .question {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  min-height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card .progress {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.card .sees {
+  font-size: 12px;
+  margin: 0 0 15px;
+}
+
+.card .headline {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.card .ranking .headline {
+  margin: 8px 0;
+}
+
+.card .buttons {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.cta {
+  display: inline-block;
+  color: white;
+  background-color: #70f;
+}
+
+.cta:hover {
+  text-decoration: none;
+  background-color: #6400d6;
+}
+
+#matches {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.people > li {
+  border-bottom: 1px solid white;
+}
+
+.people summary {
+  background: linear-gradient(#eadbff, #eadbff) white no-repeat;
+  background-size: var(--match) 100%;
+  transition: background-size 0.5s cubic-bezier(0.2, 0, 0, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 5px 12px;
+  line-height: 20px;
+  font-weight: 700;
+}
+
+.people summary::-webkit-details-marker {
+  display: none;
+}
+
+.people summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 12px;
+  border: solid black;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.people details[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.people summary span:first-of-type {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.people summary span:last-child {
+  min-width: 90px;
+  text-align: right;
+}
+
+.people small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 17px;
+}
+
+.people ul {
+  padding: 5px 12px 12px;
+}
+
+.people ul li {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+#quiz .card {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+#quiz .groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#quiz .groups button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  align-content: center;
+  gap: 2px 10px;
+  min-height: 86px;
+  text-align: left;
+  border-radius: 10px;
+  padding: 10px 16px;
+  background: linear-gradient(#eadbff, #eadbff) white no-repeat;
+  background-size: var(--yes, 0) 100%;
+  transition: background-size 0.5s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+#quiz .groups button:not(:disabled) {
+  background-size: 0 100%;
+  transition: none;
+}
+
+#quiz .groups .right {
+  outline: 3px solid black;
+}
+
+#quiz .groups b, #quiz .groups small:last-child {
+  text-align: right;
+}
+
+#quiz .groups button:not(:disabled) :not(span) {
+  visibility: hidden;
+}
+
+#quiz .groups small {
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 18px;
+}
+
+#quiz .outcome {
+  min-height: 26px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo .chips button {
+  font-size: 14px;
+  padding: 8px 16px;
+}
+
+.demo .chips button[aria-pressed=true] {
+  color: white;
+  background-color: #70f;
+  border-color: #70f;
+}
+
+#types .question {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px;
+  margin: 25px 0 15px;
+  scroll-margin-top: 15px;
+}
+
+.related {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.related b {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.related button {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+  border-radius: 10px;
+  border-color: #ccc;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+.figure svg {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.figure figcaption {
+  margin-top: 10px;
+  text-align: center;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+#steps figcaption {
+  min-height: 48px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  max-width: 400px;
+  margin: 10px auto;
+}
+
+.demo.controls button {
+  min-width: 100px;
+}
+
+.controls input {
+  flex: 1;
+  min-width: 0;
+  accent-color: #70f;
+}
+
+.finale {
+  text-align: center;
+  margin: 60px 0;
+}
+
+#content pre {
+  background-color: #eee;
+  border-radius: 10px;
+  padding: 15px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (hover: hover) {
+  .demo button:where(:not(:disabled, [aria-pressed=true])):hover {
+    border-color: #70f;
+    color: #70f;
+  }
+
+  .demo button.plain:hover {
+    color: inherit;
+    text-decoration: underline;
+  }
+}
+
+@media (forced-colors: active) {
+  .figure svg {
+    forced-color-adjust: none;
+    background-color: white;
+  }
+}
+
+@media only screen and (max-width: 700px) {
+  #steps figcaption {
+    min-height: 72px;
+  }
+
+  .loading #types {
+    min-height: 960px;
+  }
+
+  #matches, .related {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media only screen and (max-width: 380px) {
+  .card .question {
+    min-height: 132px;
+  }
+
+  #quiz .groups button {
+    min-height: 100px;
+  }
+}
