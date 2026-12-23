@@ -18,10 +18,9 @@ const COLOR = '#70f';
 const SIZE = 22;
 const DURATION = 150;
 
-const Box = ({ value, hovered, style }: {
+const Box = ({ value, hovered }: {
   value: boolean,
   hovered: boolean,
-  style?: ViewStyle,
 }) => {
   const { appTheme } = useAppTheme();
   const progress = useSharedValue(value ? 1 : 0);
@@ -63,7 +62,6 @@ const Box = ({ value, hovered, style }: {
       style={[
         styles.box,
         boxStyle,
-        style,
       ]}
     >
       <Animated.View style={checkStyle}>
@@ -110,11 +108,7 @@ const CheckBoxLayout = ({
         {...hoverProps}
       >
         {labelPosition !== 'right' && label}
-        <Box
-          value={value}
-          hovered={hovered}
-          style={labelPosition === 'right' ? styles.boxLeft : styles.boxRight}
-        />
+        <Box value={value} hovered={hovered} />
         {labelPosition === 'right' && label}
       </View>
     </GestureDetector>
@@ -222,6 +216,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     margin: 5,
     marginTop: 15,
     marginBottom: 15,
@@ -239,6 +234,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   card: {
+    gap: 12,
     margin: 0,
     marginTop: 0,
     marginBottom: 0,
@@ -249,12 +245,6 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-  },
-  boxLeft: {
-    marginRight: 8,
-  },
-  boxRight: {
-    marginLeft: 8,
   },
 });
 
