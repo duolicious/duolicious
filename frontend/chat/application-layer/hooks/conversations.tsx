@@ -237,6 +237,7 @@ type InboxSettings = {
   showArchive: boolean
   showHidden: boolean
   applySearchFilters: boolean
+  showSearchFilters: boolean
 };
 
 const EV_INBOX_SETTINGS = 'inbox-settings';
@@ -247,6 +248,7 @@ const defaultInboxSettings: InboxSettings = {
   showArchive: false,
   showHidden: false,
   applySearchFilters: false,
+  showSearchFilters: false,
 };
 
 const getInboxSettings = (): InboxSettings =>

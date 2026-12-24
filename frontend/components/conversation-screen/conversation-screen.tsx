@@ -94,7 +94,6 @@ import {
 import {
   SIDE_PANEL_TOP,
   SIDE_PANEL_WIDTH,
-  SidePanelCard,
   SidePanelLayout,
   useFitsSidePanels,
 } from '../navigation/side-panel';
@@ -1034,11 +1033,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   return (
     <SidePanelLayout
       style={styles.layout}
-      left={showInboxPanel &&
-        <SidePanelCard style={styles.sidePanel}>
-          <InboxPanel openPersonUuid={personUuid} />
-        </SidePanelCard>
-      }
+      left={showInboxPanel && <InboxPanel openPersonUuid={personUuid} />}
       right={showProfilePanel && !profile.notFound && !closedOutcome &&
         <ProspectProfilePanel
           handle={handle}

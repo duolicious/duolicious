@@ -1,6 +1,5 @@
 import {
   ActivityIndicator,
-  View,
   ViewStyle,
 } from 'react-native';
 import { Pressable } from './pressable';
@@ -28,7 +27,6 @@ const TopNavBarButton = ({
   accessibilityLabel,
   style,
   loading = false,
-  overlayIconName,
 }: {
   onPress: () => void
   iconName: ComponentProps<typeof Ionicons>['name']
@@ -38,7 +36,6 @@ const TopNavBarButton = ({
   accessibilityLabel?: string,
   style?: ViewStyle,
   loading?: boolean,
-  overlayIconName?: ComponentProps<typeof Ionicons>['name'],
 }) => {
   const opacity = useSharedValue(1);
   const opacityStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
@@ -102,30 +99,13 @@ const TopNavBarButton = ({
               height: secondary || isMobile() ? 28 : 22,
             }}
           /> :
-          <View>
-            <Ionicons
-              style={{
-                color: appTheme.secondaryColor,
-                fontSize: secondary || isMobile() ? 28 : 22,
-              }}
-              name={iconName}
-            />
-            {overlayIconName &&
-              <Ionicons
-                style={{
-                  position: 'absolute',
-                  right: -3,
-                  bottom: -1,
-                  color: appTheme.secondaryColor,
-                  fontSize: secondary || isMobile() ? 16 : 12,
-                  backgroundColor: appTheme.primaryColor,
-                  borderRadius: 999,
-                  overflow: 'hidden',
-                }}
-                name={overlayIconName}
-              />
-            }
-          </View>
+          <Ionicons
+            style={{
+              color: appTheme.secondaryColor,
+              fontSize: secondary || isMobile() ? 28 : 22,
+            }}
+            name={iconName}
+          />
         }
         {!isMobile() && label &&
           <DefaultText style={{ fontWeight: '700' }}>

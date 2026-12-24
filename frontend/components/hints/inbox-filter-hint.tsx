@@ -4,9 +4,9 @@ import { DefaultText } from '../default-text';
 import { HintBubble } from './hint-bubble';
 import { useAppTheme } from '../../app-theme/app-theme';
 
-// A one-time callout pointing up at the inbox's search-filter button, teaching
-// that the filters set on the search tab can be applied to intros here. The
-// caller decides whether it should show (the seen-flag lives in
+// A one-time callout pointing up at the inbox's filters button, teaching that
+// search filters can be applied to intros and edited from here. The caller
+// decides whether it should show (the seen-flag lives in
 // `kv-storage/seen-hints/seen-inbox-filter-hint`) and marks it seen via
 // `onDismiss`.
 const InboxFilterHint = ({ onDismiss, shift }: {
@@ -32,7 +32,7 @@ const InboxFilterHint = ({ onDismiss, shift }: {
     >
       {(inkColor) => <>
         <Ionicons
-          name="funnel-outline"
+          name="options-outline"
           style={{ color: inkColor, fontSize: 14 }}
         />
         <DefaultText
@@ -43,7 +43,7 @@ const InboxFilterHint = ({ onDismiss, shift }: {
             textAlign: 'center',
           }}
         >
-          Press here to see intros that match your search filters first
+          Press here to use or edit your search filters
         </DefaultText>
       </>}
     </HintBubble>

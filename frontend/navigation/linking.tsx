@@ -31,6 +31,11 @@ type SearchParamList = {
   'Search Filter Screen': NavigatorScreenParams<SearchFilterParamList> | undefined;
 };
 
+type InboxParamList = {
+  'Inbox Screen': undefined;
+  'Search Filter Screen': NavigatorScreenParams<SearchFilterParamList> | undefined;
+};
+
 type ProfileParamList = {
   'Profile Tab': undefined;
   'Profile Option Screen': undefined;
@@ -40,7 +45,7 @@ type HomeParamList = {
   'Q&A': undefined;
   Search: NavigatorScreenParams<SearchParamList> | undefined;
   Feed: undefined;
-  Inbox: undefined;
+  Inbox: NavigatorScreenParams<InboxParamList> | undefined;
   Visitors: undefined;
   Profile: NavigatorScreenParams<ProfileParamList> | undefined;
 };
@@ -174,6 +179,15 @@ const searchConfig: PathConfig<SearchParamList> = {
   },
 };
 
+const inboxConfig: PathConfig<InboxParamList> = {
+  path: 'inbox',
+  initialRouteName: 'Inbox Screen',
+  screens: {
+    'Inbox Screen': '',
+    'Search Filter Screen': searchFilterConfig,
+  },
+};
+
 const profileConfig: PathConfig<ProfileParamList> = {
   path: 'profile',
   initialRouteName: 'Profile Tab',
@@ -188,7 +202,7 @@ const homeConfig: PathConfig<HomeParamList> = {
     'Q&A': 'qa',
     Search: searchConfig,
     Feed: 'feed',
-    Inbox: 'inbox',
+    Inbox: inboxConfig,
     Visitors: 'visitors',
     Profile: profileConfig,
   },
@@ -281,6 +295,7 @@ export type {
   HomeParamList,
   SearchParamList,
   SearchFilterParamList,
+  InboxParamList,
   ProfileParamList,
   ProspectParamList,
 };
