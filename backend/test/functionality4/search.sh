@@ -377,6 +377,33 @@ test_verification_required () {
   where name = 'user2'"
 
   assert_search_names '' 10 0
+
+  q "
+  update person
+  set
+    required_verification_level_id = 1,
+    automod_required_verification_level_id = 3
+  where name = 'user2'"
+
+  assert_search_names '' 10 0
+
+  q "
+  update person
+  set
+    verification_level_id = 3,
+    age_verification_required_at = now()
+  where name = 'user2'"
+
+  assert_search_names '' 10 0
+
+  q "
+  update person
+  set
+    age_verified_at = now(),
+    age_verification_required_at = null
+  where name = 'user2'"
+
+  assert_search_names 'user2' 10 0
 }
 
 test_photos_promoted () {

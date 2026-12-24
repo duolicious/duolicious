@@ -2203,6 +2203,7 @@
         ],
         "public_profile": false,
         "star_sign_name": "Unanswered",
+        "age_verified_at": null,
         "last_event_data": {
           "added_photo_uuid": "da00679ee501955f098b2915ddd8cfdc3ec225be80f8c061c90a645a399d7457",
           "added_photo_blurhash": "U2E{kM.PEx_M^lb-s$ngX2Xmf|i*~WN^RObV",

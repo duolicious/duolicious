@@ -13,9 +13,9 @@ from service.cron.highrisk import (
     escalates,
     reason,
 )
-from service.cron.highrisk.sql import (
-    Q_INSERT_SCORE,
-    Q_REQUIRE_PHOTO_VERIFICATION,
+from service.cron.highrisk.sql import Q_INSERT_SCORE
+from serviceshared.antiabuse.requireverification import (
+    Q_REQUIRE_VERIFICATION_LEVEL,
 )
 from serviceshared.antiabuse.sql import Q_SHADOW_BAN
 
@@ -197,7 +197,11 @@ class TestCheck(unittest.TestCase):
         executed, lodged = self.check(0.96)
 
         self.assertEqual(executed, [
-            (Q_REQUIRE_PHOTO_VERIFICATION, dict(person_id=PERSON.person_id)),
+            (Q_REQUIRE_VERIFICATION_LEVEL, dict(
+                person_id=PERSON.person_id,
+                level='Photos',
+                source='high-risk model',
+                violation='fake')),
             stored(0.96),
         ])
         self.assert_reported(lodged)

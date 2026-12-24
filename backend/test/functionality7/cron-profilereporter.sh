@@ -27,6 +27,10 @@ shadow_banned_by () {
   q "select coalesce(shadow_banned_by::text, 'nobody') from person where name = '$1'"
 }
 
+requires_age_verification () {
+  q "select age_verification_required_at is not null from person where name = '$1'"
+}
+
 report_subjects () {
   get_emails | grep -F 'Report:' | grep -cF "$1" || true
 }
@@ -56,11 +60,13 @@ diff -u --color \
   <(_get_emails) \
   ../../test/fixtures/cron-emails-profilereporter
 
-[[ "$(report_subjects '[profile reporter] [underage] [shadow banned]')" == 1 ]]
+[[ "$(report_subjects '[profile reporter] [underage] [age verification required]')" == 1 ]]
 
 [[ "$(shadow_banned_by user1)" == nobody ]]
-[[ "$(shadow_banned_by user2)" == model ]]
-[[ "$(q "select round(sum(shadow_bans)) from network_activity")" == 1 ]]
+[[ "$(shadow_banned_by user2)" == nobody ]]
+[[ "$(requires_age_verification user1)" == f ]]
+[[ "$(requires_age_verification user2)" == t ]]
+[[ "$(q "select round(sum(shadow_bans)) from network_activity")" == 0 ]]
 [[ "$(q "select count(*) from unmoderated_person")" == 0 ]]
 
 [[ "$(q "select required_verification_level_id from person where name = 'user2'")" == 1 ]]
@@ -81,6 +87,8 @@ get_emails | grep -qxF 'Automatically lodged report: asking for money'
 
 [[ "$(shadow_banned_by user3)" == model ]]
 [[ "$(shadow_banned_by user4)" == nobody ]]
+[[ "$(requires_age_verification user3)" == f ]]
+[[ "$(q "select round(sum(shadow_bans)) from network_activity")" == 1 ]]
 
 delete_emails
 
@@ -123,8 +131,9 @@ assert_eventually 0 q "select count(*) from unmoderated_person"
 
 jc PATCH /profile-info -d '{ "about": "17 and looking for a sugar baby" }'
 
-assert_eventually 1 report_subjects '[profile reporter] [underage] [shadow banned]'
+assert_eventually 1 report_subjects '[profile reporter] [underage] [age verification required]'
 [[ "$(report_subjects 'Report:')" == 1 ]]
 get_emails | grep -qxF 'Automatically lodged report: underage'
 
-[[ "$(shadow_banned_by user5)" == model ]]
+[[ "$(shadow_banned_by user5)" == nobody ]]
+[[ "$(requires_age_verification user5)" == t ]]

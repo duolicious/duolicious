@@ -1326,6 +1326,11 @@ WITH photo_ AS (
     SELECT verified_age AS j FROM person WHERE id = %(person_id)s
 ), verified_ethnicity AS (
     SELECT verified_ethnicity AS j FROM person WHERE id = %(person_id)s
+), age_verification_required AS (
+    SELECT
+        age_verification_required_at IS NOT NULL AS j
+    FROM person
+    WHERE id = %(person_id)s
 ), title_color AS (
     SELECT title_color AS j FROM person WHERE id = %(person_id)s
 ), body_color AS (
@@ -1401,7 +1406,8 @@ SELECT
         'flair', (SELECT j FROM flair)
 
     )::jsonb || jsonb_build_object(
-        'paypal_subscription', (SELECT j FROM paypal_subscription)
+        'paypal_subscription', (SELECT j FROM paypal_subscription),
+        'age_verification_required', (SELECT j FROM age_verification_required)
     ) AS j
 """
 
@@ -2421,6 +2427,8 @@ WITH token AS (
     SET
         shadow_banned_at = NULL,
         shadow_banned_by = NULL,
+        automod_required_verification_level_id = 1,
+        age_verification_required_at = NULL,
         pre_automod_verification_level_id = NULL,
         required_verification_level_id = GREATEST(
             COALESCE(
@@ -2591,7 +2599,9 @@ SELECT json_build_object(
                 to_jsonb(t)
                 - 'shadow_banned_at'
                 - 'shadow_banned_by'
-                - 'pre_automod_verification_level_id')
+                - 'pre_automod_verification_level_id'
+                - 'automod_required_verification_level_id'
+                - 'age_verification_required_at')
         FROM (
             SELECT
                 person.*,

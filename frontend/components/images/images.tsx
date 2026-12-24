@@ -287,14 +287,14 @@ const useIsVerified = (fileNumber: SharedValue<number>) => {
           return;
         }
 
-        const photoData: boolean | undefined = data.photos[fileNumber.value];
+        const photoData = data.photos[fileNumber.value];
 
         if (photoData === undefined) {
           return;
         }
 
-        setIsVerifiedState(photoData);
-        isVerifiedRef.current = photoData;
+        setIsVerifiedState(photoData ?? false);
+        isVerifiedRef.current = photoData ?? false;
       },
       true
     );
@@ -484,7 +484,7 @@ const removeImage = async (
 
     notify<VerificationEvent>(
       EV_UPDATED_VERIFICATION,
-      { photos: { [`${fileNumber.value}`]: false } }
+      { photos: { [`${fileNumber.value}`]: null } }
     );
   }
 
@@ -715,7 +715,12 @@ const MoveableImage = ({
 
     notify<VerificationEvent>(
       EV_UPDATED_VERIFICATION,
-      { photos: { [`${fileNumber.value}`]: isVerifiedRef.current } });
+      {
+        photos: {
+          [`${fileNumber.value}`]:
+            uriRef.current ? isVerifiedRef.current : null
+        }
+      });
 
     isSlotAssignmentUnfinished.set(false);
   }, [uriState, isVerifiedState]);

@@ -287,7 +287,13 @@ SELECT
     CASE
         WHEN shadow_banned_at IS NOT NULL
         THEN 'shadow banned'
-        WHEN pre_automod_verification_level_id IS NOT NULL
+        WHEN age_verification_required_at IS NOT NULL
+        THEN 'age verification required'
+        WHEN verification_level_id < automod_required_verification_level_id
+        OR (
+            pre_automod_verification_level_id IS NOT NULL
+            AND verification_level_id < required_verification_level_id
+        )
         THEN 'verification required'
     END AS moderation
 FROM
@@ -330,31 +336,20 @@ INSERT INTO skipped (
 ) ON CONFLICT DO NOTHING
 """
 
-Q_REQUIRE_VERIFICATION = f"""
-UPDATE
-    person
-SET
-    pre_automod_verification_level_id = COALESCE(
-        pre_automod_verification_level_id,
-        required_verification_level_id
-    ),
-    required_verification_level_id = GREATEST(required_verification_level_id, 2)
+Q_TRUSTWORTHY_ACCUSATION = f"""
+SELECT
+    accused.id AS accused_person_id
+FROM
+    person AS accused,
+    person AS reporter
 WHERE
-    uuid = uuid_or_null(%(object_uuid)s::TEXT)
-AND EXISTS (
-    SELECT
-        1
-    FROM
-        person AS reporter
-    WHERE
-        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
-    AND
+    accused.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+AND
+    reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+AND (
+        %(source)s::report_source <> 'member report'
+    OR
         {is_trustworthy_reporter_sql('reporter')}
-)
-AND EXISTS (
-    SELECT unnest(%(violations)s::violation[])
-    EXCEPT
-    {safe_violations_sql('person.id', 'member report')}
 )
 """
 

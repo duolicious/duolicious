@@ -16,7 +16,7 @@ type VerificationStatus =
 
 type VerificationEvent = {
   photos?: {
-    [position: string]: boolean
+    [position: string]: boolean | null
   }
   gender?: boolean
   age?: boolean

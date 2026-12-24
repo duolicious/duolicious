@@ -288,6 +288,46 @@ EOF
   wait_for_verification_result "$expected_end_user_response"
 }
 
+test_age_verification_requires_app_update () {
+  q "delete from person"
+  q "delete from verification_job"
+  q "delete from verification_photo_hash"
+
+  ../util/create-user.sh user1 0 3
+  assume_role user1
+
+  q "update person set age_verification_required_at = now()"
+
+  jc POST /verification-selfie \
+    -d "{
+            \"base64_file\": {
+                \"position\": 1,
+                \"base64\": \"${img2}\",
+                \"top\": 0,
+                \"left\": 0
+            }
+        }"
+
+  jc POST /verify
+
+  wait_for_verification_result "$(cat <<EOF
+{
+  "message": "Update Duolicious to get verified.",
+  "status": "failure",
+  "verified_age": false,
+  "verified_ethnicity": false,
+  "verified_gender": false,
+  "verified_photos": {
+    "1": false,
+    "2": false,
+    "3": false
+  }
+}
+EOF
+)"
+}
+
 test_uniqueness
 test_success
 test_failure
+test_age_verification_requires_app_update

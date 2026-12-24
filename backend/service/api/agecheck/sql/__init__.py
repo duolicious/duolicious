@@ -34,14 +34,25 @@ AND
 """
 
 Q_FINISH_AGE_CHECK = """
+WITH finished_job AS (
+    UPDATE
+        verification_job
+    SET
+        status = %(status)s,
+        message = %(message)s,
+        age_checked = %(passed)s
+    WHERE
+        id = %(verification_job_id)s
+    AND
+        status = 'age-check'
+)
 UPDATE
-    verification_job
+    person
 SET
-    status = %(status)s,
-    message = %(message)s,
-    age_checked = %(age_checked)s
+    age_verified_at = now(),
+    age_verification_required_at = NULL
 WHERE
-    id = %(verification_job_id)s
+    id = %(person_id)s
 AND
-    status = 'age-check'
+    %(passed)s
 """

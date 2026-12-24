@@ -1,3 +1,7 @@
+from serviceshared.antiabuse.requireverification import (
+    require_age_verification,
+    require_verification_level,
+)
 from serviceshared.database import (
     Tx,
     api_tx,
@@ -12,7 +16,7 @@ from serviceshared.antiabuse.sql import (
     Q_LAST_MESSAGES,
     Q_MAKE_REPORT,
     Q_INSERT_SKIPPED,
-    Q_REQUIRE_VERIFICATION,
+    Q_TRUSTWORTHY_ACCUSATION,
     Q_TRUSTWORTHY_REPORTS,
     Q_SHADOW_BAN,
     ReportSource,
@@ -39,6 +43,11 @@ from typing import Literal
 from serviceshared.antiabuse.lodgereport.constants import EmailEntry
 
 logger = logging.getLogger(__name__)
+
+SHADOW_BANNED_VIOLATIONS: frozenset[Violation] = frozenset({
+    'asking for money',
+    'offering money',
+})
 
 
 def _repack_last_messages_in_place(
@@ -350,9 +359,9 @@ async def _bot_reports_warrant_shadow_ban(tx: Tx, object_uuid: str) -> bool:
 async def _automod_shadow_ban(
     tx: Tx,
     object_uuid: str,
-    source: ReportSource,
+    violations: Sequence[Violation],
 ) -> list[int]:
-    if source == 'profile reporter':
+    if SHADOW_BANNED_VIOLATIONS.intersection(violations):
         return await shadow_ban(tx, object_uuid, 'model')
 
     if await _bot_reports_warrant_shadow_ban(tx, object_uuid):
@@ -368,14 +377,24 @@ async def _automod_require_verification(
     source: ReportSource,
     violations: Sequence[Violation],
 ) -> None:
-    if source != 'member report':
-        return
-
-    await tx.execute(Q_REQUIRE_VERIFICATION, dict(
+    await tx.execute(Q_TRUSTWORTHY_ACCUSATION, dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
-        violations=list(violations),
+        source=source,
     ))
+    row = await tx.fetchone()
+
+    if row is None:
+        return
+
+    person_id = row_int(row, 'accused_person_id')
+
+    if 'underage' in violations:
+        await require_age_verification(tx, person_id, source)
+
+    if 'fake' in violations:
+        await require_verification_level(
+            tx, person_id, 'Basics only', source, 'fake')
 
 
 async def _insert_skipped(
@@ -410,7 +429,7 @@ async def skip_and_report(
         await _insert_skipped(tx, subject_uuid, object_uuid, reason)
         await _automod_require_verification(
             tx, subject_uuid, object_uuid, source, violations)
-        banned_ids = await _automod_shadow_ban(tx, object_uuid, source)
+        banned_ids = await _automod_shadow_ban(tx, object_uuid, violations)
 
     await count_network_activity('shadow_bans', banned_ids)
 
