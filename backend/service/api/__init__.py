@@ -54,6 +54,8 @@ from service.api.ratelimit import (
 )
 from service.api.routing import rate_limit_exempt
 from service.api.chat import process_websocket_messages
+from serviceshared.database import api_tx
+from serviceshared.deleteconversation import delete_conversation
 from serviceshared.util.coerce import string
 
 def get_ttl_hash(seconds: int = 10) -> int:
@@ -322,9 +324,10 @@ async def post_skip_by_uuid(
             reason=req.report_reason,
             source='member report',
             violations=claimed_violations(req.report_reason),
+            should_delete_conversation=req.delete_conversation,
         )
     else:
-        await skip(person_uuid, prospect_uuid)
+        await skip(person_uuid, prospect_uuid, req.delete_conversation)
 
     return None
 
@@ -358,6 +361,15 @@ async def post_unskip_by_uuid(
 ) -> object:
     await person.post_unskip_by_uuid(s, prospect_uuid)
     return None
+
+@app.post('/delete-conversation/by-uuid/{prospect_uuid}')
+async def post_delete_conversation_by_uuid(
+    prospect_uuid: str,
+    s: t.SessionInfo = Depends(session()),
+) -> None:
+    async with api_tx('READ COMMITTED') as tx:
+        await delete_conversation(
+            tx, string(s.person_uuid, 'person_uuid'), prospect_uuid)
 
 @app.get('/compare-personalities/{prospect_person_id:int}/{topic}')
 async def get_compare_personalities(

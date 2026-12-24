@@ -74,51 +74,6 @@ EOF
   sleep 1
 }
 
-# Fetches a single page of a conversation and returns the raw (newline-delimited
-# JSON) response, so callers can assert on any stanza, including read receipts.
-get_conversation () {
-  local userUuid=$1
-  local userToken=$2
-  local otherPersonUuid=$3
-  local queryId=$(next_query_id)
-
-  chat_auth "$userUuid" "$userToken"
-  sleep 1
-  curl -sX GET http://localhost:3001/pop > /dev/null
-  sleep 0.5
-
-  read -r -d '' query <<EOF || true
-{
-  "iq": {
-    "@type": "set",
-    "@id": "${queryId}",
-    "query": {
-      "@xmlns": "urn:xmpp:mam:2",
-      "@queryid": "${queryId}",
-      "x": {
-        "@xmlns": "jabber:x:data",
-        "@type": "submit",
-        "field": [
-          { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
-          { "@var": "with", "value": "${otherPersonUuid}@duolicious.app" }
-        ]
-      },
-      "set": {
-        "@xmlns": "http://jabber/protocol/rsm",
-        "max": "50",
-        "before": ""
-      }
-    }
-  }
-}
-EOF
-
-  curl -X POST http://localhost:3001/send -H "Content-Type: application/json" -d "$query"
-  sleep 0.5
-
-  curl -sX GET http://localhost:3001/pop
-}
-
 # Counts read-receipt stanzas in a conversation response, optionally filtering by
 # the sender (reader) and recipient (viewer) JIDs.
 count_read_receipts () {

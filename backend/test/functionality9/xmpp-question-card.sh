@@ -43,140 +43,14 @@ question_id=10
 question_text=$(q "select question from question where id = ${question_id}")
 question_topic=$(q "select topic from question where id = ${question_id}")
 
-query_id () {
-  local _query_id=$(cat /tmp/duo_query_id 2> /dev/null)
-
-  if [[ -z "$_query_id" ]]
-  then
-    echo 0
-  else
-    echo "$_query_id"
-  fi
-}
-
-next_query_id () {
-  local _next_query_id=$(( "$(query_id)" + 1 ))
-
-  printf "%s" "$_next_query_id" > /tmp/duo_query_id
-  printf "%s" "$_next_query_id"
-}
-
-# Like setup.sh's chat_auth, but on a named harness connection so both users
-# can be online at once.
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -sX POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-}
-
 pop_connection () {
   local connectionId=$1
   curl -sX GET "http://localhost:3001/pop?id=${connectionId}"
 }
 
-# Send a chat message on a named connection, optionally with a @question_id.
-send_message_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local toUuid=$3
-  local body=$4
-  local questionId=${5:-}
-
-  local questionAttr=""
-  if [[ -n "$questionId" ]]
-  then
-    questionAttr="\"@question_id\": \"${questionId}\","
-  fi
-
-  read -r -d '' payload <<EOF || true
-{
-  "message": {
-    "@type": "chat",
-    "@from": "${fromUuid}@duolicious.app",
-    "@to": "${toUuid}@duolicious.app",
-    "@id": "id-$(next_query_id)",
-    "@xmlns": "jabber:client",
-    ${questionAttr}
-    "body": "${body}",
-    "request": {
-      "@xmlns": "urn:xmpp:receipts"
-    }
-  }
-}
-EOF
-
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" -d "$payload"
-  sleep 2
-}
-
-# Fetch a single page of a conversation on a named connection and return the
-# raw (newline-delimited JSON) response.
-get_conversation_as () {
-  local connectionId=$1
-  local otherPersonUuid=$2
-  local queryId=$(next_query_id)
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-  sleep 0.5
-
-  read -r -d '' query <<EOF || true
-{
-  "iq": {
-    "@type": "set",
-    "@id": "${queryId}",
-    "query": {
-      "@xmlns": "urn:xmpp:mam:2",
-      "@queryid": "${queryId}",
-      "x": {
-        "@xmlns": "jabber:x:data",
-        "@type": "submit",
-        "field": [
-          { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
-          { "@var": "with", "value": "${otherPersonUuid}@duolicious.app" }
-        ]
-      },
-      "set": {
-        "@xmlns": "http://jabber/protocol/rsm",
-        "max": "50",
-        "before": ""
-      }
-    }
-  }
-}
-EOF
-
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" -d "$query"
-  sleep 0.5
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}"
+send_question_card_as () {
+  send_as "$1" "$(
+    chat_message_json "$2" "$3" "$4" | jq '.message["@question_id"] = "'"$5"'"')"
 }
 
 # Extract an attribute of the MAM message with the given body. Prints the
@@ -218,7 +92,7 @@ chat_auth_as user2 "$user2uuid" "$user2token"
 echo "A quiz-card reply is stored with its question_id on both archive copies"
 
 body1="replying to your quiz card"
-send_message_as user1 "$user1uuid" "$user2uuid" "$body1" "$question_id"
+send_question_card_as user1 "$user1uuid" "$user2uuid" "$body1" "$question_id"
 
 [[ "$(q "select question_id from mam_message where person_id = ${user1id}")" == "$question_id" ]] \
   || { echo "Expected question_id on the sender's copy"; exit 1; }
@@ -340,13 +214,13 @@ q "delete from mam_message"
 q "delete from intro_hash"
 
 body2="a reply with a nonexistent question"
-send_message_as user1 "$user1uuid" "$user2uuid" "$body2" "32000"
+send_question_card_as user1 "$user1uuid" "$user2uuid" "$body2" "32000"
 
 body3="a reply with a zero question"
-send_message_as user1 "$user1uuid" "$user2uuid" "$body3" "0"
+send_question_card_as user1 "$user1uuid" "$user2uuid" "$body3" "0"
 
 body4="a reply with a junk question"
-send_message_as user1 "$user1uuid" "$user2uuid" "$body4" "junk"
+send_question_card_as user1 "$user1uuid" "$user2uuid" "$body4" "junk"
 
 [[ "$(q "select count(*) from mam_message where question_id is not null")" -eq 0 ]] \
   || { echo "Expected no question_id to be stored for invalid references"; exit 1; }

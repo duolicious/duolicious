@@ -12,8 +12,9 @@ from service.api.searchfilters import (
 )
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
+from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
-    LSERVER,
     format_datetime,
     format_timestamp,
     redis_publish_many,
@@ -77,6 +78,8 @@ WITH viewer AS (
         inbox
     WHERE
         luser = %(username)s::text
+    AND
+        timestamp > deleted_up_to
     {entry_predicate}
 ), conversation AS (
     SELECT
@@ -362,23 +365,7 @@ SELECT 1
 """
 
 
-Q_SET_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = %(reaction)s,
-        reaction_target_mam_id = %(reaction_target_mam_id)s,
-        reaction_body = %(reaction_body)s,
-        box = 'chats',
-        timestamp = %(timestamp)s,
-        unread_count = 0,
-        -- Reacting counts as replying, so the conversation is no longer an
-        -- intro and mustn't stay hidden.
-        hidden = FALSE
-    WHERE
-        luser = %(reactor_username)s
-    AND
-        remote_bare_jid = %(partner_jid)s
-)
+Q_SET_INBOX_REACTION = """
 UPDATE inbox SET
     reaction = %(reaction)s,
     reaction_target_mam_id = %(reaction_target_mam_id)s,
@@ -386,16 +373,30 @@ UPDATE inbox SET
     box = 'chats',
     timestamp = %(timestamp)s,
     unread_count = CASE
+        WHEN luser = %(reactor_username)s
+        THEN 0
         WHEN reaction_target_mam_id = %(reaction_target_mam_id)s
         THEN GREATEST(COALESCE(unread_count, 0), 1)
         ELSE COALESCE(unread_count, 0) + 1
-    END
-WHERE
-    %(deliver_to_recipient)s::BOOLEAN
+    END,
+    -- Reacting counts as replying, so the conversation is no longer an
+    -- intro and mustn't stay hidden.
+    hidden = hidden AND luser != %(reactor_username)s
+WHERE (
+        luser = %(reactor_username)s
+    AND
+        remote_bare_jid = %(partner_jid)s
+    OR
+        %(deliver_to_recipient)s::BOOLEAN
+    AND
+        luser = %(partner_username)s
+    AND
+        remote_bare_jid = %(reactor_jid)s
+)
 AND
-    luser = %(partner_username)s
-AND
-    remote_bare_jid = %(reactor_jid)s
+    %(reaction_target_mam_id)s::BIGINT >> 8 > deleted_up_to
+RETURNING
+    luser
 """
 
 
@@ -436,17 +437,16 @@ SELECT
 """
 
 
-Q_IS_HIDDEN = """
+Q_INBOX_FLAGS = """
 SELECT
-    1
+    hidden,
+    timestamp <= deleted_up_to AS deleted
 FROM
     inbox
 WHERE
     luser = %(luser)s
 AND
     remote_bare_jid = %(remote_bare_jid)s
-AND
-    hidden
 """
 
 
@@ -506,13 +506,18 @@ def _composed_body(body: str, reaction: str | None, reaction_body: str | None) -
     return reaction_inbox_body(reaction, gif_aware_body(reaction_body))
 
 
-async def fetch_is_hidden(viewer_username: str, prospect_username: str) -> bool:
+async def fetch_inbox_flag(
+    viewer_username: str,
+    prospect_username: str,
+    flag: Literal['hidden', 'deleted'],
+) -> bool:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_IS_HIDDEN, dict(
+        await tx.execute(Q_INBOX_FLAGS, dict(
             luser=viewer_username,
             remote_bare_jid=f'{prospect_username}@{LSERVER}',
         ))
-        return await tx.fetchone() is not None
+        row = await tx.fetchone()
+        return bool(row and row[flag])
 
 
 # The wire shape itself is defined beside the stanzas that carry it
@@ -650,7 +655,7 @@ async def set_inbox_reaction(
     target_body: str,
     timestamp: int,
     deliver_to_recipient: bool,
-) -> None:
+) -> set[str]:
     await tx.execute(
         Q_SET_INBOX_REACTION,
         dict(
@@ -665,6 +670,8 @@ async def set_inbox_reaction(
             deliver_to_recipient=deliver_to_recipient,
         ),
     )
+
+    return {row['luser'] for row in await tx.fetchall()}
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,10 @@ import {
 } from 'react';
 import { japi } from '../api/api';
 import { listen, notify, lastEvent } from '../events/events';
-import { setConversationArchived } from '../chat/application-layer';
+import {
+  removeConversation,
+  setConversationArchived,
+} from '../chat/application-layer';
 import * as _ from 'lodash';
 
 type SkippedNetworkState
@@ -125,10 +128,28 @@ const setSkipped = (
   );
 };
 
+const deleteConversation = async (personUuid: string): Promise<boolean> => {
+  const response = await japi(
+    'post',
+    `/delete-conversation/by-uuid/${personUuid}`,
+    undefined,
+    { maxRetries: 0 },
+  );
+
+  if (response.ok) {
+    removeConversation({ personUuid });
+  }
+
+  return response.ok;
+};
+
 const postSkipped = async (
   personUuid: string,
   isSkipped: boolean,
-  reportReason?: string,
+  { reportReason, alsoDelete = false }: {
+    reportReason?: string
+    alsoDelete?: boolean
+  } = {},
 ): Promise<boolean> => {
   const endpoint = (
     isSkipped ?
@@ -136,17 +157,25 @@ const postSkipped = async (
     `/unskip/by-uuid/${personUuid}`);
 
   const payload =
-    (isSkipped && reportReason) ?
-    { report_reason: reportReason } :
+    isSkipped ?
+    { report_reason: reportReason, delete_conversation: alsoDelete } :
     undefined;
 
   setSkipped(personUuid, { networkState: 'posting' });
 
-  const response = await japi('post', endpoint, payload);
+  const response = await japi(
+    'post', endpoint, payload, alsoDelete ? { maxRetries: 0 } : undefined);
 
   if (!response.ok) {
     setSkipped(personUuid, { networkState: 'settled' });
     return false;
+  }
+
+  if (alsoDelete) {
+    removeConversation({
+      personUuid,
+      justSkipped: reportReason ? 'reported' : 'skipped',
+    });
   }
 
   setSkipped(
@@ -167,6 +196,7 @@ const getIsSkipped = (personUuid: string | null | undefined) =>
   lastState(personUuid).isSkipped;
 
 export {
+  deleteConversation,
   getIsSkipped,
   postSkipped,
   useSkipped,

@@ -1932,6 +1932,7 @@ CREATE TABLE IF NOT EXISTS inbox (
     reaction_body TEXT,
     hidden BOOLEAN                   NOT NULL DEFAULT FALSE,
     intro_score REAL,
+    deleted_up_to BIGINT             NOT NULL DEFAULT 0,
     PRIMARY KEY(luser, remote_bare_jid)
 );
 

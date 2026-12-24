@@ -11,8 +11,8 @@ theirs, and seeds the client's answer store).
 from dataclasses import dataclass
 from serviceshared.database import Tx, api_tx
 from service.api.qanda import ANSWER_VISIBLE_TO_OTHERS
+from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
-    LSERVER,
     fetch_has_gold,
     format_datetime,
     format_timestamp,
@@ -98,6 +98,17 @@ WITH page AS (
         %(before_id)s,
         9223372036854775807
     )
+    AND
+        mam_message.id >= (
+            SELECT
+                COALESCE(max(deleted_up_to) + 1, 0) << 8
+            FROM
+                inbox
+            WHERE
+                luser = %(from_username)s::TEXT
+            AND
+                remote_bare_jid = %(to_jid)s
+        )
     ORDER BY
         mam_message.id DESC
     LIMIT
@@ -223,6 +234,7 @@ async def _get_conversation(
     params = dict(
         from_username=from_username,
         to_username=to_username,
+        to_jid=f'{to_username}@{LSERVER}',
         before_id=before_id,
         max=query.max,
     )

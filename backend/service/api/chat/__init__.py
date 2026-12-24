@@ -19,7 +19,7 @@ from service.api.chat.notifications import (
 )
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
-    fetch_is_hidden,
+    fetch_inbox_flag,
     get_inbox_entry,
     get_inbox_snapshot,
     mark_displayed,
@@ -410,7 +410,7 @@ async def _handle_reaction(
             )
         ])
 
-    if deliver_to_partner and stored.is_new_visible_reaction:
+    if stored.partner_inbox_updated and stored.is_new_visible_reaction:
         enqueue_notification_due(partner_id, 'chat')
         await send_reaction_notifications(
             from_id=from_id,
@@ -633,15 +633,21 @@ async def process_text(
     sent_at_stamp = format_timestamp(sent_at_microseconds)
 
     hidden = is_intro and (
-        await fetch_is_hidden(
+        await fetch_inbox_flag(
             viewer_username=to_username,
-            prospect_username=from_username) or
+            prospect_username=from_username,
+            flag='hidden') or
         await asyncio.to_thread(is_rude, maybe_message.body))
 
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)
         if is_intro and not hidden
         else None)
+
+    is_restarting_deleted = not is_intro and await fetch_inbox_flag(
+        viewer_username=from_username,
+        prospect_username=to_username,
+        flag='deleted')
 
     async def store_audio_and_notify() -> None:
         if \
@@ -732,6 +738,11 @@ async def process_text(
                 immediate_data=immediate_data,
                 has_subscribers=to_has_subscribers,
             )
+
+        if is_restarting_deleted:
+            await _publish_inbox_entry(
+                viewer_username=from_username,
+                prospect_username=to_username)
 
         await redis_publish_many(connection_uuid, [response])
 

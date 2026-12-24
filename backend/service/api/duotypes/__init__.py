@@ -830,6 +830,7 @@ class PostSkip(BaseModel):
         min_length=1,
         max_length=10000,
     )
+    delete_conversation: bool = False
 
     @field_validator('report_reason', mode='before')
     @classmethod
