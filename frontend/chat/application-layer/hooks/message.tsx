@@ -24,20 +24,20 @@ type UseMessage =
   | { status: 'not unique', message: Message, usedCount: number }
   | { status: Exclude<MessageStatus, 'not unique'>, message: Message };
 
-const eventKey = (messageId: string) => {
+const messageEventKey = (messageId: string) => {
   return `use-message-${messageId}`;
 };
 
 const notifyMessage = (message: UseMessage) => {
-  notify<UseMessage>(eventKey(message.message.id), message);
+  notify<UseMessage>(messageEventKey(message.message.id), message);
 };
 
 const getMessage = (messageId: string) => {
-  return lastEvent<UseMessage>(eventKey(messageId)) ?? null;
+  return lastEvent<UseMessage>(messageEventKey(messageId)) ?? null;
 };
 
 const useMessage = (messageId: string): UseMessage | null => {
-  const key = eventKey(messageId);
+  const key = messageEventKey(messageId);
 
   const [message, setMessage] = useState<UseMessage | null>(lastEvent(key) ?? null);
 
@@ -177,6 +177,7 @@ const onReceiveMessageAndNotify: typeof onReceiveMessage = (
 export {
   fetchConversationAndNotify,
   getMessage,
+  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
   useMessage,
