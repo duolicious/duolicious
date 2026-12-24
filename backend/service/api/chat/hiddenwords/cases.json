@@ -1,0 +1,38 @@
+{
+  "matches whole words, whatever their case": [
+    { "message": "Add me on TELEGRAM!", "words": ["Telegram"], "found": "telegram" },
+    { "message": "telegram", "words": ["telegram"], "found": "telegram" },
+    { "message": "My name’s (telegram).", "words": ["telegram"], "found": "telegram" },
+    { "message": "I love telegrams", "words": ["telegram"], "found": null },
+    { "message": "What a classic", "words": ["ass"], "found": null },
+    { "message": "Peut-être déjà-vu", "words": ["deja", "tre"], "found": null },
+    { "message": "यह कला है", "words": ["कल"], "found": null }
+  ],
+  "matches phrases": [
+    { "message": "Your  sugar\ndaddy is here", "words": ["sugar daddy"], "found": "sugar daddy" },
+    { "message": "Sugar, daddy?", "words": ["sugar daddy"], "found": null }
+  ],
+  "matches words with symbols": [
+    { "message": "Must be 18+", "words": ["18+"], "found": "18+" },
+    { "message": "I’m 18", "words": ["18+"], "found": null },
+    { "message": "https://t.me/someone", "words": ["t.me"], "found": "t.me" },
+    { "message": "Make $$$$ fast", "words": ["$$$"], "found": "$$$" },
+    { "message": "Hey🍆there", "words": ["🍆"], "found": "🍆" },
+    { "message": "Don't reply", "words": ["don’t"], "found": "don't" }
+  ],
+  "matches words in languages without spaces": [
+    { "message": "加我微信吧", "words": ["微信"], "found": "微信" },
+    { "message": "私のtelegramです", "words": ["telegram"], "found": "telegram" },
+    { "message": "텔레그램으로 와", "words": ["텔레그램"], "found": "텔레그램" }
+  ],
+  "sees through fancy letters": [
+    { "message": "Join my 𝓽𝓮𝓵𝓮𝓰𝓻𝓪𝓶", "words": ["telegram"], "found": "telegram" }
+  ],
+  "finds the first of several words": [
+    { "message": "Buy crypto on telegram", "words": ["forex", "telegram", "crypto"], "found": "telegram" }
+  ],
+  "finds nothing without hidden words": [
+    { "message": "", "words": [], "found": null },
+    { "message": "Hello", "words": [], "found": null }
+  ]
+}

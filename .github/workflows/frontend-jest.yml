@@ -5,12 +5,14 @@ on:
       - main
     paths:
       - frontend/**
+      - backend/service/api/chat/hiddenwords/**
       - backend/service/api/person/urlslug/**
       - Makefile
       - .github/workflows/frontend-jest.yml
   pull_request:
     paths:
       - frontend/**
+      - backend/service/api/chat/hiddenwords/**
       - backend/service/api/person/urlslug/**
       - Makefile
       - .github/workflows/frontend-jest.yml

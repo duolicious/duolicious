@@ -410,6 +410,7 @@ CREATE TABLE IF NOT EXISTS person (
 
     -- Inbox Settings
     hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE,
+    hidden_words TEXT[] NOT NULL DEFAULT '{}',
 
     -- Privacy Settings
     show_my_location_id SMALLINT REFERENCES yes_country_only_no(id) NOT NULL DEFAULT 1,

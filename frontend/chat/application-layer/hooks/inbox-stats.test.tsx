@@ -17,7 +17,11 @@ jest.mock('../../../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 
-const intro = (personUuid: string, isRude: boolean): Conversation => ({
+const intro = (
+  personUuid: string,
+  lastMessage: string,
+  isRude: boolean,
+): Conversation => ({
   personUuid,
   urlSlug: null,
   name: personUuid,
@@ -25,7 +29,7 @@ const intro = (personUuid: string, isRude: boolean): Conversation => ({
   matchScore: 0,
   photoUuid: null,
   photoBlurhash: null,
-  lastMessage: 'hi',
+  lastMessage,
   lastMessageRead: false,
   lastMessageTimestamp: new Date(),
   isAvailableUser: true,
@@ -39,7 +43,11 @@ const intro = (personUuid: string, isRude: boolean): Conversation => ({
 const inbox: Inbox = {
   chats: { conversations: [], conversationsMap: {} },
   intros: {
-    conversations: [intro('rude', true), intro('polite', false)],
+    conversations: [
+      intro('rude', 'You’re dumb', true),
+      intro('spam', 'Add me on Telegram', false),
+      intro('polite', 'How was your weekend?', false),
+    ],
     conversationsMap: {},
   },
   archive: { conversations: [], conversationsMap: {} },
@@ -50,7 +58,7 @@ let renderer: ReturnType<typeof create>;
 
 afterEach(() => act(() => renderer.unmount()));
 
-it('counts unread rude intros only while they aren’t hidden', () => {
+it('counts unread intros only while they aren’t hidden', () => {
   let numUnread: number | undefined;
 
   const Badge = () => {
@@ -62,11 +70,22 @@ it('counts unread rude intros only while they aren’t hidden', () => {
   expect(numUnread).toBeUndefined();
 
   act(() => notify<Inbox>('inbox', inbox));
-  expect(numUnread).toBe(1);
+  expect(numUnread).toBe(2);
 
   act(() => notify(
     'chat-ws-receive',
-    { duo_inbox_settings: { hide_rude_intros: false } },
+    { duo_inbox_settings: { hide_rude_intros: false, hidden_words: [] } },
+  ));
+  expect(numUnread).toBe(3);
+
+  act(() => notify(
+    'chat-ws-receive',
+    {
+      duo_inbox_settings: {
+        hide_rude_intros: false,
+        hidden_words: ['telegram'],
+      },
+    },
   ));
   expect(numUnread).toBe(2);
 });
