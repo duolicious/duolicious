@@ -1,7 +1,7 @@
 import logging
 
 from serviceshared.batcher import Batcher
-from serviceshared.constants import LAST_ONLINE_DEFAULT_SECONDS
+from serviceshared.constants import LAST_ONLINE_DEFAULT_SECONDS, LSERVER
 from serviceshared.database import Row, Tx, api_tx, row_str
 from service.api.searchfilters import (
     Q_SEARCH_PARAMETERS_BY_UUID,
@@ -13,7 +13,6 @@ from service.api.searchfilters import (
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
-from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
     format_datetime,
     format_timestamp,
