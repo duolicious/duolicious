@@ -102,26 +102,12 @@ type ConversationProspectResponse = {
 };
 
 const firstMamId = (messageIds: string[] | null): string => {
-  if (!messageIds) {
-    return ''
-  }
+  for (const id of messageIds ?? []) {
+    const message = getMessage(id)?.message;
 
-  if (!messageIds.length) {
-    return ''
-  }
-
-  const firstMessageId = messageIds[0];
-
-  const message = getMessage(firstMessageId);
-
-  if (!message) {
-    return '';
-  }
-
-  if (message.message.type === 'chat-text') {
-    return message.message.mamId ?? '';
-  } else if (message.message.type === 'chat-audio') {
-    return message.message.mamId ?? '';
+    if (message && message.type !== 'typing' && message.mamId) {
+      return message.mamId;
+    }
   }
 
   return '';
