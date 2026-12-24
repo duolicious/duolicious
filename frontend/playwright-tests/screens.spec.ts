@@ -302,9 +302,11 @@ test('skipping someone keeps a conversation open above their profile', async ({ 
 
   try {
     await page.goto('/inbox');
-    await tap(page, 'Cameron');
-    await page.getByRole('link', { name: 'Cameron' }).click();
+    await tap(page, 'Chats');
+    await tap(page, 'Emery');
+    await page.getByRole('link', { name: 'Emery' }).click();
     await page.getByRole('link', { name: 'Blake' }).click();
+    await shown(page, 'Engineer');
     await page.getByLabel('Message').click();
     await tap(page, '\uf2d4');
     await tap(page, 'Skip');
