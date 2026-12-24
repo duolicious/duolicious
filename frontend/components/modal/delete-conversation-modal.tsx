@@ -34,6 +34,7 @@ const DeleteConversationModal = () => {
 
       setData(data);
       setAlsoSkip(true);
+      setIsLoading(false);
       setIsVisible(true);
     },
   ), []);
@@ -57,11 +58,11 @@ const DeleteConversationModal = () => {
     const ok = willSkip
       ? await postSkipped(data.personUuid, true, { alsoDelete: true })
       : await deleteConversation(data.personUuid);
-    setIsLoading(false);
 
     if (ok) {
       setIsVisible(false);
     } else {
+      setIsLoading(false);
       notify<React.FC>('toast', SomethingWentWrongToast);
     }
   };
