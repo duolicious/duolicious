@@ -41,9 +41,9 @@ import {
 import {
   fetchConversationAndNotify,
   getMessage,
+  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
-  useMessage,
 } from '../../chat/application-layer/hooks/message'
 import { useConversation } from '../../chat/application-layer/hooks/conversation';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
@@ -60,7 +60,7 @@ import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-an
 import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { openDeleteConversationModal } from '../modal/delete-conversation-modal';
-import { listen, notify } from '../../events/events';
+import { listen, notify, useDerivedEvent } from '../../events/events';
 import { ImageBackground } from 'expo-image';
 import { isMutualConversation, maybeRequestReview } from '../../store-review/store-review';
 import { maybeShowSatisfactionSurvey } from '../modal/satisfaction-survey-modal';
@@ -501,11 +501,12 @@ const useOfferNotificationsOnReceivedMessage = (
   }, [isFocused, hasReceivedMessage, name]);
 };
 
-const useHasSentMessage = (messageIds: string[] | null): boolean => {
-  useMessage(_.last(messageIds) ?? '');
-
-  return (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent');
-};
+const useHasSentMessage = (messageIds: string[] | null): boolean =>
+  useDerivedEvent(
+    messageEventKey(_.last(messageIds) ?? ''),
+    () => (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent'),
+    [messageIds],
+  );
 
 const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
 

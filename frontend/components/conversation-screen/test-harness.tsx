@@ -33,7 +33,7 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
 
   return {
     getMessage,
-    useMessage: getMessage,
+    messageEventKey: (id: string) => id,
     fetchConversationAndNotify: async (personUuid: string, beforeId = '') =>
       (await mockChat.history[personUuid + beforeId]) ?? [],
     onReceiveMessageAndNotify: (callback: typeof mockChat.receive) => {
