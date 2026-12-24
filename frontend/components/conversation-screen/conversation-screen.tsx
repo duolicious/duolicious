@@ -508,7 +508,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isOnline, setIsOnline] = useState(false);
 
   const [messageIds, setMessageIds] = useState<string[] | null>(null);
-  const hasFetchedAll = useRef(false);
+  const oldestMessageId = useRef<string>(undefined);
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -747,7 +747,11 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [messageIds]);
 
   const maybeLoadNextPage = useCallback(async () => {
-    if (hasFetchedAll.current || !personUuid) {
+    if (
+      !personUuid ||
+      !messageIds?.length ||
+      messageIds[0] === oldestMessageId.current
+    ) {
       return;
     }
 
@@ -763,14 +767,19 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     isFetchingNextPage.current = false;
 
-    if (fetchedMessageIds !== 'timeout') {
+    if (
+      fetchedMessageIds !== 'timeout' &&
+      messageIdsRef.current?.[0] === messageIds[0]
+    ) {
       // Prevents the list from moving up to the newly added speech bubbles and
       // triggering another fetch
       if (listRef.current) listRef.current.scrollTo({ y: 2, animated: false });
 
-      setMessageIds([...(fetchedMessageIds ?? []), ...(messageIds ?? [])]);
+      setMessageIds((current) => current?.[0] === messageIds[0] ?
+        [...fetchedMessageIds, ...current] :
+        current);
 
-      hasFetchedAll.current = !(fetchedMessageIds && fetchedMessageIds.length);
+      if (!fetchedMessageIds.length) oldestMessageId.current = messageIds[0];
     }
   }, [messageIds]);
 
