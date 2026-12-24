@@ -3,6 +3,7 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { RED } from '../../constants/constants';
 import { listen } from '../../events/events';
 import { postSkipped } from '../../hide-and-block/hide-and-block';
 import { TextFormModal } from './text-form-modal';
@@ -54,7 +55,7 @@ const ReportModal = () => {
         `Please include as much detail as possible. We won’t tell ` +
         `${data.name} you reported them.`
       }
-      submitColor="#e91010"
+      submitColor={RED}
       onClose={close}
       onSubmit={submitReport}
     />

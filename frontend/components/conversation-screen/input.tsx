@@ -66,6 +66,7 @@ import {
 } from './quote';
 import { Tooltip } from '../tooltip';
 import { useAppTheme } from '../../app-theme/app-theme';
+import { RED } from '../../constants/constants';
 import { HoverCircle, hoverTransition, useHover } from '../hover';
 
 type KeyPressEvent = {
@@ -1027,7 +1028,7 @@ const styles = StyleSheet.create({
   },
   cancelMicrophoneStyle: {
     fontSize: 28,
-    color: 'crimson',
+    color: RED,
   },
 });
 

@@ -1,5 +1,6 @@
 import { Component, ReactNode } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { RED } from '../constants/constants';
 
 /** How many times the boundary will call `onError` before giving up. */
 const MAX_RETRIES = 3;
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
   text: {
     textAlign: 'center',
     fontSize: 16,
-    color: 'red',
+    color: RED,
   },
 });
 

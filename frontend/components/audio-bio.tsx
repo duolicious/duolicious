@@ -27,6 +27,7 @@ import {
   AUDIO_URL,
 } from '../env/env';
 import { useAppTheme } from '../app-theme/app-theme';
+import { RED } from '../constants/constants';
 
 const recordingOptions: RecordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
@@ -345,7 +346,7 @@ const AudioBio = ({
             }}
             style={{
               fontSize: 52,
-              color: 'crimson',
+              color: RED,
               opacity: recordButtonEnabled ? 1 : 0.2,
             }}
             name={playingState === 'Recording' ? 'stop-circle' : 'mic'}

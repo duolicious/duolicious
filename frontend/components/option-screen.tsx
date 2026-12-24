@@ -125,6 +125,7 @@ import {
   type OptionScreenPayload,
 } from '../navigation/option-screen-store';
 import { INVITE_URL } from '../env/env';
+import { RED } from '../constants/constants';
 
 type InputProps<T extends OptionGroupInputs> = {
   input: T,
@@ -134,7 +135,6 @@ type InputProps<T extends OptionGroupInputs> = {
   title: string,
   showSkipButton: boolean
   color: string
-  theme?: 'dark' | 'light'
 };
 
 type SubmitHandle = { submit: () => void; skip?: () => void };
@@ -650,7 +650,7 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
           style={{
             marginTop: 5,
             textAlign: 'center',
-            color: 'red',
+            color: RED,
             opacity: isInvalid ? 1 : 0,
           }}
         >
@@ -724,7 +724,7 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
         aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
-          color: props.theme === 'light' ? 'red' : 'white',
+          color: RED,
           opacity: isInvalid ? 1 : 0,
         }}
       >
@@ -1119,7 +1119,7 @@ const VerificationChecker = forwardRef((props: InputProps<OptionGroupVerificatio
                 <Ionicons
                   style={{
                     fontSize: 55,
-                    color: "#d10909",
+                    color: RED,
                   }}
                   name="close-circle"
                 />
