@@ -357,7 +357,7 @@ for (const theme of ['light', 'dark']) {
     await expect(page.getByText('Knew you’d be like this')).toHaveCount(0);
     await tap(page, 'Delete');
     await tap(page, 'Delete and skip');
-    await shown(page, hasInboxPanel ? 'You skipped Quinn, so they' : 'Conversation deleted, Quinn skipped');
+    await shown(page, hasInboxPanel ? 'You skipped Quinn, so they' : 'Conversation deleted');
     await page.goto(chat);
     await shown(page, 'This is the start of your conversation with Quinn');
 

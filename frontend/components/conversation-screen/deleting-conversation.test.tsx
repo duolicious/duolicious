@@ -66,8 +66,7 @@ describe('deleting a conversation that’s open', () => {
 
     await act(() => postSkipped('kai', true, { reportReason: 'rude', alsoDelete: true }));
 
-    expect(mockNotifyIconToast.mock.calls)
-      .toEqual([['Conversation deleted, Kai reported']]);
+    expect(mockNotifyIconToast.mock.calls).toEqual([['Conversation deleted']]);
     expect(navigation.popToTop).toHaveBeenCalledTimes(1);
   });
 

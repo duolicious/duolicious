@@ -873,15 +873,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         setJustSkipped(deleted.justSkipped ?? null);
       } else if (navigation.isFocused()) {
         notifyIconToast(
-          name && deleted.justSkipped
-            ? `Conversation deleted, ${name} ${deleted.justSkipped}`
-            : 'Conversation deleted',
+          'Conversation deleted',
           (color) => <Trash2 stroke={color} height={20} width={20} />,
         );
         navigation.popToTop();
       }
     },
-  ), [personUuid, name, showInboxPanel, navigation, clearDraft]);
+  ), [personUuid, showInboxPanel, navigation, clearDraft]);
 
   const onPostSkip = useCallback((wasReported: boolean) => {
     if (showInboxPanel) {
