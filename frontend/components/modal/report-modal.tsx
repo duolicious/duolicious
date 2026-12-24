@@ -6,6 +6,7 @@ import {
 import { RED } from '../../constants/constants';
 import { listen } from '../../events/events';
 import { postSkipped } from '../../hide-and-block/hide-and-block';
+import { CheckBoxWithDescription } from '../check-box';
 import { TextFormModal } from './text-form-modal';
 import { SOMETHING_WENT_WRONG } from '../toast';
 
@@ -13,6 +14,7 @@ type ReportModalInitialData = {
   name: string
   personUuid: string
   context: string
+  canDeleteConversation?: boolean
 };
 
 const ReportModal = () => {
@@ -22,6 +24,7 @@ const ReportModal = () => {
     context: '',
   });
   const [isVisible, setIsVisible] = useState(false);
+  const [alsoDelete, setAlsoDelete] = useState(false);
 
   const close = useCallback(() => setIsVisible(false), []);
 
@@ -29,17 +32,21 @@ const ReportModal = () => {
     const ok = await postSkipped(
       data.personUuid,
       true,
-      `${data.context.slice(0, 7999)}\n${reportText}`,
+      {
+        reportReason: `${data.context.slice(0, 7999)}\n${reportText}`,
+        alsoDelete,
+      },
     );
 
     return ok ? undefined : SOMETHING_WENT_WRONG;
-  }, [data]);
+  }, [data, alsoDelete]);
 
   const openReportModal = useCallback((data: ReportModalInitialData) => {
     if (!data.name) return;
     if (!data.context) return;
 
     setData(data);
+    setAlsoDelete(false);
     setIsVisible(true);
   }, []);
 
@@ -58,7 +65,16 @@ const ReportModal = () => {
       submitColor={RED}
       onClose={close}
       onSubmit={submitReport}
-    />
+    >
+      {data.canDeleteConversation &&
+        <CheckBoxWithDescription
+          title="Delete the conversation too"
+          description="Our moderators will still get the messages"
+          value={alsoDelete}
+          onValueChange={setAlsoDelete}
+        />
+      }
+    </TextFormModal>
   );
 }
 

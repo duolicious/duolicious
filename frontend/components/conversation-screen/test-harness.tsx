@@ -33,7 +33,7 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
 
   return {
     getMessage,
-    useMessage: getMessage,
+    messageEventKey: (id: string) => id,
     fetchConversationAndNotify: async (personUuid: string, beforeId = '') =>
       (await mockChat.history[personUuid + beforeId]) ?? [],
     onReceiveMessageAndNotify: (callback: typeof mockChat.receive) => {
@@ -55,7 +55,7 @@ jest.mock('../../api/api', () => ({
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
   getDraftMessage: async () => 'half-typed',
-  setDraftMessage: async () => undefined,
+  setDraftMessage: jest.fn(async () => undefined),
 }));
 jest.mock('../../kv-storage/session-token', () => ({
   sessionPersonUuid: async () => 'me',

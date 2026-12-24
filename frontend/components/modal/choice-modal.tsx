@@ -1,3 +1,4 @@
+import { ReactNode } from 'react';
 import { View } from 'react-native';
 import { DefaultText } from '../default-text';
 import { DefaultModal } from './default-modal';
@@ -10,25 +11,33 @@ const ChoiceModal = ({
   title,
   message,
   primaryLabel,
+  primaryColor,
+  isPrimaryLoading,
   onPressPrimary,
   secondaryLabel,
   onPressSecondary,
+  children,
 }: {
   visible: boolean
   title: string
   message: string
   primaryLabel: string
+  primaryColor?: string
+  isPrimaryLoading?: boolean
   onPressPrimary: () => void
   secondaryLabel: string
   onPressSecondary: () => void
+  children?: ReactNode
 }) => {
   const { appTheme } = useAppTheme();
+
+  const onDismiss = isPrimaryLoading ? undefined : onPressSecondary;
 
   return (
     <DefaultModal
       transparent={true}
       visible={visible}
-      onRequestClose={onPressSecondary}
+      onRequestClose={onDismiss}
     >
       <View
         style={{
@@ -67,16 +76,21 @@ const ChoiceModal = ({
           >
             {message}
           </DefaultText>
+          {children}
           <ButtonWithCenteredText
             onPress={onPressPrimary}
-            backgroundColor={appTheme.brandColor}
+            backgroundColor={primaryColor ?? appTheme.brandColor}
+            loading={isPrimaryLoading}
             containerStyle={{ marginTop: 10, marginBottom: 0 }}
-            textStyle={{ color: appTheme.primaryColor, fontWeight: '700' }}
+            textStyle={{
+              color: primaryColor ? 'white' : appTheme.primaryColor,
+              fontWeight: '700',
+            }}
           >
             {primaryLabel}
           </ButtonWithCenteredText>
           <ButtonWithCenteredText
-            onPress={onPressSecondary}
+            onPress={onDismiss}
             secondary={true}
             containerStyle={{ marginTop: 0, marginBottom: 0 }}
             textStyle={{ fontWeight: '700' }}
