@@ -294,6 +294,26 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+test('skipping someone keeps a conversation open above their profile', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop');
+
+  const seed = readSeed();
+  const session = await signInPage(page, seed, 'light');
+
+  try {
+    await page.goto('/inbox');
+    await tap(page, 'Cameron');
+    await page.getByRole('link', { name: 'Cameron' }).click();
+    await page.getByRole('link', { name: 'Blake' }).click();
+    await page.getByLabel('Message').click();
+    await tap(page, '\uf2d4');
+    await tap(page, 'Skip');
+    await shown(page, 'You skipped Blake');
+  } finally {
+    await api('POST', `/unskip/by-uuid/${seed.uuids.blake}`, session);
+  }
+});
+
 for (const theme of ['light', 'dark']) {
   test(`sending feedback in the ${theme} theme`, async ({ page }) => {
     await signInPage(page, readSeed(), theme);
