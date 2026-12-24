@@ -511,6 +511,12 @@ const useOfferNotificationsOnReceivedMessage = (
   }, [isFocused, hasReceivedMessage, name]);
 };
 
+const useHasSentMessage = (messageIds: string[] | null): boolean => {
+  useMessage(_.last(messageIds) ?? '');
+
+  return (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent');
+};
+
 const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
 
 const MIN_HIGH_MATCH_PERCENTAGE = 80;
@@ -896,9 +902,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const { isSkipped, isPosting } = useSkipped(personUuid, onPostSkip);
 
-  useMessage(lastMessageId ?? '');
-  const hasSentMessage =
-    messageIds?.some((id) => getMessage(id)?.status === 'sent');
+  const hasSentMessage = useHasSentMessage(messageIds);
 
   const onPressDelete = personUuid && (conversation || hasSentMessage)
     ? () => openDeleteConversationModal({
