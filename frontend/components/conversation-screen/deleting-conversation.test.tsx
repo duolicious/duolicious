@@ -35,7 +35,7 @@ describe('deleting a conversation that’s open', () => {
     await open();
     expect(text()).toMatch(/m1.*m2.*half-typed/);
 
-    await act(() => postSkipped('kai', true, undefined, true));
+    await act(() => postSkipped('kai', true, { alsoDelete: true }));
 
     expect(text()).toMatch(/Conversation deleted.*You skipped Kai/);
     expect(text()).not.toMatch(/m1|m2|composer/);
@@ -55,7 +55,7 @@ describe('deleting a conversation that’s open', () => {
     await open();
     await act(async () => setSkipped('kai', { isSkipped: true }));
 
-    await act(() => postSkipped('kai', true, 'rude', true));
+    await act(() => postSkipped('kai', true, { reportReason: 'rude', alsoDelete: true }));
 
     expect(text()).toMatch(/Conversation deleted.*Thanks for telling us/);
   });
@@ -64,7 +64,7 @@ describe('deleting a conversation that’s open', () => {
     mockChat.hasInboxPanel = false;
     await open();
 
-    await act(() => postSkipped('kai', true, 'rude', true));
+    await act(() => postSkipped('kai', true, { reportReason: 'rude', alsoDelete: true }));
 
     expect(mockNotifyIconToast.mock.calls)
       .toEqual([['Conversation deleted, Kai reported']]);

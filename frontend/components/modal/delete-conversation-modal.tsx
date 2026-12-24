@@ -55,7 +55,7 @@ const DeleteConversationModal = () => {
 
     setIsLoading(true);
     const ok = willSkip
-      ? await postSkipped(data.personUuid, true, undefined, true)
+      ? await postSkipped(data.personUuid, true, { alsoDelete: true })
       : await deleteConversation(data.personUuid);
     setIsLoading(false);
 

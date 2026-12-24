@@ -146,8 +146,10 @@ const deleteConversation = async (personUuid: string): Promise<boolean> => {
 const postSkipped = async (
   personUuid: string,
   isSkipped: boolean,
-  reportReason?: string,
-  alsoDelete: boolean = false,
+  { reportReason, alsoDelete = false }: {
+    reportReason?: string
+    alsoDelete?: boolean
+  } = {},
 ): Promise<boolean> => {
   const endpoint = (
     isSkipped ?

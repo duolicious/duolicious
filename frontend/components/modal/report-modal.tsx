@@ -32,8 +32,10 @@ const ReportModal = () => {
     const ok = await postSkipped(
       data.personUuid,
       true,
-      `${data.context.slice(0, 7999)}\n${reportText}`,
-      alsoDelete,
+      {
+        reportReason: `${data.context.slice(0, 7999)}\n${reportText}`,
+        alsoDelete,
+      },
     );
 
     return ok ? undefined : SOMETHING_WENT_WRONG;
