@@ -399,40 +399,31 @@ RETURNING
 """
 
 
-Q_CLEAR_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL
-    WHERE
+Q_CLEAR_INBOX_REACTION = """
+UPDATE inbox SET
+    reaction = NULL,
+    reaction_target_mam_id = NULL,
+    reaction_body = NULL,
+    unread_count = CASE
+        WHEN luser = %(reactor_username)s
+        THEN unread_count
+        ELSE GREATEST(COALESCE(unread_count, 0) - 1, 0)
+    END
+WHERE (
         luser = %(reactor_username)s
     AND
         remote_bare_jid = %(partner_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
-), update_partner AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL,
-        unread_count = GREATEST(COALESCE(unread_count, 0) - 1, 0)
-    WHERE
+    OR
         %(deliver_to_recipient)s::BOOLEAN
     AND
         luser = %(partner_username)s
     AND
         remote_bare_jid = %(reactor_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
 )
-SELECT
-    EXISTS (SELECT 1 FROM update_reactor) AS reactor_reverted,
-    EXISTS (SELECT 1 FROM update_partner) AS partner_reverted
+AND
+    reaction_target_mam_id = %(reaction_target_mam_id)s
+RETURNING
+    luser
 """
 
 
@@ -673,22 +664,16 @@ async def set_inbox_reaction(
     return {row['luser'] for row in await tx.fetchall()}
 
 
-@dataclass(frozen=True)
-class ClearedInboxReaction:
-    reactor_reverted: bool = False
-    partner_reverted: bool = False
-
-
 async def clear_inbox_reaction(
     tx: Tx,
     reactor_username: str,
     partner_username: str,
     reaction_target_mam_id: int,
     deliver_to_recipient: bool,
-) -> ClearedInboxReaction:
+) -> set[str]:
     """
-    Removes the reaction from each inbox row that still reflects it; the
-    flags say whose rows changed and so need a fresh inbox entry pushed.
+    Removes the reaction from each inbox row that still reflects it, and
+    returns whose rows changed and so need a fresh inbox entry pushed.
     """
     await tx.execute(
         Q_CLEAR_INBOX_REACTION,
@@ -701,12 +686,8 @@ async def clear_inbox_reaction(
             deliver_to_recipient=deliver_to_recipient,
         ),
     )
-    row = await tx.fetchone()
 
-    return ClearedInboxReaction(
-        reactor_reverted=bool(row and row['reactor_reverted']),
-        partner_reverted=bool(row and row['partner_reverted']),
-    )
+    return {row['luser'] for row in await tx.fetchall()}
 
 
 async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversationJob]) -> None:

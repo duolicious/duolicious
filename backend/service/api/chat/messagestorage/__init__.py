@@ -157,7 +157,7 @@ async def store_reaction(
             )
 
         if not emoji:
-            cleared = await clear_inbox_reaction(
+            updated_usernames = await clear_inbox_reaction(
                 tx,
                 reactor_username=reactor_username,
                 partner_username=partner_username,
@@ -166,8 +166,8 @@ async def store_reaction(
             )
             return StoredReaction(
                 is_new_visible_reaction=False,
-                reactor_inbox_updated=cleared.reactor_reverted,
-                partner_inbox_updated=cleared.partner_reverted,
+                reactor_inbox_updated=reactor_username in updated_usernames,
+                partner_inbox_updated=partner_username in updated_usernames,
             )
 
         return StoredReaction(
