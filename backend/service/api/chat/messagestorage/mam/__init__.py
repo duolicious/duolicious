@@ -88,16 +88,15 @@ WITH page AS (
         mam_message.person_id AS viewer_id
     FROM
         mam_message
-    JOIN
-        person
-    ON
-        person.id = mam_message.person_id
     WHERE
-        person.uuid = %(from_username)s
+        mam_message.person_id = (
+            SELECT id FROM person WHERE uuid = %(from_username)s
+        )
     AND
         mam_message.remote_bare_jid = %(to_username)s
-    AND (
-        mam_message.id < %(before_id)s OR %(before_id)s IS NULL
+    AND mam_message.id < COALESCE(
+        %(before_id)s,
+        9223372036854775807
     )
     ORDER BY
         mam_message.id DESC
