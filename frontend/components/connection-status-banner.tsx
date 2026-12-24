@@ -11,6 +11,7 @@ import { listen } from '../events/events';
 import { EV_NETWORK_IS_ONLINE } from '../network/network';
 import { DefaultText } from './default-text';
 import { useLatest } from '../util/use-latest';
+import { RED } from '../constants/constants';
 
 const HIDDEN_POSITION = -500;
 const SLIDE_DURATION = 300;
@@ -24,7 +25,7 @@ const bannerText: Record<Banner, string> = {
 };
 
 const bannerColor: Record<Banner, string> = {
-  'offline': '#d10000',
+  'offline': RED,
   'back-online': '#00a000',
 };
 

@@ -21,6 +21,7 @@ import { ButtonWithCenteredText } from './button/centered-text';
 import { ButtonForOption } from './button/option';
 import { SidePanelCard, SidePanelHeading } from './navigation/side-panel';
 import { useAppTheme } from '../app-theme/app-theme';
+import { RED } from '../constants/constants';
 import { useIsWebLoggedOut, useSignedInUser } from '../events/signed-in-user';
 import {
   SearchFilters,
@@ -652,7 +653,7 @@ const styles = StyleSheet.create({
   },
   invalid: {
     textAlign: 'center',
-    color: 'red',
+    color: RED,
   },
   editor: {
     gap: 14,
