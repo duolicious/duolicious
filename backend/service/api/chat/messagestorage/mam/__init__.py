@@ -99,16 +99,16 @@ WITH page AS (
         9223372036854775807
     )
     AND
-        mam_message.id >= (
+        mam_message.id >= COALESCE((
             SELECT
-                COALESCE(max(deleted_up_to) + 1, 0) << 8
+                (deleted_up_to + 1) << 8
             FROM
                 inbox
             WHERE
                 luser = %(from_username)s::TEXT
             AND
                 remote_bare_jid = %(to_jid)s
-        )
+        ), 0)
     ORDER BY
         mam_message.id DESC
     LIMIT
