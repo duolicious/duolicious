@@ -9,6 +9,7 @@ import { DefaultModal } from './default-modal';
 import { backgroundColors } from './background-colors';
 import { HeaderWithClose } from '../button/close';
 import { useAppTheme } from '../../app-theme/app-theme';
+import { RED } from '../../constants/constants';
 
 const MIN_CHARS = 5;
 const MAX_CHARS = 2000;
@@ -144,7 +145,7 @@ const TextFormModal = ({
                 marginTop: 5,
               }}
             >
-              <DefaultText style={{color: "#e91010"}}>
+              <DefaultText style={{color: RED}}>
                 {error}
               </DefaultText>
               <DefaultText style={{color: 'grey', textAlign: 'right'}}>

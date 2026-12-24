@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Keyboard } from 'react-native';
+import { RED } from '../../constants/constants';
 import { listen, notify } from '../../events/events';
 import {
   deleteConversation,
@@ -74,7 +75,7 @@ const DeleteConversationModal = () => {
       title="Delete this conversation?"
       message={message}
       primaryLabel={willSkip ? 'Delete and skip' : 'Delete'}
-      primaryColor="#e91010"
+      primaryColor={RED}
       isPrimaryLoading={isLoading}
       onPressPrimary={onPressDelete}
       secondaryLabel="Cancel"

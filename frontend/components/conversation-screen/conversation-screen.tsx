@@ -86,7 +86,7 @@ import { useHover } from '../hover';
 import { POPOVER_FADE_MS, usePressableAnimation } from '../../animation/animation';
 import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
-import { COLUMN_MAX_WIDTH } from '../../constants/constants';
+import { COLUMN_MAX_WIDTH, RED } from '../../constants/constants';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
 import {
   ProspectProfilePanel,
@@ -935,8 +935,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const deleteButton = canDelete && (
     <ButtonWithCenteredText
       secondary={true}
-      borderColor="#e91010"
-      textColor="#e91010"
+      borderColor={RED}
+      textColor={RED}
       containerStyle={styles.barButton}
       onPress={openDeleteModal}
     >
