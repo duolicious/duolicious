@@ -67,6 +67,7 @@ import { useIsFocused, useNavigationState } from '@react-navigation/native';
 import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
+import { mergeLatestPage } from './latest-page';
 import { QuoteCard } from './quote';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
@@ -856,28 +857,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     </ButtonWithCenteredText>
   );
 
-  // Fetch the first page of messages when the conversation is first opened
-  // while online
-  const fetchFirstPage = useCallback((personUuid: string) =>
-    fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (fetchedMessageIds === 'timeout') {
-        return;
-      }
-
-      setMessageIds((messageIds) => {
-        const lastIdOfPage = _.last(fetchedMessageIds);
-
-        if (
-          messageIds === null ||
-          lastIdOfPage && !messageIds.includes(lastIdOfPage)
-        ) {
-          return fetchedMessageIds;
-        } else {
-          return messageIds;
-        }
-      });
-    }), []);
-
   useEffect(() => {
     const onChangeAppState = (state: AppStateStatus) => {
       setIsActive(state === 'active');
@@ -896,10 +875,26 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, []);
 
-  useEffect(() => {
-    if (isActive && isOnline && personUuid) {
-      fetchFirstPage(personUuid)
-    }
+  // Fetch the first page of messages when the conversation is first opened
+  // while online
+  useLayoutEffect(() => {
+    if (!isActive || !isOnline || !personUuid) return;
+
+    let cancelled = false;
+    (async () => {
+      const sentAtRequest = (messageIds ?? []).filter((id) =>
+        getMessage(id)?.status === 'sent');
+      const latestPage = await fetchConversationAndNotify(personUuid);
+      if (cancelled || latestPage === 'timeout') return;
+
+      setMessageIds((shown) => mergeLatestPage({
+        latestPage,
+        shown,
+        shownAtRequest: messageIds,
+        sentAtRequest,
+      }));
+    })();
+    return () => { cancelled = true; };
   }, [personUuid, isActive && isOnline]);
 
   // Clear this conversation's notifications from the tray when the
@@ -923,7 +918,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
 
   // Listen for new messages
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!personUuid) return;
 
     return onReceiveMessageAndNotify(
