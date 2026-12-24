@@ -26,6 +26,10 @@ import { TOP_NAV_BAR_HEIGHT, TopNavBar } from '../top-nav-bar';
 import { STATUS_BAR_SPACER_EXTRA_HEIGHT } from '../status-bar-spacer';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
+import {
+  ClosedConversationNotice,
+  getClosedConversationOutcome,
+} from './closed-conversation-notice';
 import { DefaultText } from '../default-text';
 import {
   DeletedConversation,
@@ -909,10 +913,11 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     })
     : undefined;
 
-  const skippedNotice = isSkipped && justSkipped;
-  const wasReported = skippedNotice === 'reported';
-  const showNotice = justDeleted || skippedNotice;
-  const NoticeIcon = justDeleted ? Trash2 : wasReported ? Flag : X;
+  const closedOutcome = getClosedConversationOutcome({
+    isDeleted: justDeleted,
+    isSkipped,
+    justSkipped,
+  });
 
   const undoSkipButton = (
     <ButtonWithCenteredText
@@ -1045,7 +1050,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <InboxPanel openPersonUuid={personUuid} />
         </SidePanelCard>
       }
-      right={showProfilePanel && !profile.notFound && !showNotice &&
+      right={showProfilePanel && !profile.notFound && !closedOutcome &&
         <ProspectProfilePanel
           handle={handle}
           data={profile.data}
@@ -1242,7 +1247,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             </View>
           </View>
         }
-        {showNotice &&
+        {closedOutcome &&
           <View
             style={[
               styles.noticeOverlay,
@@ -1259,33 +1264,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                 secondary={true}
               />
             </TopNavBar>
-            <View style={styles.notice}>
-              <NoticeIcon
-                stroke={appTheme.brandColor}
-                strokeWidth={3}
-                height={48}
-                width={48}
-              />
-              <DefaultText style={styles.noticeTitle}>
-                {justDeleted
-                  ? 'Conversation deleted'
-                  : `You ${justSkipped} ${name ?? 'them'}`
-                }
-              </DefaultText>
-              <DefaultText style={{ textAlign: 'center', color: appTheme.hintColor }}>
-                {wasReported &&
-                  'Thanks for telling us. Our moderators will look into it. '}
-                {justDeleted && isSkipped && !wasReported
-                  && `You skipped ${name ?? 'them'}, so they can’t see your profile or message you.`}
-                {skippedNotice && (wasReported || !justDeleted)
-                  && `${name ?? 'They'} can’t see your profile or message you.`}
-                {skippedNotice && !justDeleted
-                  && ' Your conversation with them is now in your archive.'}
-                {!isSkipped && isAvailableUser
-                  && `If ${name ?? 'this person'} messages you again, a new conversation will start.`}
-              </DefaultText>
-              {isSkipped && isAvailableUser && !wasReported && undoSkipButton}
-            </View>
+            <ClosedConversationNotice
+              outcome={closedOutcome}
+              name={name}
+              isAvailableUser={isAvailableUser}
+              undoSkipButton={undoSkipButton}
+            />
           </View>
         }
       </SafeAreaView>
@@ -1315,19 +1299,6 @@ const styles = StyleSheet.create({
   noticeOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000,
-  },
-  notice: {
-    flex: 1,
-    maxWidth: 400,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    paddingBottom: 100,
-  },
-  noticeTitle: {
-    fontSize: 20,
-    fontWeight: '700',
   },
   skippedBar: {
     maxWidth: 600,
