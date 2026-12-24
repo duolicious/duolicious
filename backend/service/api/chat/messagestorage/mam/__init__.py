@@ -11,8 +11,8 @@ theirs, and seeds the client's answer store).
 from dataclasses import dataclass
 from serviceshared.database import Tx, api_tx
 from service.api.qanda import ANSWER_VISIBLE_TO_OTHERS
+from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
-    LSERVER,
     fetch_has_gold,
     format_datetime,
     format_timestamp,

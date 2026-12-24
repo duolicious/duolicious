@@ -7,10 +7,7 @@ from serviceshared.database import api_tx
 
 # Re-exported from the dependency-light module so existing
 # `from service.api.chat.chatutil import ...` imports keep working.
-from service.api.chatprotocol.jid import (
-    LSERVER,
-    to_bare_jid,
-)
+from service.api.chatprotocol.jid import to_bare_jid
 from service.api.chatprotocol.outbound import (
     Outbound,
     to_bus,

@@ -1,7 +1,6 @@
 import json
 import unittest
 
-from service.api.chatprotocol.jid import LSERVER
 from service.api.chatprotocol.mam_id import decode_mam_id
 from service.api.chatprotocol.message import (
     AudioMessage,
@@ -10,6 +9,7 @@ from service.api.chatprotocol.message import (
     TypingMessage,
 )
 from service.api.chatprotocol import outbound
+from serviceshared.constants import LSERVER
 from service.api.chatprotocol.inbound import (
     InboxSnapshotQuery,
     MamQuery,

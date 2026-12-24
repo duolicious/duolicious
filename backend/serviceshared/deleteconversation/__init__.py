@@ -1,3 +1,4 @@
+from serviceshared.constants import LSERVER
 from serviceshared.database import Tx
 
 Q_DELETE_CONVERSATION = """
@@ -12,7 +13,7 @@ INSERT INTO inbox (
 )
 SELECT
     %(subject_uuid)s::TEXT,
-    %(object_uuid)s::TEXT || '@duolicious.app',
+    %(object_jid)s::TEXT,
     '',
     'O',
     max(timestamp),
@@ -37,7 +38,7 @@ FROM (
     WHERE
         luser = %(subject_uuid)s::TEXT
     AND
-        remote_bare_jid = %(object_uuid)s::TEXT || '@duolicious.app'
+        remote_bare_jid = %(object_jid)s::TEXT
 ) AS last_message
 HAVING
     max(timestamp) IS NOT NULL
@@ -57,4 +58,5 @@ async def delete_conversation(
     await tx.execute(Q_DELETE_CONVERSATION, dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
+        object_jid=f'{object_uuid}@{LSERVER}',
     ))

@@ -13,8 +13,8 @@ from service.api.searchfilters import (
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
+from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
-    LSERVER,
     format_datetime,
     format_timestamp,
     redis_publish_many,

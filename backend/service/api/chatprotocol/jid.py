@@ -7,9 +7,6 @@ use them without pulling in the rest of the service.
 import uuid
 
 
-LSERVER = 'duolicious.app'
-
-
 def to_bare_jid(jid: str | None) -> str | None:
     if jid is None:
         return None
