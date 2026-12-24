@@ -76,6 +76,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
+import { ConversationStart } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { SomethingWentWrongToast, notifyIconToast } from '../toast';
@@ -107,6 +108,9 @@ type ConversationProspectResponse = {
   is_available?: boolean,
   is_skipped?: boolean,
   url_slug?: string | null,
+  viewer_photo_uuid?: string | null,
+  viewer_photo_blurhash?: string | null,
+  match_percentage?: number | null,
 };
 
 const firstMamId = (messageIds: string[] | null): string => {
@@ -557,6 +561,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   // The prospect's url_slug, resolved from /conversation-prospect; used to link
   // to their profile by username rather than uuid.
   const [urlSlug, setUrlSlug] = useState<string | null>(null);
+  const [prospect, setProspect] =
+    useState<ConversationProspectResponse | null>(null);
   const [justSkipped, setJustSkipped] =
     useState<'skipped' | 'reported' | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -592,6 +598,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       setSkipped(j.person_uuid, { isSkipped: !!j.is_skipped, networkState: 'settled' });
     }
     setUrlSlug(j.url_slug ?? null);
+    setProspect(j);
     setPersonUuid(j.person_uuid ?? hintedPersonUuid(handle));
     setProspectHint(handle, hint);
   }, [handle]);
@@ -614,6 +621,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     setPhotoBlurhash(hint.photoBlurhash);
     setIsAvailableUser(hint.isAvailableUser ?? true);
     setUrlSlug(null);
+    setProspect(null);
 
     let cancelled = false;
     (async () => {
@@ -1103,62 +1111,15 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               gap: 10,
             }}
           >
-            {messageIds.length === 0 &&
-              <>
-                <ImageBackground
-                  source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
-                  placeholder={photoBlurhash && { blurhash: photoBlurhash }}
-                  transition={150}
-                  style={{
-                    height: 200,
-                    width: 200,
-                    margin: 2,
-                    borderRadius: 999,
-                    borderColor: 'white',
-                    backgroundColor: photoUuid ? 'white' : appTheme.avatarBackgroundColor,
-                    overflow: 'hidden',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    alignSelf: 'center',
-                  }}
-                >
-                  {!photoUuid &&
-                    <Ionicons
-                      style={{
-                        fontSize: 40,
-                        color: appTheme.avatarColor,
-                      }}
-                      name={'person'}
-                    />
-                  }
-                </ImageBackground>
-                {name &&
-                  <>
-                    <DefaultText
-                      style={{
-                        marginTop: 20,
-                        marginBottom: 10,
-                        fontFamily: 'Trueno',
-                        textAlign: 'center',
-                        marginLeft: '15%',
-                        marginRight: '15%',
-                      }}
-                    >
-                      This is the start of your conversation with {name}
-                    </DefaultText>
-                    <DefaultText
-                      style={{
-                        textAlign: 'center',
-                        marginLeft: '10%',
-                        marginRight: '10%',
-                      }}
-                    >
-                      Intros on Duolicious have to be totally unique! Try
-                      asking {name} about something interesting on their profile...
-                    </DefaultText>
-                  </>
-                }
-              </>
+            {messageIds.length === 0 && name && prospect &&
+              <ConversationStart
+                name={name}
+                photoUuid={photoUuid ?? null}
+                photoBlurhash={photoBlurhash ?? null}
+                viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                matchPercentage={prospect.match_percentage ?? null}
+              />
             }
             {messageIds.length > 0 && [... new Set(messageIds)].map((messageId, i, uniqueMessageIds) => {
               const [previousMessage, message] = [
