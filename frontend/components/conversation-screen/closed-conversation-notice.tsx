@@ -112,7 +112,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,
-    paddingBottom: 100,
   },
   title: {
     fontSize: 20,
