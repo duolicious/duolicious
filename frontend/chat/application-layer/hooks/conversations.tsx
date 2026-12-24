@@ -23,6 +23,7 @@ import {
 import {
   HidingSettings,
   defaultHidingSettings,
+  isHiddenAsRude,
   isHiddenIntro,
 } from '../hidden-intros';
 import * as _ from 'lodash';
@@ -293,13 +294,17 @@ const onReceiveInboxSettings = (doc: any) => { // eslint-disable-line @typescrip
 
   savedSettings = {
     hideRudeIntros: settings?.hide_rude_intros ?? true,
+    hiddenWords: settings?.hidden_words ?? [],
   };
   applyUnsavedChanges();
 };
 
 listen(EV_CHAT_WS_RECEIVE, onReceiveInboxSettings);
 
-const saveChange = async (change: Change, patch: Record<string, string>) => {
+const saveChange = async (
+  change: Change,
+  patch: Record<string, string | string[]>,
+) => {
   unsavedChanges = [...unsavedChanges, change];
   applyUnsavedChanges();
 
@@ -319,6 +324,22 @@ const saveChange = async (change: Change, patch: Record<string, string>) => {
 const setHideRudeIntros = (hideRudeIntros: boolean) => saveChange(
   (settings) => ({ ...settings, hideRudeIntros }),
   { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' },
+);
+
+const addHiddenWords = (words: string[]) => saveChange(
+  ({ hiddenWords, ...rest }) => ({
+    ...rest,
+    hiddenWords: [...words, ..._.difference(hiddenWords, words)],
+  }),
+  { add_hidden_words: words },
+);
+
+const removeHiddenWords = (words: string[]) => saveChange(
+  ({ hiddenWords, ...rest }) => ({
+    ...rest,
+    hiddenWords: _.difference(hiddenWords, words),
+  }),
+  { remove_hidden_words: words },
 );
 
 let hasLoadedInboxSettings = false;
@@ -375,6 +396,7 @@ type ConversationsState = InboxSettings & {
   conversations: string[] | null
   numIntrosWithinFilters: number | null
   numHidden: number
+  numHiddenAsRude: number
 };
 
 const withComputedConversations = (
@@ -394,13 +416,16 @@ const withComputedConversations = (
     settings.applySearchFilters,
     settings);
 
+  const hidden = getSectionConversations(inbox, 'hidden', settings);
+
   return {
     ...settings,
     sortOptions,
     sortByIndex,
     conversations: computed?.ids ?? null,
     numIntrosWithinFilters: computed?.numIntrosWithinFilters ?? null,
-    numHidden: getSectionConversations(inbox, 'hidden', settings).length,
+    numHidden: hidden.length,
+    numHiddenAsRude: hidden.filter((c) => isHiddenAsRude(c, settings)).length,
   };
 };
 
@@ -434,9 +459,11 @@ const useConversations = (): ConversationsState => {
 export {
   EV_INBOX_SETTINGS,
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
+  addHiddenWords,
   computeConversationIds,
   getInboxSettings,
   getSortOptions,
+  removeHiddenWords,
   reportIntroTestExposure,
   resetInboxSettings,
   setHideRudeIntros,

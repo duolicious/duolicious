@@ -95,6 +95,7 @@ _INBOX_CONVERSATION: InboxConversation = {
 }
 _INBOX_SETTINGS: InboxSettings = {
     'hide_rude_intros': True,
+    'hidden_words': ['telegram', 'sugar daddy'],
 }
 _INBOX_PAYLOAD: InboxSnapshotPayload = {
     'conversations': [_INBOX_CONVERSATION],

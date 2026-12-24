@@ -451,7 +451,8 @@ AND
 
 Q_INBOX_SETTINGS = """
 SELECT
-    hide_rude_intros
+    hide_rude_intros,
+    hidden_words
 FROM
     person
 WHERE
@@ -534,7 +535,10 @@ async def fetch_inbox_settings(username: str) -> InboxSettings:
     async with api_tx('read committed') as tx:
         row = await tx.require_one(Q_INBOX_SETTINGS, dict(username=username))
 
-    return InboxSettings(hide_rude_intros=row['hide_rude_intros'])
+    return InboxSettings(
+        hide_rude_intros=row['hide_rude_intros'],
+        hidden_words=row['hidden_words'],
+    )
 
 
 async def publish_inbox_settings(username: str) -> None:

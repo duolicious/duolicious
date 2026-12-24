@@ -279,6 +279,28 @@ SET looking_for_ids = COALESCE(
 WHERE id = %(person_id)s
 """
 
+Q_ADD_HIDDEN_WORDS = f"""
+UPDATE person
+SET hidden_words = (
+    %(field_value)s::TEXT[] || ARRAY(
+        SELECT word
+        FROM unnest(hidden_words) AS word
+        WHERE word <> ALL (%(field_value)s::TEXT[])
+    )
+)[:{t.MAX_HIDDEN_WORDS}]
+WHERE id = %(person_id)s
+"""
+
+Q_REMOVE_HIDDEN_WORDS = """
+UPDATE person
+SET hidden_words = ARRAY(
+    SELECT word
+    FROM unnest(hidden_words) AS word
+    WHERE word <> ALL (%(field_value)s::TEXT[])
+)
+WHERE id = %(person_id)s
+"""
+
 Q_PATCH_THEME = """
 UPDATE person
 SET
@@ -293,6 +315,7 @@ class _ProfileField:
     q1: str
     q2: str | None = None
     requires_gold: bool = False
+    is_inbox_setting: bool = False
 
 def _person_lookup_q(column: str, table: str) -> str:
     return f"""
@@ -378,7 +401,12 @@ _PROFILE_FIELDS = {
         q1=_person_lookup_q('visitors_notification', 'immediacy'),
         q2=reschedule_notification_sql('visitor', '%(person_id)s'),
     ),
-    'hide_rude_intros': _ProfileField(q1=_person_yes_no_q('hide_rude_intros')),
+    'hide_rude_intros': _ProfileField(
+        q1=_person_yes_no_q('hide_rude_intros'), is_inbox_setting=True),
+    'add_hidden_words': _ProfileField(
+        q1=Q_ADD_HIDDEN_WORDS, is_inbox_setting=True),
+    'remove_hidden_words': _ProfileField(
+        q1=Q_REMOVE_HIDDEN_WORDS, is_inbox_setting=True),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),
@@ -656,7 +684,7 @@ async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> objec
             visible=field_value == 'Yes',
         )
 
-    if field_name == 'hide_rude_intros' and s.person_uuid is not None:
+    if field.is_inbox_setting and s.person_uuid is not None:
         await publish_inbox_settings(s.person_uuid)
 
     return None

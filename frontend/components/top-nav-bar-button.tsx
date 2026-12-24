@@ -117,6 +117,19 @@ const TopNavBarButton = ({
   );
 };
 
+const BackButton = ({ onPress, position }: {
+  onPress: () => void
+  position: 'left' | null
+}) =>
+  <TopNavBarButton
+    onPress={onPress}
+    iconName="arrow-back"
+    accessibilityLabel="Back"
+    position={position}
+    secondary={true}
+  />;
+
 export {
+  BackButton,
   TopNavBarButton,
 };

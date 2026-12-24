@@ -35,6 +35,12 @@ rude intros then count as unread and notify like any other. The setting is
 `person.hide_rude_intros`, and it's read as each intro arrives, so changing it
 doesn't touch intros that have already been delivered.
 
+An intro containing one of the recipient's hidden words (`person.hidden_words`)
+sends no notification either. Only the message that has just arrived is checked,
+so a follow-up without a hidden word notifies as usual. These intros are stored
+as unread, because removing the word brings them back into the inbox. Until then
+the app leaves them out of its unread count.
+
 ## Visitors
 
 Visits are notified about under exactly the rules above, reading the newest

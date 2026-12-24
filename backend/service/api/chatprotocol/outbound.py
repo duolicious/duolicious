@@ -516,6 +516,7 @@ class InboxConversation(TypedDict):
 
 class InboxSettings(TypedDict):
     hide_rude_intros: bool
+    hidden_words: list[str]
 
 
 @dataclass(frozen=True)

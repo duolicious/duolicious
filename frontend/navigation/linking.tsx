@@ -33,6 +33,7 @@ type SearchParamList = {
 
 type InboxParamList = {
   'Inbox Screen': undefined;
+  'Hidden Words Screen': { word?: string } | undefined;
   'Search Filter Screen': NavigatorScreenParams<SearchFilterParamList> | undefined;
 };
 
@@ -184,6 +185,7 @@ const inboxConfig: PathConfig<InboxParamList> = {
   initialRouteName: 'Inbox Screen',
   screens: {
     'Inbox Screen': '',
+    'Hidden Words Screen': 'hidden-words',
     'Search Filter Screen': searchFilterConfig,
   },
 };

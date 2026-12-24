@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { Text } from 'react-native';
-import { HiddenIntrosItem, IntrosItem } from './inbox-item';
+import { HiddenIntrosItem, HiddenReasonTag, IntrosItem } from './inbox-item';
 import { InboxList } from './inbox-tab';
 import { notify } from '../events/events';
 import { Conversation, Inbox } from '../chat/application-layer';
@@ -75,6 +75,8 @@ const textOf = (renderer: ReturnType<typeof create>): string =>
     .filter((child: unknown) => typeof child === 'string' || typeof child === 'number')
     .join('\n');
 
+const onEditHiddenWords = jest.fn();
+
 let renderer: ReturnType<typeof create>;
 
 const renderInbox = async (
@@ -82,11 +84,26 @@ const renderInbox = async (
 ): Promise<ReturnType<typeof create>> => {
   await act(async () => {
     notify<Inbox>('inbox', inboxOf(intros));
-    renderer = create(<InboxList />);
+    renderer = create(<InboxList onEditHiddenWords={onEditHiddenWords} />);
   });
 
   return renderer;
 };
+
+const receiveSettings = (hideRudeIntros: boolean, hiddenWords: string[]) =>
+  act(() => notify('chat-ws-receive', {
+    duo_inbox_settings: {
+      hide_rude_intros: hideRudeIntros,
+      hidden_words: hiddenWords,
+    },
+  }));
+
+const press = (node: ReturnType<typeof create>['root']) => act(() => {
+  node
+    .findAll(({ props }: { props: { onPress?: unknown } }) =>
+      typeof props.onPress === 'function')[0]
+    .props.onPress();
+});
 
 describe('hidden intros', () => {
   afterEach(() => {
@@ -109,6 +126,7 @@ describe('hidden intros', () => {
     expect(text).toContain('Hey, I loved your answer about cats!');
     expect(text).toContain('Hidden intros');
     expect(renderer.root.findByType(HiddenIntrosItem).props.count).toBe(2);
+    expect(text).toContain('Might be rude');
     expect(text).not.toContain('first rude message');
     expect(text).not.toContain('second rude message');
   });
@@ -124,7 +142,7 @@ describe('hidden intros', () => {
 
     expect(text).toContain('Within your search filters (1)');
     expect(text).toContain('Hidden (2)');
-    expect(renderer.root.findByType(HiddenIntrosItem).props.count).toBeNull();
+    expect(renderer.root.findByType(HiddenIntrosItem).props.showCount).toBe(false);
   });
 
   test('leave no row when there are none', async () => {
@@ -134,10 +152,7 @@ describe('hidden intros', () => {
   test('join the rest when rude intros aren’t hidden', async () => {
     const renderer = await renderInbox([polite, rude1, rude2]);
 
-    act(() => notify(
-      'chat-ws-receive',
-      { duo_inbox_settings: { hide_rude_intros: false } },
-    ));
+    receiveSettings(false, []);
 
     const text = textOf(renderer);
 
@@ -150,7 +165,10 @@ describe('hidden intros', () => {
     const renderer = await renderInbox([
       intro('unreadPolite', 'How was your weekend?', false, false),
       intro('unreadRude', 'first rude message', true, false),
+      intro('unreadWord', 'Add me on Telegram!', false, false),
     ]);
+
+    receiveSettings(true, ['telegram']);
 
     const wasRead = () => renderer.root
       .findAllByType(IntrosItem)
@@ -160,7 +178,7 @@ describe('hidden intros', () => {
 
     act(() => { setInboxSettings({ showHidden: true }); });
 
-    expect(wasRead()).toEqual([true]);
+    expect(wasRead()).toEqual([true, true]);
   });
 
   test('stay out of Chats', async () => {
@@ -174,17 +192,11 @@ describe('hidden intros', () => {
   test('open in their own list, which a back button leaves', async () => {
     const renderer = await renderInbox([polite, rude1, rude2]);
 
-    act(() => {
-      renderer.root
-        .findByType(HiddenIntrosItem)
-        .findAll((node: { props: { onPress?: unknown } }) =>
-          typeof node.props.onPress === 'function')[0]
-        .props.onPress();
-    });
+    press(renderer.root.findByType(HiddenIntrosItem));
 
     let text = textOf(renderer);
 
-    expect(text).toContain('These intros might be rude');
+    expect(text.match(/Might be rude/g)).toHaveLength(2);
     expect(text).toContain('first rude message');
     expect(text).toContain('second rude message');
     expect(text).toContain('No more hidden intros');
@@ -197,5 +209,32 @@ describe('hidden intros', () => {
 
     expect(text).toContain('Hey, I loved your answer about cats!');
     expect(text).not.toContain('first rude message');
+  });
+
+  test('say why they’re hidden', async () => {
+    const word = intro('word', 'Add me on Telegram!', false);
+    const both = intro('both', 'You’re dumb if you don’t buy crypto', true);
+
+    const renderer = await renderInbox([polite, word]);
+
+    receiveSettings(true, ['telegram', 'crypto']);
+
+    expect(textOf(renderer)).toContain('Has a word you hide');
+
+    act(() => { notify<Inbox>('inbox', inboxOf([polite, word, both])); });
+
+    expect(textOf(renderer)).toContain('Might be rude, or has a word you hide');
+
+    press(renderer.root.findByType(HiddenIntrosItem));
+
+    const tags = renderer.root.findAllByType(HiddenReasonTag);
+
+    expect(tags.map((tag: { props: { conversation: Conversation } }) =>
+      tag.props.conversation.name)).toEqual(['word', 'both']);
+    expect(textOf(renderer).match(/Might be rude/g)).toHaveLength(1);
+
+    press(tags[0]);
+
+    expect(onEditHiddenWords.mock.calls).toEqual([['telegram']]);
   });
 });
