@@ -34,40 +34,6 @@ viewer_uuid=$(get_uuid 'viewer@example.com')
 # Helpers
 # ---------------------------------------------------------------------------
 
-# Like setup.sh's chat_auth, but on a named harness connection so the same
-# user can hold several connections at once.
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -sX POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-}
-
 disconnect () {
   local connectionId=$1
 

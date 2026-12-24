@@ -15,8 +15,8 @@ import json
 from dataclasses import dataclass
 from typing import TypedDict
 
-from service.api.chatprotocol.jid import LSERVER
 from service.api.chatprotocol.element import NS_CLIENT, NS_SASL
+from serviceshared.constants import LSERVER
 
 NS_RECEIPTS = 'urn:xmpp:receipts'
 NS_DELAY = 'urn:xmpp:delay'

@@ -1,7 +1,7 @@
 import logging
 
 from serviceshared.batcher import Batcher
-from serviceshared.constants import LAST_ONLINE_DEFAULT_SECONDS
+from serviceshared.constants import LAST_ONLINE_DEFAULT_SECONDS, LSERVER
 from serviceshared.database import Row, Tx, api_tx, row_str
 from service.api.searchfilters import (
     Q_SEARCH_PARAMETERS_BY_UUID,
@@ -12,8 +12,8 @@ from service.api.searchfilters import (
 )
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 from service.api.chat.chatutil import (
-    LSERVER,
     format_datetime,
     format_timestamp,
     redis_publish_many,
@@ -77,6 +77,8 @@ WITH viewer AS (
         inbox
     WHERE
         luser = %(username)s::text
+    AND
+        timestamp > deleted_up_to
     {entry_predicate}
 ), conversation AS (
     SELECT
@@ -362,23 +364,7 @@ SELECT 1
 """
 
 
-Q_SET_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = %(reaction)s,
-        reaction_target_mam_id = %(reaction_target_mam_id)s,
-        reaction_body = %(reaction_body)s,
-        box = 'chats',
-        timestamp = %(timestamp)s,
-        unread_count = 0,
-        -- Reacting counts as replying, so the conversation is no longer an
-        -- intro and mustn't stay hidden.
-        hidden = FALSE
-    WHERE
-        luser = %(reactor_username)s
-    AND
-        remote_bare_jid = %(partner_jid)s
-)
+Q_SET_INBOX_REACTION = """
 UPDATE inbox SET
     reaction = %(reaction)s,
     reaction_target_mam_id = %(reaction_target_mam_id)s,
@@ -386,67 +372,71 @@ UPDATE inbox SET
     box = 'chats',
     timestamp = %(timestamp)s,
     unread_count = CASE
+        WHEN luser = %(reactor_username)s
+        THEN 0
         WHEN reaction_target_mam_id = %(reaction_target_mam_id)s
         THEN GREATEST(COALESCE(unread_count, 0), 1)
         ELSE COALESCE(unread_count, 0) + 1
-    END
-WHERE
-    %(deliver_to_recipient)s::BOOLEAN
-AND
-    luser = %(partner_username)s
-AND
-    remote_bare_jid = %(reactor_jid)s
-"""
-
-
-Q_CLEAR_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL
-    WHERE
+    END,
+    -- Reacting counts as replying, so the conversation is no longer an
+    -- intro and mustn't stay hidden.
+    hidden = hidden AND luser != %(reactor_username)s
+WHERE (
         luser = %(reactor_username)s
     AND
         remote_bare_jid = %(partner_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
-), update_partner AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL,
-        unread_count = GREATEST(COALESCE(unread_count, 0) - 1, 0)
-    WHERE
+    OR
         %(deliver_to_recipient)s::BOOLEAN
     AND
         luser = %(partner_username)s
     AND
         remote_bare_jid = %(reactor_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
 )
-SELECT
-    EXISTS (SELECT 1 FROM update_reactor) AS reactor_reverted,
-    EXISTS (SELECT 1 FROM update_partner) AS partner_reverted
+AND
+    %(reaction_target_mam_id)s::BIGINT >> 8 > deleted_up_to
+RETURNING
+    luser
 """
 
 
-Q_IS_HIDDEN = """
+Q_CLEAR_INBOX_REACTION = """
+UPDATE inbox SET
+    reaction = NULL,
+    reaction_target_mam_id = NULL,
+    reaction_body = NULL,
+    unread_count = CASE
+        WHEN luser = %(reactor_username)s
+        THEN unread_count
+        ELSE GREATEST(COALESCE(unread_count, 0) - 1, 0)
+    END
+WHERE (
+        luser = %(reactor_username)s
+    AND
+        remote_bare_jid = %(partner_jid)s
+    OR
+        %(deliver_to_recipient)s::BOOLEAN
+    AND
+        luser = %(partner_username)s
+    AND
+        remote_bare_jid = %(reactor_jid)s
+)
+AND
+    reaction_target_mam_id = %(reaction_target_mam_id)s
+RETURNING
+    luser
+"""
+
+
+Q_INBOX_FLAGS = """
 SELECT
-    1
+    hidden,
+    timestamp <= deleted_up_to AS deleted
 FROM
     inbox
 WHERE
     luser = %(luser)s
 AND
     remote_bare_jid = %(remote_bare_jid)s
-AND
-    hidden
 """
 
 
@@ -506,13 +496,18 @@ def _composed_body(body: str, reaction: str | None, reaction_body: str | None) -
     return reaction_inbox_body(reaction, gif_aware_body(reaction_body))
 
 
-async def fetch_is_hidden(viewer_username: str, prospect_username: str) -> bool:
+async def fetch_inbox_flag(
+    viewer_username: str,
+    prospect_username: str,
+    flag: Literal['hidden', 'deleted'],
+) -> bool:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_IS_HIDDEN, dict(
+        await tx.execute(Q_INBOX_FLAGS, dict(
             luser=viewer_username,
             remote_bare_jid=f'{prospect_username}@{LSERVER}',
         ))
-        return await tx.fetchone() is not None
+        row = await tx.fetchone()
+        return bool(row and row[flag])
 
 
 # The wire shape itself is defined beside the stanzas that carry it
@@ -650,7 +645,7 @@ async def set_inbox_reaction(
     target_body: str,
     timestamp: int,
     deliver_to_recipient: bool,
-) -> None:
+) -> set[str]:
     await tx.execute(
         Q_SET_INBOX_REACTION,
         dict(
@@ -666,11 +661,7 @@ async def set_inbox_reaction(
         ),
     )
 
-
-@dataclass(frozen=True)
-class ClearedInboxReaction:
-    reactor_reverted: bool = False
-    partner_reverted: bool = False
+    return {row['luser'] for row in await tx.fetchall()}
 
 
 async def clear_inbox_reaction(
@@ -679,10 +670,10 @@ async def clear_inbox_reaction(
     partner_username: str,
     reaction_target_mam_id: int,
     deliver_to_recipient: bool,
-) -> ClearedInboxReaction:
+) -> set[str]:
     """
-    Removes the reaction from each inbox row that still reflects it; the
-    flags say whose rows changed and so need a fresh inbox entry pushed.
+    Removes the reaction from each inbox row that still reflects it, and
+    returns whose rows changed and so need a fresh inbox entry pushed.
     """
     await tx.execute(
         Q_CLEAR_INBOX_REACTION,
@@ -695,12 +686,8 @@ async def clear_inbox_reaction(
             deliver_to_recipient=deliver_to_recipient,
         ),
     )
-    row = await tx.fetchone()
 
-    return ClearedInboxReaction(
-        reactor_reverted=bool(row and row['reactor_reverted']),
-        partner_reverted=bool(row and row['partner_reverted']),
-    )
+    return {row['luser'] for row in await tx.fetchall()}
 
 
 async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversationJob]) -> None:

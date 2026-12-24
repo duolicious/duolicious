@@ -39,108 +39,13 @@ user3id=$(get_id 'user3@example.com')
 emoji1='👍'
 emoji2='😂'
 
-query_id () {
-  local _query_id=$(cat /tmp/duo_query_id 2> /dev/null)
-
-  if [[ -z "$_query_id" ]]
-  then
-    echo 0
-  else
-    echo "$_query_id"
-  fi
-}
-
-next_query_id () {
-  local _next_query_id=$(( "$(query_id)" + 1 ))
-
-  printf "%s" "$_next_query_id" > /tmp/duo_query_id
-  printf "%s" "$_next_query_id"
-}
-
-# Authenticate as the reactor, send a duo_reaction stanza for `mamId`, and return
-# whatever the reactor's own connection received back (the ack or rejection).
+# Authenticate as the reactor, send a duo_reaction stanza, and return whatever
+# the reactor's own connection received back (the ack or rejection).
 send_reaction () {
-  local fromUuid=$1
-  local fromToken=$2
-  local toUuid=$3
-  local mamId=$4
-  local emoji=$5
-
-  chat_auth "$fromUuid" "$fromToken"
-  sleep 1
-
-  read -r -d '' payload <<EOF || true
-{
-  "duo_reaction": {
-    "@to": "${toUuid}@duolicious.app",
-    "@id": "r1",
-    "@mam_id": "${mamId}",
-    "@emoji": "${emoji}"
-  }
-}
-EOF
-
-  curl -sX GET http://localhost:3001/pop > /dev/null
-  curl -sX POST http://localhost:3001/send \
-    -H "Content-Type: application/json" -d "$payload" > /dev/null
-  sleep 2
+  chat_auth_as default "$1" "$2"
+  send_reaction_as default "${@:3}"
 
   curl -sX GET http://localhost:3001/pop
-}
-
-# Fetches a single page of a conversation and returns the raw (newline-delimited
-# JSON) response.
-get_conversation () {
-  local userUuid=$1
-  local userToken=$2
-  local otherPersonUuid=$3
-  local queryId=$(next_query_id)
-
-  chat_auth "$userUuid" "$userToken"
-  sleep 1
-  curl -sX GET http://localhost:3001/pop > /dev/null
-  sleep 0.5
-
-  read -r -d '' query <<EOF || true
-{
-  "iq": {
-    "@type": "set",
-    "@id": "${queryId}",
-    "query": {
-      "@xmlns": "urn:xmpp:mam:2",
-      "@queryid": "${queryId}",
-      "x": {
-        "@xmlns": "jabber:x:data",
-        "@type": "submit",
-        "field": [
-          { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
-          { "@var": "with", "value": "${otherPersonUuid}@duolicious.app" }
-        ]
-      },
-      "set": {
-        "@xmlns": "http://jabber/protocol/rsm",
-        "max": "50",
-        "before": ""
-      }
-    }
-  }
-}
-EOF
-
-  curl -X POST http://localhost:3001/send -H "Content-Type: application/json" -d "$query"
-  sleep 0.5
-
-  curl -sX GET http://localhost:3001/pop
-}
-
-# Extract the MAM result id (mamId) of the message with the given body, from a
-# conversation response on stdin.
-mam_id_by_body () {
-  local body=$1
-  jq -rs '[ .[]
-    | select(.message.result.forwarded.message.body == "'"$body"'")
-    | .message.result["@id"]
-  ] | .[0]'
 }
 
 # Extract the reaction attribute of the message with the given body. Prints the

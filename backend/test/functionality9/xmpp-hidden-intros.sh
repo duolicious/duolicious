@@ -39,95 +39,6 @@ politeuuid=$(get_uuid 'polite@example.com')
 rudeuuid=$(get_uuid 'rude@example.com')
 recipientuuid=$(get_uuid 'recipient@example.com')
 
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -X POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-}
-
-send_message_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local toUuid=$3
-  local message=$4
-
-  read -r -d '' payload <<EOF || true
-{
-  "message": {
-    "@type": "chat",
-    "@from": "${fromUuid}@duolicious.app",
-    "@to": "${toUuid}@duolicious.app",
-    "@id": "id1",
-    "@xmlns": "jabber:client",
-    "body": "${message}",
-    "request": {
-      "@xmlns": "urn:xmpp:receipts"
-    }
-  }
-}
-EOF
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$payload"
-
-  sleep 2
-}
-
-register_push_token_as () {
-  local connectionId=$1
-  local token=$2
-
-  read -r -d '' payload <<EOF || true
-{ "duo_register_push_token": { "@token": "${token}" } }
-EOF
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" -d "$payload"
-  sleep 1.5
-}
-
-query_inbox_snapshot_as () {
-  local connectionId=$1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-  sleep 0.5
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "duo_query_inbox": null }'
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}"
-}
-
 # The recipient's view of its conversation with the given person, from the
 # latest live inbox entry, as "location|hidden|last_message_read".
 entry_fields () {
@@ -136,75 +47,6 @@ entry_fields () {
     [.[] | .duo_inbox_entry | select(. != null)][-1]
     | "\(.location)|\(.hidden)|\(.last_message_read)"
   ' <<< "$received"
-}
-
-send_reaction_as () {
-  local connectionId=$1
-  local toUuid=$2
-  local mamId=$3
-  local emoji=$4
-
-  read -r -d '' payload <<EOF || true
-{
-  "duo_reaction": {
-    "@to": "${toUuid}@duolicious.app",
-    "@id": "r1",
-    "@mam_id": "${mamId}",
-    "@emoji": "${emoji}"
-  }
-}
-EOF
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" -d "$payload" > /dev/null
-  sleep 2
-}
-
-# The mam_id of the message with the given body in the conversation with the
-# given person, from the connection's own archive.
-mam_id_of () {
-  local connectionId=$1
-  local otherPersonUuid=$2
-  local body=$3
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-  sleep 0.5
-
-  read -r -d '' query <<EOF || true
-{
-  "iq": {
-    "@type": "set",
-    "@id": "q1",
-    "query": {
-      "@xmlns": "urn:xmpp:mam:2",
-      "@queryid": "q1",
-      "x": {
-        "@xmlns": "jabber:x:data",
-        "@type": "submit",
-        "field": [
-          { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
-          { "@var": "with", "value": "${otherPersonUuid}@duolicious.app" }
-        ]
-      },
-      "set": {
-        "@xmlns": "http://jabber/protocol/rsm",
-        "max": "50",
-        "before": ""
-      }
-    }
-  }
-}
-EOF
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" -d "$query"
-  sleep 0.5
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" | jq -rs '[ .[]
-    | select(.message.result.forwarded.message.body == "'"$body"'")
-    | .message.result["@id"]
-  ] | .[0]'
 }
 
 message_checks_for () {
@@ -216,7 +58,7 @@ message_checks_for () {
 snapshot_fields () {
   local connectionId=$1
   local personUuid=$2
-  query_inbox_snapshot_as "$connectionId" | jq -sr '
+  query_inbox_snapshot "$connectionId" | jq -sr '
     [.[] | .duo_inbox | select(. != null)][0]
     | .conversations[]
     | select(.person_uuid == "'"$personUuid"'")
@@ -292,7 +134,7 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "intros|true|true" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 2 ]]
 
-mam_id=$(mam_id_of recipient "$rudeuuid" "ur tiddies are so hot")
+mam_id=$(get_conversation_as recipient "$rudeuuid" | mam_id_by_body "ur tiddies are so hot")
 [[ -n "$mam_id" && "$mam_id" != "null" ]]
 
 send_reaction_as recipient "$rudeuuid" "$mam_id" '👎'
