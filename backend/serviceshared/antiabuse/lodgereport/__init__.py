@@ -383,13 +383,15 @@ async def _insert_skipped(
     subject_uuid: str,
     object_uuid: str,
     report_reason: str = '',
-) -> None:
+) -> bool:
     await tx.execute(Q_INSERT_SKIPPED, dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
         reported=bool(report_reason),
         report_reason=report_reason,
     ))
+
+    return await tx.fetchone() is not None
 
 
 async def skip(subject_uuid: str, object_uuid: str) -> None:
@@ -407,7 +409,9 @@ async def skip_and_report(
     other_uuid: str | None = None,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
-        await _insert_skipped(tx, subject_uuid, object_uuid, reason)
+        if not await _insert_skipped(tx, subject_uuid, object_uuid, reason):
+            return
+
         await _automod_require_verification(
             tx, subject_uuid, object_uuid, source, violations)
         banned_ids = await _automod_shadow_ban(tx, object_uuid, source)

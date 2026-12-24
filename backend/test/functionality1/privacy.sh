@@ -42,6 +42,19 @@ skipping () {
   ! c GET "/prospect-profile/${user2uuid}"
 }
 
+skipping_a_deleted_account () {
+  setup
+
+  assume_role user2
+  c DELETE '/account'
+
+  assume_role user1
+  c POST "/skip/by-uuid/${user2uuid}"
+  jc POST "/skip/by-uuid/${user2uuid}" -d '{ "report_reason": "rude" }'
+
+  [[ "$(q "select count(*) from skipped")" == 0 ]]
+}
+
 deactivating () {
   setup
 
@@ -234,6 +247,7 @@ public_profile_appears_in_profile_info () {
 
 non_private_profile_is_accessible
 skipping
+skipping_a_deleted_account
 deactivating
 hide_me_from_strangers
 verified_privacy

@@ -316,18 +316,30 @@ WITH subject_person_id AS (
         person
     WHERE
         uuid = uuid_or_null(%(object_uuid)s::TEXT)
+), inserted AS (
+    INSERT INTO skipped (
+        subject_person_id,
+        object_person_id,
+        reported,
+        report_reason
+    )
+    SELECT
+        subject_person_id.id,
+        object_person_id.id,
+        %(reported)s,
+        %(report_reason)s
+    FROM
+        subject_person_id
+    CROSS JOIN
+        object_person_id
+    ON CONFLICT DO NOTHING
 )
-INSERT INTO skipped (
-    subject_person_id,
-    object_person_id,
-    reported,
-    report_reason
-) VALUES (
-    (SELECT id FROM subject_person_id),
-    (SELECT id FROM object_person_id),
-    %(reported)s,
-    %(report_reason)s
-) ON CONFLICT DO NOTHING
+SELECT
+    1
+FROM
+    subject_person_id
+CROSS JOIN
+    object_person_id
 """
 
 Q_REQUIRE_VERIFICATION = f"""
