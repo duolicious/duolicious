@@ -55,7 +55,7 @@ jest.mock('../../api/api', () => ({
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
   getDraftMessage: async () => 'half-typed',
-  setDraftMessage: async () => undefined,
+  setDraftMessage: jest.fn(async () => undefined),
 }));
 jest.mock('../../kv-storage/session-token', () => ({
   sessionPersonUuid: async () => 'me',

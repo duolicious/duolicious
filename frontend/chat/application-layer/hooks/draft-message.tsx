@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import debounce from 'lodash/debounce';
 import { getDraftMessage, setDraftMessage } from '../../../kv-storage/draft-messages';
 import { sessionPersonUuid } from '../../../kv-storage/session-token';
@@ -9,7 +9,7 @@ import { sessionPersonUuid } from '../../../kv-storage/session-token';
 // Updates are written to storage immediately (fire-and-forget).
 const useDraftMessage = (
   recipientPersonUuid: string | null | undefined,
-): [string | null, (draft: string) => void] => {
+): [string | null, (draft: string) => void, () => void] => {
   // Current logged-in user UUID (sender)
   const [senderPersonUuid, setSenderPersonUuid] = useState<string | null>(null);
   const [loaded, setLoaded] =
@@ -63,11 +63,16 @@ const useDraftMessage = (
     return () => saveDraft?.flush();
   }, [saveDraft]);
 
+  const clearDraft = useCallback(() => {
+    saveDraft('');
+    setLoaded((loaded) => loaded && { ...loaded, draft: '' });
+  }, [saveDraft]);
+
   const draft = loaded && loaded.recipientPersonUuid === recipientPersonUuid
     ? loaded.draft
     : null;
 
-  return [draft, saveDraft];
+  return [draft, saveDraft, clearDraft];
 };
 
 export { useDraftMessage };

@@ -26,6 +26,7 @@ from serviceshared.antiabuse.lodgereport.constants import (
     REPORT_EMAILS,
     SHADOW_BAN_REPORT_THRESHOLD,
 )
+from serviceshared.deleteconversation import delete_conversation
 from serviceshared.smtp import aws_smtp
 import logging
 import threading
@@ -382,7 +383,8 @@ async def _insert_skipped(
     tx: Tx,
     subject_uuid: str,
     object_uuid: str,
-    report_reason: str = '',
+    report_reason: str,
+    should_delete_conversation: bool,
 ) -> None:
     await tx.execute(Q_INSERT_SKIPPED, dict(
         subject_uuid=subject_uuid,
@@ -391,10 +393,18 @@ async def _insert_skipped(
         report_reason=report_reason,
     ))
 
+    if should_delete_conversation:
+        await delete_conversation(tx, subject_uuid, object_uuid)
 
-async def skip(subject_uuid: str, object_uuid: str) -> None:
+
+async def skip(
+    subject_uuid: str,
+    object_uuid: str,
+    should_delete_conversation: bool,
+) -> None:
     async with api_tx('READ COMMITTED') as tx:
-        await _insert_skipped(tx, subject_uuid, object_uuid)
+        await _insert_skipped(
+            tx, subject_uuid, object_uuid, '', should_delete_conversation)
 
 
 async def skip_and_report(
@@ -405,9 +415,11 @@ async def skip_and_report(
     violations: Sequence[Violation],
     messages: list[dict[str, object]] | None = None,
     other_uuid: str | None = None,
+    should_delete_conversation: bool = False,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
-        await _insert_skipped(tx, subject_uuid, object_uuid, reason)
+        await _insert_skipped(
+            tx, subject_uuid, object_uuid, reason, should_delete_conversation)
         await _automod_require_verification(
             tx, subject_uuid, object_uuid, source, violations)
         banned_ids = await _automod_shadow_ban(tx, object_uuid, source)

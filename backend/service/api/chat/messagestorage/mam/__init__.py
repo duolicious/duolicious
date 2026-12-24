@@ -99,6 +99,17 @@ WITH page AS (
     AND (
         mam_message.id < %(before_id)s OR %(before_id)s IS NULL
     )
+    AND
+        mam_message.id >= (
+            SELECT
+                COALESCE(max(deleted_up_to) + 1, 0) << 8
+            FROM
+                inbox
+            WHERE
+                luser = %(from_username)s::TEXT
+            AND
+                remote_bare_jid = %(to_jid)s
+        )
     ORDER BY
         mam_message.id DESC
     LIMIT
@@ -224,6 +235,7 @@ async def _get_conversation(
     params = dict(
         from_username=from_username,
         to_username=to_username,
+        to_jid=f'{to_username}@{LSERVER}',
         before_id=before_id,
         max=query.max,
     )

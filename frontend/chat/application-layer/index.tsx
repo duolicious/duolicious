@@ -33,6 +33,8 @@ const AUDIO_MESSAGE = 'Audio message';
 
 const MESSAGES_PER_PAGE = 50;
 
+const EV_CONVERSATION_DELETED = 'conversation-deleted';
+
 const messageTimeout = 10000;
 const fetchConversationTimeout = 15000;
 const fetchInboxTimeout = 30000;
@@ -179,6 +181,11 @@ type Conversations = {
   conversationsMap: ConversationsMap
 };
 
+type DeletedConversation = {
+  personUuid: string
+  justSkipped?: 'skipped' | 'reported'
+};
+
 type Inbox = {
   chats: Conversations
   intros: Conversations
@@ -190,6 +197,12 @@ const getInbox = (): Inbox | null => {
   return lastEvent<Inbox | null>('inbox') ?? null;
 }
 
+const allConversations = (inbox: Inbox): Conversation[] => [
+  ...inbox.chats.conversations,
+  ...inbox.intros.conversations,
+  ...inbox.archive.conversations,
+];
+
 // Only unread entries have trustworthy timestamps here: they can only have
 // been built by `conversationFromWire`, so their timestamps are the server's.
 // Read entries may carry a client-clock timestamp from `setInboxSent`.
@@ -200,11 +213,8 @@ const unreadConversationTimestamp = (personUuid: string): Date | null => {
     return null;
   }
 
-  const conversation = [
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ].find((c) => c.personUuid === personUuid);
+  const conversation = allConversations(inbox)
+    .find((c) => c.personUuid === personUuid);
 
   if (!conversation) {
     return null;
@@ -408,11 +418,8 @@ const setInboxRecieved = (conversation: Conversation) => {
   const inbox = cloneInboxForUpdate();
   if (!inbox) return;
 
-  const conversations = [
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ].filter((c) => c.personUuid !== conversation.personUuid);
+  const conversations = allConversations(inbox)
+    .filter((c) => c.personUuid !== conversation.personUuid);
 
   conversations.push(conversation);
 
@@ -834,13 +841,17 @@ const setConversationArchived = (personUuid: string, isSkipped: boolean) => {
 
   conversationToUpdate.location = 'archive';
 
-  const inbox_ = conversationsToInbox([
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ]);
+  notify<Inbox>('inbox', conversationsToInbox(allConversations(inbox)));
+};
 
-  notify<Inbox>('inbox', inbox_);
+const removeConversation = (deleted: DeletedConversation) => {
+  notify<DeletedConversation>(EV_CONVERSATION_DELETED, deleted);
+
+  const inbox = getInbox();
+  if (!inbox) return;
+
+  notify<Inbox>('inbox', conversationsToInbox(allConversations(inbox)
+    .filter((c) => c.personUuid !== deleted.personUuid)));
 };
 
 const onReceiveMessage = (
@@ -973,6 +984,17 @@ const onReceiveMessage = (
   return listen(EV_CHAT_WS_RECEIVE, _onReceiveMessage);
 };
 
+const refetchIfConversationDeleted = async <T,>(
+  fetch: () => Promise<T>,
+): Promise<T> => {
+  const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
+  const response = await fetch();
+
+  return response === 'timeout' || lastEvent(EV_CONVERSATION_DELETED) === lastDeleted
+    ? response
+    : refetchIfConversationDeleted(fetch);
+};
+
 const fetchConversation = async (
   withPersonUuid: string,
   beforeId: string = '',
@@ -1094,12 +1116,12 @@ const fetchConversation = async (
   // this query is guaranteed onto the wire before theirs.
   markConversationFetchDispatched(withPersonUuid);
 
-  const response = await send({
+  const response = await refetchIfConversationDeleted(() => send({
     data,
     responseDetector,
     sentinelDetector,
     timeoutMs: fetchConversationTimeout,
-  });
+  }));
 
   if (response !== 'timeout' && response.length > 0) {
     const lastMessage = response[response.length - 1];
@@ -1137,11 +1159,11 @@ const refreshInbox = async (): Promise<void> => {
     }
   };
 
-  const response = await send({
+  const response = await refetchIfConversationDeleted(() => send({
     data,
     responseDetector,
     timeoutMs: fetchInboxTimeout,
-  });
+  }));
 
   if (response === 'timeout') {
     return;
@@ -1197,9 +1219,11 @@ listen(EV_CHAT_WS_OPEN, onWebsocketOpen);
 listen(EV_CHAT_WS_CLOSE, onWebsocketClose);
 
 export {
+  EV_CONVERSATION_DELETED,
   MESSAGES_PER_PAGE,
   Conversation,
   Conversations,
+  DeletedConversation,
   Inbox,
   Message,
   ChatMessage,
@@ -1214,6 +1238,7 @@ export {
   refreshInbox,
   registerPushToken,
   registerWebPushSubscription,
+  removeConversation,
   sendMessage,
   setConversationArchived,
   getInbox,
