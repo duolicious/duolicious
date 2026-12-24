@@ -1297,15 +1297,17 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     alignItems: 'center',
     paddingTop: 10,
-    paddingHorizontal: 20,
   },
   skippedBarText: {
     fontFamily: 'Trueno',
     textAlign: 'center',
+    paddingHorizontal: 20,
   },
   barButtons: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 10,
     minHeight: 10,
   },
   barButton: {
