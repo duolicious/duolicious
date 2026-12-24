@@ -100,6 +100,9 @@ const CheckBoxLayout = ({
   return (
     <GestureDetector gesture={gesture}>
       <View
+        role="checkbox"
+        aria-checked={value}
+        tabIndex={0}
         style={{
           ...styles.container,
           ...containerStyle,
