@@ -322,9 +322,10 @@ async def post_skip_by_uuid(
             reason=req.report_reason,
             source='member report',
             violations=claimed_violations(req.report_reason),
+            should_delete_conversation=req.delete_conversation,
         )
     else:
-        await skip(person_uuid, prospect_uuid)
+        await skip(person_uuid, prospect_uuid, req.delete_conversation)
 
     return None
 
@@ -358,6 +359,13 @@ async def post_unskip_by_uuid(
 ) -> object:
     await person.post_unskip_by_uuid(s, prospect_uuid)
     return None
+
+@app.post('/delete-conversation/by-uuid/{prospect_uuid}')
+async def post_delete_conversation_by_uuid(
+    prospect_uuid: str,
+    s: t.SessionInfo = Depends(session()),
+) -> None:
+    await person.post_delete_conversation_by_uuid(s, prospect_uuid)
 
 @app.get('/compare-personalities/{prospect_person_id:int}/{topic}')
 async def get_compare_personalities(

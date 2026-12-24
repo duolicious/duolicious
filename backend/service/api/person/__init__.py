@@ -46,6 +46,7 @@ from serviceshared.antiabuse.networkactivity.count import (
     count_network_activity,
 )
 from serviceshared.antiabuse.lodgereport import shadow_ban
+from serviceshared.deleteconversation import delete_conversation
 from service.api.search.sql import Q_SET_SEARCH_PREFERENCE_CLUB
 from service.api.search.sql.search import (
     CLUB_CARD_MEMBERS,
@@ -846,6 +847,14 @@ async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: str) -> None:
 
     async with api_tx() as tx:
         await tx.execute(Q_DELETE_SKIPPED_BY_UUID, params)
+
+async def post_delete_conversation_by_uuid(
+    s: t.SessionInfo,
+    prospect_uuid: str,
+) -> None:
+    async with api_tx('READ COMMITTED') as tx:
+        await delete_conversation(
+            tx, string(s.person_uuid, 'person_uuid'), prospect_uuid)
 
 async def get_compare_personalities(
     s: t.SessionInfo,

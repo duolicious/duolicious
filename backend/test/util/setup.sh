@@ -652,6 +652,7 @@ wait_for_audio_creation_by_uuid () {
 chat_auth () {
   local fromUuid=$1
   local fromToken=$2
+  local connectionId=${3:-default}
 
   local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0);
 
@@ -666,16 +667,114 @@ chat_auth () {
 EOF
 
   # Set up the connection
-  curl -X POST http://localhost:3001/config \
+  curl -X POST "http://localhost:3001/config?id=${connectionId}" \
     -H "Content-Type: application/json" \
     -d '{ "server": "ws://api:5000/chat" }'
 
   sleep 0.2
 
   # Authentication
-  curl -X POST http://localhost:3001/send \
+  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
     -H "Content-Type: application/json" \
     -d "$authJson"
+}
+
+# Like chat_auth, but on a named connection so that several users can be online.
+# Example: chat_auth_as user1 "$userUuid" "$userToken"
+chat_auth_as () {
+  chat_auth "$2" "$3" "$1"
+
+  sleep 1
+
+  curl -sX GET "http://localhost:3001/pop?id=$1" > /dev/null
+}
+
+# Send a stanza on a named connection after discarding what it has received.
+# Example: send_as user1 '{ "duo_query_inbox": null }'
+send_as () {
+  curl -sX GET "http://localhost:3001/pop?id=$1" > /dev/null
+  curl -sX POST "http://localhost:3001/send?id=$1" \
+    -H "Content-Type: application/json" \
+    -d "$2" > /dev/null
+
+  # Wait for the message store to flush and the inbox entry to be pushed
+  sleep 2
+}
+
+# Example: send_message_as user1 "$user1Uuid" "$user2Uuid" "hello"
+send_message_as () {
+  send_as "$1" "$(chat_message_json "${@:2}")"
+}
+
+# Example: send_reaction_as user1 "$user2Uuid" "$mamId" "👍"
+send_reaction_as () {
+  send_as "$1" '{
+    "duo_reaction": {
+      "@to": "'"$2"'@duolicious.app",
+      "@id": "r1",
+      "@mam_id": "'"$3"'",
+      "@emoji": "'"$4"'"
+    }
+  }'
+}
+
+# Example: register_push_token_as user1 "some-token"
+register_push_token_as () {
+  send_as "$1" '{ "duo_register_push_token": { "@token": "'"$2"'" } }'
+}
+
+# Example: query_inbox_snapshot user1 | jq -s .
+query_inbox_snapshot () {
+  send_as "$1" '{ "duo_query_inbox": null }'
+
+  curl -sX GET "http://localhost:3001/pop?id=$1"
+}
+
+# Fetch a single page of a conversation as newline-delimited JSON.
+# Example: get_conversation_as user1 "$user2Uuid"
+get_conversation_as () {
+  send_as "$1" '{
+    "iq": {
+      "@type": "set",
+      "@id": "q1",
+      "query": {
+        "@xmlns": "urn:xmpp:mam:2",
+        "@queryid": "q1",
+        "x": {
+          "@xmlns": "jabber:x:data",
+          "@type": "submit",
+          "field": [
+            { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
+            { "@var": "with", "value": "'"$2"'@duolicious.app" }
+          ]
+        },
+        "set": {
+          "@xmlns": "http://jabber/protocol/rsm",
+          "max": "50",
+          "before": ""
+        }
+      }
+    }
+  }'
+
+  curl -sX GET "http://localhost:3001/pop?id=$1"
+}
+
+# Authenticate on the default connection, then fetch a single page.
+# Example: get_conversation "$user1Uuid" "$user1Token" "$user2Uuid"
+get_conversation () {
+  chat_auth_as default "$1" "$2"
+  get_conversation_as default "$3"
+}
+
+# Extract the MAM result id of the message with the given body.
+# Example: get_conversation_as user1 "$user2Uuid" | mam_id_by_body "hello"
+mam_id_by_body () {
+  local body=$1
+  jq -rs '[ .[]
+    | select(.message.result.forwarded.message.body == "'"$body"'")
+    | .message.result["@id"]
+  ] | .[0]'
 }
 
 chat_message_json () {

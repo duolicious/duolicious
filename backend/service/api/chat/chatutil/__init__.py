@@ -7,10 +7,7 @@ from serviceshared.database import api_tx
 
 # Re-exported from the dependency-light module so existing
 # `from service.api.chat.chatutil import ...` imports keep working.
-from service.api.chatprotocol.jid import (
-    LSERVER,
-    to_bare_jid,
-)
+from service.api.chatprotocol.jid import to_bare_jid
 from service.api.chatprotocol.outbound import (
     Outbound,
     to_bus,
@@ -99,7 +96,6 @@ async def is_online(username: str, has_subscribers: bool | None) -> bool:
     return await redis_has_subscribers(REDIS_WORKER_CLIENT, username)
 
 
-@AsyncLruCache(ttl=5)  # 5 seconds
 async def fetch_is_skipped(from_id: int, to_id: int) -> bool:
     async with api_tx('read committed') as tx:
         await tx.execute(Q_IS_SKIPPED, dict(from_id=from_id, to_id=to_id))
