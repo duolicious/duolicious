@@ -655,7 +655,7 @@ async def set_inbox_reaction(
     target_body: str,
     timestamp: int,
     deliver_to_recipient: bool,
-) -> set[object]:
+) -> set[str]:
     await tx.execute(
         Q_SET_INBOX_REACTION,
         dict(
