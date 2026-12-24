@@ -186,7 +186,7 @@ const StatelessCheckBox = ({children, ...rest}: {
   );
 };
 
-const CheckBoxCard = ({ title, description, value, onValueChange }: {
+const CheckBoxWithDescription = ({ title, description, value, onValueChange }: {
   title: string,
   description: string,
   value: boolean,
@@ -198,12 +198,9 @@ const CheckBoxCard = ({ title, description, value, onValueChange }: {
     <StatelessCheckBox
       value={value}
       onValueChange={onValueChange}
-      containerStyle={{
-        ...styles.card,
-        borderColor: appTheme.interactiveBorderColor,
-      }}
+      containerStyle={styles.withDescription}
     >
-      <DefaultText style={styles.cardTitle}>{title}</DefaultText>
+      <DefaultText style={styles.title}>{title}</DefaultText>
       {'\n'}
       <DefaultText style={{ fontSize: 13, color: appTheme.hintColor }}>
         {description}
@@ -233,20 +230,18 @@ const styles = StyleSheet.create({
   label: {
     flexShrink: 1,
   },
-  card: {
+  withDescription: {
     gap: 12,
     margin: 0,
     marginTop: 0,
     marginBottom: 0,
-    padding: 12,
-    borderWidth: 1,
-    borderRadius: 10,
+    paddingVertical: 5,
   },
-  cardTitle: {
+  title: {
     fontSize: 15,
     fontWeight: '700',
   },
 });
 
 export default CheckBox;
-export { CheckBoxCard, StatelessCheckBox };
+export { CheckBoxWithDescription, StatelessCheckBox };

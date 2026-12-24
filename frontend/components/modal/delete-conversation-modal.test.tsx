@@ -3,7 +3,7 @@ import { listen } from '../../events/events';
 import { getIsSkipped, setSkipped } from '../../hide-and-block/hide-and-block';
 import { removeConversation } from '../../chat/application-layer';
 import { ButtonWithCenteredText } from '../button/centered-text';
-import { CheckBoxCard } from '../check-box';
+import { CheckBoxWithDescription } from '../check-box';
 import { ChoiceModal } from './choice-modal';
 import {
   DeleteConversationModal,
@@ -48,7 +48,7 @@ const press = (label: string) =>
   act(async () => button(label).props.onPress?.());
 
 const untickSkip = () => act(async () =>
-  renderer.root.findByType(CheckBoxCard).props.onValueChange(false));
+  renderer.root.findByType(CheckBoxWithDescription).props.onValueChange(false));
 
 const open = (isAvailableUser = true, isSkipped = false) => act(async () =>
   openDeleteConversationModal({
@@ -96,7 +96,7 @@ describe('DeleteConversationModal', () => {
   ])('doesn’t offer to skip someone who %s', async (_, isAvailable, isSkipped) => {
     await open(isAvailable, isSkipped);
 
-    expect(renderer.root.findAllByType(CheckBoxCard)).toHaveLength(0);
+    expect(renderer.root.findAllByType(CheckBoxWithDescription)).toHaveLength(0);
     expect(button('Delete')).toBeDefined();
   });
 

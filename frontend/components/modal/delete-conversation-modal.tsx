@@ -5,7 +5,7 @@ import {
   deleteConversation,
   postSkipped,
 } from '../../hide-and-block/hide-and-block';
-import { CheckBoxCard } from '../check-box';
+import { CheckBoxWithDescription } from '../check-box';
 import { SomethingWentWrongToast } from '../toast';
 import { ChoiceModal } from './choice-modal';
 
@@ -81,7 +81,7 @@ const DeleteConversationModal = () => {
       onPressSecondary={() => setIsVisible(false)}
     >
       {canSkip &&
-        <CheckBoxCard
+        <CheckBoxWithDescription
           title={`Skip ${name} too`}
           description={alsoSkip
             ? 'They won’t be able to see your profile or message you'

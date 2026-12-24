@@ -1,7 +1,7 @@
 import { TextInput } from 'react-native';
 import { notify } from '../../events/events';
 import { ButtonWithCenteredText } from '../button/centered-text';
-import { CheckBoxCard } from '../check-box';
+import { CheckBoxWithDescription } from '../check-box';
 import { ReportModal } from './report-modal';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -37,7 +37,7 @@ test('deletes the conversation only if the box is ticked for that report', async
     await act(async () => {
       renderer.root.findByType(TextInput).props.onChangeText('Was rude');
       if (alsoDelete) {
-        renderer.root.findByType(CheckBoxCard).props.onValueChange(true);
+        renderer.root.findByType(CheckBoxWithDescription).props.onValueChange(true);
       }
     });
     await act(async () => renderer.root

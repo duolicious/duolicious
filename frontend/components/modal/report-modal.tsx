@@ -5,7 +5,7 @@ import {
 } from 'react';
 import { listen } from '../../events/events';
 import { postSkipped } from '../../hide-and-block/hide-and-block';
-import { CheckBoxCard } from '../check-box';
+import { CheckBoxWithDescription } from '../check-box';
 import { TextFormModal } from './text-form-modal';
 import { SOMETHING_WENT_WRONG } from '../toast';
 
@@ -66,7 +66,7 @@ const ReportModal = () => {
       onSubmit={submitReport}
     >
       {data.canDeleteConversation &&
-        <CheckBoxCard
+        <CheckBoxWithDescription
           title="Delete the conversation too"
           description="Our moderators will still get the messages"
           value={alsoDelete}
