@@ -127,6 +127,19 @@ describe('DeleteConversationModal', () => {
     expect(isVisible()).toBe(false);
   });
 
+  test('keeps the spinner while it closes, and loses it when opened again', async () => {
+    const isLoading = () =>
+      renderer.root.findByType(ChoiceModal).props.isPrimaryLoading;
+    await open();
+
+    await press('Delete and skip');
+    expect(isVisible()).toBe(false);
+    expect(isLoading()).toBe(true);
+
+    await open();
+    expect(isLoading()).toBe(false);
+  });
+
   test('closes the keyboard, which would cover Cancel', async () => {
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
 
