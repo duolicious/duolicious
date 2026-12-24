@@ -384,7 +384,6 @@ async def _insert_skipped(
     subject_uuid: str,
     object_uuid: str,
     report_reason: str,
-    should_delete_conversation: bool,
 ) -> None:
     await tx.execute(Q_INSERT_SKIPPED, dict(
         subject_uuid=subject_uuid,
@@ -393,9 +392,6 @@ async def _insert_skipped(
         report_reason=report_reason,
     ))
 
-    if should_delete_conversation:
-        await delete_conversation(tx, subject_uuid, object_uuid)
-
 
 async def skip(
     subject_uuid: str,
@@ -403,8 +399,9 @@ async def skip(
     should_delete_conversation: bool,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
-        await _insert_skipped(
-            tx, subject_uuid, object_uuid, '', should_delete_conversation)
+        await _insert_skipped(tx, subject_uuid, object_uuid, '')
+        if should_delete_conversation:
+            await delete_conversation(tx, subject_uuid, object_uuid)
 
 
 async def skip_and_report(
@@ -418,11 +415,12 @@ async def skip_and_report(
     should_delete_conversation: bool = False,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
-        await _insert_skipped(
-            tx, subject_uuid, object_uuid, reason, should_delete_conversation)
+        await _insert_skipped(tx, subject_uuid, object_uuid, reason)
         await _automod_require_verification(
             tx, subject_uuid, object_uuid, source, violations)
         banned_ids = await _automod_shadow_ban(tx, object_uuid, source)
+        if should_delete_conversation:
+            await delete_conversation(tx, subject_uuid, object_uuid)
 
     await count_network_activity('shadow_bans', banned_ids)
 
