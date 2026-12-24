@@ -8,6 +8,7 @@ import { KeyboardDismissingView } from '../keyboard-dismissing-view';
 import { DefaultModal } from './default-modal';
 import { backgroundColors } from './background-colors';
 import { HeaderWithClose } from '../button/close';
+import { notifyErrorToast } from '../toast';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { RED } from '../../constants/constants';
 
@@ -68,7 +69,13 @@ const TextFormModal = ({
     setLoading(true);
     const submitError = await onSubmit(text);
 
-    if (closeCountAtSubmit !== closeCount.current) {
+    const wasClosed = closeCountAtSubmit !== closeCount.current;
+
+    if (wasClosed && submitError) {
+      notifyErrorToast(submitError);
+    }
+
+    if (wasClosed) {
       return;
     }
 

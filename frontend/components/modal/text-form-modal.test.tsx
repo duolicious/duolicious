@@ -2,6 +2,7 @@ import { TextInput } from 'react-native';
 import { TextFormModal } from './text-form-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { DefaultText } from '../default-text';
+import { listen } from '../../events/events';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
@@ -68,8 +69,10 @@ describe('TextFormModal', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  test('ignores a submission that finishes after the form was closed', async () => {
+  test('shows a toast if a submission fails after the form was closed', async () => {
     const onClose = jest.fn();
+    const onToast = jest.fn();
+    const unlisten = listen('toast', onToast);
     const pending = deferred();
     const onSubmit = jest.fn(() => pending.promise);
 
@@ -98,7 +101,9 @@ describe('TextFormModal', () => {
       pending.resolve('Something went wrong');
       await submitted;
     });
+    unlisten();
 
+    expect(onToast).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(texts(renderer)).not.toContain('Something went wrong');
     expect(renderer.root.findByType(TextInput).props.value).toBe('Second message');
