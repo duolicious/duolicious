@@ -408,6 +408,9 @@ CREATE TABLE IF NOT EXISTS person (
     intros_notification SMALLINT REFERENCES immediacy(id) NOT NULL DEFAULT 2,
     visitors_notification SMALLINT REFERENCES immediacy(id) NOT NULL DEFAULT 4,
 
+    -- Inbox Settings
+    hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE,
+
     -- Privacy Settings
     show_my_location_id SMALLINT REFERENCES yes_country_only_no(id) NOT NULL DEFAULT 1,
     show_my_online_status BOOLEAN NOT NULL DEFAULT TRUE,

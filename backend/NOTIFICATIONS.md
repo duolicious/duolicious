@@ -24,6 +24,17 @@ last one for that type — and "never" means none at all. Anything that arrives
 sooner waits until then rather than being dropped, as long as the user still
 hasn't been online.
 
+## Hidden intros
+
+An intro that the rude message filter hides sends no notification of any kind,
+and it doesn't count as unread. Follow-ups to it are just as quiet, until the
+recipient replies or reacts.
+
+Turning off "Hide rude intros" in the inbox's filters turns this off as well:
+rude intros then count as unread and notify like any other. The setting is
+`person.hide_rude_intros`, and it's read as each intro arrives, so changing it
+doesn't touch intros that have already been delivered.
+
 ## Visitors
 
 Visits are notified about under exactly the rules above, reading the newest

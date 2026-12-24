@@ -12,5 +12,5 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-ALTER TABLE inbox
-    ADD COLUMN IF NOT EXISTS deleted_up_to BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE person
+    ADD COLUMN IF NOT EXISTS hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE;

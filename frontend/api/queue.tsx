@@ -74,10 +74,13 @@ const searchQueue = new PromiseQueue();
 
 const photoQueue = new PromiseQueue();
 
+const inboxSettingsQueue = new PromiseQueue();
+
 export {
   aboutQueue,
   answerWriteQueue,
   cardQueue,
+  inboxSettingsQueue,
   nameQueue,
   onboardingQueue,
   photoQueue,

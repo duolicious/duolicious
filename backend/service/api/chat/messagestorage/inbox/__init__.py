@@ -24,6 +24,8 @@ from service.api.chatprotocol.message import (
 from service.api.chatprotocol.outbound import (
     InboxConversation,
     InboxEntry,
+    InboxSettings,
+    InboxSettingsUpdate,
     InboxSnapshot,
     Outbound,
     ReadReceipt,
@@ -338,7 +340,11 @@ WITH upsert_sender AS (
         -- the message is incoming.
         'I'::mam_direction,
         %(timestamp)s,
-        CASE WHEN %(hidden)s::BOOLEAN THEN 0 ELSE 1 END,
+        CASE
+            WHEN %(hidden)s::BOOLEAN AND %(hide_rude_intros)s::BOOLEAN
+            THEN 0
+            ELSE 1
+        END,
         %(hidden)s::BOOLEAN,
         %(intro_score)s::REAL
     WHERE
@@ -350,7 +356,10 @@ WITH upsert_sender AS (
         direction = EXCLUDED.direction,
         timestamp = EXCLUDED.timestamp,
         unread_count = CASE
-            WHEN inbox.hidden OR EXCLUDED.hidden
+            WHEN
+                    (inbox.hidden OR EXCLUDED.hidden)
+                AND
+                    %(hide_rude_intros)s::BOOLEAN
             THEN 0
             ELSE COALESCE(inbox.unread_count, 0) + 1
         END,
@@ -440,6 +449,16 @@ AND
 """
 
 
+Q_INBOX_SETTINGS = """
+SELECT
+    hide_rude_intros
+FROM
+    person
+WHERE
+    uuid = %(username)s::UUID
+"""
+
+
 Q_MARK_DISPLAYED = """
 UPDATE
     inbox
@@ -474,6 +493,7 @@ class UpsertConversationJob:
     timestamp: int
     deliver_to_recipient: bool = True
     hidden: bool = False
+    hide_rude_intros: bool = True
     intro_score: float | None = None
 
 
@@ -508,6 +528,19 @@ async def fetch_inbox_flag(
         ))
         row = await tx.fetchone()
         return bool(row and row[flag])
+
+
+async def fetch_inbox_settings(username: str) -> InboxSettings:
+    async with api_tx('read committed') as tx:
+        row = await tx.require_one(Q_INBOX_SETTINGS, dict(username=username))
+
+    return InboxSettings(hide_rude_intros=row['hide_rude_intros'])
+
+
+async def publish_inbox_settings(username: str) -> None:
+    await redis_publish_many(username, [
+        InboxSettingsUpdate(payload=await fetch_inbox_settings(username))
+    ])
 
 
 # The wire shape itself is defined beside the stanzas that carry it
@@ -603,9 +636,10 @@ async def get_inbox_snapshot(username: str) -> list[Outbound]:
     single `InboxSnapshot`.
     """
     try:
-        conversations = await _fetch_inbox_conversations(username)
-
-        return [InboxSnapshot(payload={'conversations': conversations})]
+        return [InboxSnapshot(payload={
+            'conversations': await _fetch_inbox_conversations(username),
+            'settings': await fetch_inbox_settings(username),
+        })]
     except Exception:
         logger.exception('Fetching inbox snapshot failed')
         return []
@@ -702,6 +736,7 @@ async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversati
             timestamp=job.timestamp,
             deliver_to_recipient=job.deliver_to_recipient,
             hidden=job.hidden,
+            hide_rude_intros=job.hide_rude_intros,
             intro_score=job.intro_score,
         )
         for job in batch

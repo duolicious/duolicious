@@ -40,7 +40,7 @@ const conversation = (
   matchPercentage: number,
   lastMessageTimestamp: Date,
   matchesSearchFilters: boolean,
-  hidden = false,
+  isRude = false,
   introScore: number | null = null,
   matchScore = 0,
 ): Conversation => ({
@@ -57,7 +57,7 @@ const conversation = (
   isAvailableUser: true,
   isVerified: false,
   location: 'intros',
-  hidden,
+  isRude,
   introScore,
   matchesSearchFilters,
 });
@@ -72,6 +72,9 @@ const match10filtered = conversation('match10filtered', 10, new Date(4000), fals
 const intros = [match90old, match50new, match99filtered, match10filtered];
 
 const ids = (cs: Conversation[]) => cs.map((c) => c.personUuid);
+
+const hidingRude = { hideRudeIntros: true };
+const showingRude = { hideRudeIntros: false };
 
 const conversationsOf = (cs: Conversation[]) => ({
   conversations: cs,
@@ -172,7 +175,7 @@ describe('intros from the server', () => {
   });
 
   const bestFirst = () =>
-    computeConversationIds(getInbox(), 'intros', 'match', false)?.ids;
+    computeConversationIds(getInbox(), 'intros', 'match', false, hidingRude)?.ids;
 
   beforeEach(() => notify<Inbox>('inbox', inboxOf([])));
 
@@ -363,7 +366,7 @@ describe('reportIntroTestExposure', () => {
 describe('computeConversationIds', () => {
   it('splits the list exactly where the sunk intros begin', () => {
     const computed = computeConversationIds(
-      inboxOf(intros), 'intros', 'match', true);
+      inboxOf(intros), 'intros', 'match', true, hidingRude);
 
     expect(computed?.numIntrosWithinFilters).toBe(2);
     expect(computed?.ids.slice(2)).toEqual(
@@ -372,7 +375,7 @@ describe('computeConversationIds', () => {
 
   it('splits a section holding a single intro', () => {
     const computed = computeConversationIds(
-      inboxOf([match99filtered]), 'intros', 'match', true);
+      inboxOf([match99filtered]), 'intros', 'match', true, hidingRude);
 
     expect(computed?.numIntrosWithinFilters).toBe(0);
   });
@@ -380,11 +383,11 @@ describe('computeConversationIds', () => {
   it('reports no split when the intros aren\'t sunk', () => {
     const noSplit = [
       // Filters not applied
-      computeConversationIds(inboxOf(intros), 'intros', 'match', false),
+      computeConversationIds(inboxOf(intros), 'intros', 'match', false, hidingRude),
       // No intros to triage
-      computeConversationIds(inboxOf([]), 'intros', 'match', true),
+      computeConversationIds(inboxOf([]), 'intros', 'match', true, hidingRude),
       // Not the intros section
-      computeConversationIds(inboxOf(intros), 'chats', 'latest', true),
+      computeConversationIds(inboxOf(intros), 'chats', 'latest', true, hidingRude),
     ];
 
     noSplit.forEach((computed) =>
@@ -399,14 +402,28 @@ describe('hidden intros', () => {
   const inbox = inboxOf([...intros, hiddenOld, hiddenNew]);
 
   it('leaves hidden intros out of the intros section', () => {
-    expect(computeConversationIds(inbox, 'intros', 'match', false)?.ids)
+    expect(computeConversationIds(inbox, 'intros', 'match', false, hidingRude)?.ids)
       .toEqual(['match99filtered', 'match90old', 'match50new', 'match10filtered']);
   });
 
   it('lists only hidden intros in the hidden section, newest first', () => {
-    const computed = computeConversationIds(inbox, 'hidden', 'match', true);
+    const computed = computeConversationIds(inbox, 'hidden', 'match', true, hidingRude);
 
     expect(computed?.ids).toEqual(['hiddenNew', 'hiddenOld']);
     expect(computed?.numIntrosWithinFilters).toBeNull();
+  });
+
+  it('sorts rude intros among the rest once they aren\'t hidden', () => {
+    expect(computeConversationIds(inbox, 'intros', 'match', false, showingRude)?.ids)
+      .toEqual([
+        'match99filtered',
+        'hiddenOld',
+        'match90old',
+        'match50new',
+        'hiddenNew',
+        'match10filtered',
+      ]);
+    expect(computeConversationIds(inbox, 'hidden', 'match', false, showingRude)?.ids)
+      .toEqual([]);
   });
 });

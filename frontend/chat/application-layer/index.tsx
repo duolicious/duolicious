@@ -18,6 +18,7 @@ import {
   questionCardFromWire,
   questionCardToFields,
 } from './hooks/partner-answer';
+import { HidingSettings, isHiddenIntro } from './hidden-intros';
 import { QuoteCard } from '../../components/conversation-screen/quote';
 import {
   awaitFocusedConversationFetch,
@@ -169,7 +170,7 @@ type Conversation = {
   isAvailableUser: boolean
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
-  hidden: boolean
+  isRude: boolean
   introScore: number | null
   matchesSearchFilters: boolean
 };
@@ -233,7 +234,7 @@ const latestOf = (a: Date | null, b: Date | null): Date | null => {
   return a > b ? a : b;
 };
 
-const inboxStats = (inbox: Inbox): {
+const inboxStats = (inbox: Inbox, settings: HidingSettings): {
   numChats: number
   numUnreadChats: number
   numIntros: number
@@ -255,7 +256,8 @@ const inboxStats = (inbox: Inbox): {
   const numChatsAndIntros = numChats + numIntros;
 
   const numUnreadChats = unreadSum(inbox.chats.conversations);
-  const numUnreadIntros = unreadSum(inbox.intros.conversations);
+  const numUnreadIntros = unreadSum(
+    inbox.intros.conversations.filter((c) => !isHiddenIntro(c, settings)));
   const numUnreadArchive = unreadSum(inbox.archive.conversations);
   const numUnreadChatsAndIntros = numUnreadChats + numUnreadIntros;
 
@@ -341,7 +343,7 @@ const conversationFromWire = (
     isAvailableUser: !!c.is_available,
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
-    hidden: !!c.hidden,
+    isRude: !!c.hidden,
     introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
@@ -379,7 +381,7 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     matchesSearchFilters: true,
     ...chatsConversation,
     ...introsConversation,
-    hidden: false,
+    isRude: false,
     lastMessage: message,
     lastMessageRead: true,
     lastMessageTimestamp: new Date(),
