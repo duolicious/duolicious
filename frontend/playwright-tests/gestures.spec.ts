@@ -1,60 +1,15 @@
 import { test as base, expect, Locator, Page } from '@playwright/test';
-import {
-  Session,
-  createPerson,
-  emery,
-  sendMessage,
-  sendReaction,
-  sendVoiceMessage,
-} from './backend';
+import { GIF_URL, GestureChat, createGestureChat } from './gesture-chat';
 
 type Point = { x: number, y: number };
 type Box = Point & { width: number, height: number };
 
-type Chat = {
-  viewer: Session,
-  partner: Session,
-  question: string,
-  reply: string,
-  link: string,
-  thanks: string,
-};
-
-const GIF_URL = 'https://static.klipy.com/gestures.gif';
 const GIF = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const TAP_MS = 80;
 
-const test = base.extend<{ chat: Chat }, { seededChat: Chat }>({
+const test = base.extend<{ chat: GestureChat }, { seededChat: GestureChat }>({
   seededChat: [async ({}, provide, { parallelIndex }) => {
-    const run = `${Date.now()}${parallelIndex}`;
-    const person = (name: string) => createPerson({
-      ...emery,
-      name,
-      email: `gestures-${name}-${run}@example.com`.toLowerCase(),
-      answers: [],
-    });
-
-    const [viewer, partner] = await Promise.all([person('Kit'), person('Robin')]);
-
-    const chat = {
-      viewer,
-      partner,
-      question: `Is recipe ${run} harder than it looks?`,
-      reply: `Much harder, recipe ${run} took me a year to get right`,
-      link: `https://example.com/${run}`,
-      thanks: `Then recipe ${run} is perfect for you`,
-    };
-
-    const question = await sendMessage(partner, viewer, chat.question);
-    const reply = await sendMessage(viewer, partner, chat.reply);
-    await sendVoiceMessage(partner, viewer);
-    await sendMessage(partner, viewer, `Read\n${chat.link}\nfirst`);
-    await sendMessage(partner, viewer, GIF_URL);
-    await sendMessage(viewer, partner, chat.thanks);
-    await sendReaction(viewer, question, '👍');
-    await sendReaction(partner, reply, '😂');
-
-    await provide(chat);
+    await provide(await createGestureChat(`${Date.now()}${parallelIndex}`));
   }, { scope: 'worker', timeout: 60_000 }],
 
   chat: async ({ context, page, seededChat }, provide) => {
@@ -137,7 +92,7 @@ const swipe = (page: Page, from: Point, dx: number, dy: number) =>
 const photoBeside = ({ x, y, height }: Box): Point => ({ x: x - 27, y: y + height - 2 });
 const photoBesideReaction = ({ x, y, height }: Box): Point => ({ x: x - 27, y: y + height + 8 });
 
-const gif = async (page: Page, { thanks }: Chat): Promise<Point> => {
+const gif = async (page: Page, { thanks }: GestureChat): Promise<Point> => {
   const { x, y } = await box(message(page, thanks));
   return { x: Math.min(x, 200), y: y - 100 };
 };
@@ -155,7 +110,7 @@ const expectDelivered = async (page: Page, isShown: boolean) =>
 const expectQuoted = async (page: Page, text: string, isShown: boolean) =>
   expect(visible(page.getByText(text))).toHaveCount(isShown ? 2 : 1);
 
-const expectUntouched = async (page: Page, { partner, question, reply }: Chat) => {
+const expectUntouched = async (page: Page, { partner, question, reply }: GestureChat) => {
   await expect(reactions(page)).toHaveCount(0);
   await expectDelivered(page, false);
   await expectQuoted(page, question, false);
@@ -164,7 +119,7 @@ const expectUntouched = async (page: Page, { partner, question, reply }: Chat) =
   await expect(page).toHaveURL(new RegExp(`/chat/${partner.uuid}$`));
 };
 
-const touches: Record<string, (page: Page, chat: Chat) => Promise<Point>> = {
+const touches: Record<string, (page: Page, chat: GestureChat) => Promise<Point>> = {
   'their message': async (page, { question }) => middle(await box(message(page, question))),
   'their photo': async (page, { question }) => photoBeside(await box(message(page, question))),
   'their photo, beside a reaction': async (page, { question }) => photoBesideReaction(await box(message(page, question))),
@@ -208,7 +163,7 @@ test.describe('touch', () => {
     await expectUntouched(page, chat);
   });
 
-  const underneath: Record<string, (page: Page, chat: Chat) => Promise<Point>> = {
+  const underneath: Record<string, (page: Page, chat: GestureChat) => Promise<Point>> = {
     'a message': async (page, { reply }) => middle(await box(message(page, reply))),
     'the upsell': async (page) => middle(await box(upsell(page))),
     'the link to their profile': async (page) =>
