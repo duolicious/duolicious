@@ -1,4 +1,5 @@
 import {
+  ReactNode,
   useCallback,
   useEffect,
   useState,
@@ -6,8 +7,10 @@ import {
 import {
   Linking,
   Platform,
+  StyleProp,
   StyleSheet,
   View,
+  ViewStyle,
 } from 'react-native';
 import { DefaultText } from '../default-text';
 import { Image } from 'expo-image';
@@ -80,8 +83,6 @@ const defaultFontSize = 15;
 
 const avatarSize = 24;
 
-const avatarGap = 5;
-
 const isEmojiOnly = (str: string): boolean => {
   const emojiRegex = /^\p{Emoji_Presentation}+$/u;
   return emojiRegex.test(str);
@@ -106,6 +107,21 @@ const Avatar = ({ avatarUuid }: { avatarUuid: string }) => {
     />
   );
 };
+
+const UnderBubble = ({
+  hasAvatar,
+  style,
+  children,
+}: {
+  hasAvatar: boolean,
+  style?: StyleProp<ViewStyle>,
+  children: ReactNode,
+}) => (
+  <View style={[styles.avatarRow, styles.underBubble, style]}>
+    {hasAvatar && <View style={{ width: avatarSize }} />}
+    {children}
+  </View>
+);
 
 const FormattedQuoteBlock = ({
   block,
@@ -663,16 +679,8 @@ const ChatMessage = ({
           <Animated.View
             ref={reactionAnchorRef}
             style={[
-              {
-                flexDirection: 'row',
-                gap: avatarGap,
-                alignItems: 'flex-end',
-                ...(doRenderUrlAsImage ? {
-                  width: '66%',
-                }: {
-                  maxWidth: '80%',
-                })
-              },
+              styles.avatarRow,
+              doRenderUrlAsImage ? { width: '66%' } : { maxWidth: '80%' },
               animatedContainerStyle,
               gestureStyle
             ]}
@@ -757,17 +765,16 @@ const ChatMessage = ({
         </GestureDetector>
       </View>
       {reaction &&
-        <ReactionChip
-          emoji={reaction.emoji}
-          onPress={reaction.reactionFrom === 'self' ? clearOwnReaction : undefined}
-          style={{
-            // Tuck the chip into the bubble’s bottom edge, clear of the avatar
-            alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
-            marginTop: -8,
-            marginLeft: shownAvatarUuid ? avatarSize + avatarGap : 0,
-            zIndex: 2,
-          }}
-        />
+        <UnderBubble
+          hasAvatar={!!shownAvatarUuid}
+          // Tuck the chip into the bubble’s bottom edge
+          style={{ marginTop: -8, zIndex: 2 }}
+        >
+          <ReactionChip
+            emoji={reaction.emoji}
+            onPress={reaction.reactionFrom === 'self' ? clearOwnReaction : undefined}
+          />
+        </UnderBubble>
       }
       {hasReceipt &&
         <MessageReceipt
@@ -778,21 +785,23 @@ const ChatMessage = ({
         />
       }
       {!hasReceipt && isTimestampShown && isDelivered &&
-        <DefaultText
-          selectable={true}
-          style={{
-            fontSize: appTheme.timestampFontSize,
-            alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
-            color: appTheme.hintColor,
-          }}
-        >
-          <ReceiptText
-            content={{
-              kind: 'delivered',
-              timestamp: message.message.timestamp,
+        <UnderBubble hasAvatar={!!shownAvatarUuid}>
+          <DefaultText
+            selectable={true}
+            style={{
+              fontSize: appTheme.timestampFontSize,
+              color: appTheme.hintColor,
+              flexShrink: 1,
             }}
-          />
-        </DefaultText>
+          >
+            <ReceiptText
+              content={{
+                kind: 'delivered',
+                timestamp: message.message.timestamp,
+              }}
+            />
+          </DefaultText>
+        </UnderBubble>
       }
       <MessageStatusComponent
         name={name}
@@ -882,14 +891,7 @@ const TypingIndicator = ({
 
   return (
     <Animated.View style={[styles.typingIndicatorContainer, animatedContainerStyle]}>
-      <View
-        style={{
-          flexDirection: 'row',
-          gap: avatarGap,
-          alignItems: 'flex-end',
-          maxWidth: '80%',
-        }}
-      >
+      <View style={[styles.avatarRow, { maxWidth: '80%' }]}>
         {avatarUuid &&
           <Avatar avatarUuid={avatarUuid} />
         }
@@ -927,6 +929,14 @@ const TypingIndicator = ({
 };
 
 const styles = StyleSheet.create({
+  avatarRow: {
+    flexDirection: 'row',
+    gap: 5,
+    alignItems: 'flex-end',
+  },
+  underBubble: {
+    pointerEvents: 'box-none',
+  },
   typingIndicatorContainer: {
     paddingLeft: 10,
     paddingRight: 10,
