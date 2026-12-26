@@ -2,9 +2,11 @@ import { StyleSheet, View } from 'react-native';
 import { Avatar } from '../avatar';
 import { DefaultText } from '../default-text';
 import { useAppTheme } from '../../app-theme/app-theme';
-import { isMobile } from '../../util/util';
+import { useWindowWidthCheck } from '../navigation/web-layout';
 
-const OUTLINE_WIDTH = 5;
+const OUTLINE_WIDTH = 4;
+
+const isLargeWindow = (windowWidth: number): boolean => windowWidth >= 1600;
 
 const ConversationStart = ({
   name,
@@ -23,11 +25,13 @@ const ConversationStart = ({
 }) => {
   const { appTheme } = useAppTheme();
 
-  const avatarSize = isMobile() ? 176 : 220;
-  const badgeSize = Math.round(avatarSize * 0.43);
+  const isLarge = useWindowWidthCheck(isLargeWindow);
+  const avatarSize = isLarge ? 176 : 140;
+  const badgeSize = isLarge ? 80 : 64;
 
   return (
     <View style={styles.container}>
+      <View style={styles.spaceAbove} />
       <View style={styles.avatars}>
         <Avatar
           photoUuid={viewerPhotoUuid}
@@ -40,7 +44,7 @@ const ConversationStart = ({
             style={[
               styles.avatarOutline,
               {
-                margin: avatarSize / 22 - OUTLINE_WIDTH,
+                margin: Math.round(avatarSize / 22) - OUTLINE_WIDTH,
                 backgroundColor: appTheme.primaryColor,
               },
             ]}
@@ -60,7 +64,7 @@ const ConversationStart = ({
             {
               width: badgeSize,
               height: badgeSize,
-              marginTop: -avatarSize * 3 / 8,
+              marginTop: -avatarSize * 0.385,
               borderColor: appTheme.primaryColor,
             },
           ]}
@@ -70,30 +74,33 @@ const ConversationStart = ({
           >
             {matchPercentage}%
           </DefaultText>
-          <DefaultText
-            style={[
-              styles.badgeText,
-              { fontSize: badgeSize * 0.13, letterSpacing: 0.4 },
-            ]}
-          >
+          <DefaultText style={[styles.badgeText, styles.badgeLabel]}>
             MATCH
           </DefaultText>
         </View>
       }
-      <DefaultText style={styles.title}>
+      <DefaultText style={[styles.title, isLarge && styles.largeTitle]}>
         This is the start of your conversation with {name}
       </DefaultText>
-      <DefaultText style={styles.advice}>
+      <DefaultText style={[styles.advice, isLarge && styles.largeAdvice]}>
         Intros on Duolicious have to be totally unique! Try asking {name} about
         something interesting on their profile...
       </DefaultText>
+      <View style={styles.spaceBelow} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    flexGrow: 1,
     alignItems: 'center',
+  },
+  spaceAbove: {
+    flexGrow: 3,
+  },
+  spaceBelow: {
+    flexGrow: 4,
   },
   avatars: {
     flexDirection: 'row',
@@ -113,19 +120,33 @@ const styles = StyleSheet.create({
     fontFamily: 'TruenoBold',
     color: 'white',
   },
+  badgeLabel: {
+    fontSize: 10,
+    letterSpacing: 0.3,
+  },
   title: {
     maxWidth: 320,
-    marginTop: 20,
+    marginTop: 16,
     paddingHorizontal: 20,
     fontFamily: 'TruenoBold',
     fontSize: 20,
     textAlign: 'center',
+  },
+  largeTitle: {
+    maxWidth: 384,
+    marginTop: 20,
+    fontSize: 24,
   },
   advice: {
     maxWidth: 460,
     marginTop: 12,
     paddingHorizontal: 20,
     textAlign: 'center',
+  },
+  largeAdvice: {
+    maxWidth: 510,
+    marginTop: 14,
+    fontSize: 16,
   },
 });
 
