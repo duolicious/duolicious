@@ -1023,6 +1023,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const hasMessages = !!messageIds?.length;
 
+  const isLoading =
+    messageIds === null ||
+    messageIds.length === 0 && !prospect && isAvailableUser;
+
   const isAtStart =
     messageIds !== null &&
     (messageIds.length < MESSAGES_PER_PAGE ||
@@ -1087,12 +1091,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           isOnline={isOnline}
           onPressDelete={onPressDelete}
         />
-        {messageIds === null &&
+        {isLoading &&
           <View style={{flexGrow: 1, justifyContent: 'center', alignItems: 'center'}}>
             <LogoActivityIndicator size="large" color={appTheme.brandColor} />
           </View>
         }
-        {messageIds !== null && personUuid &&
+        {!isLoading && personUuid &&
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
@@ -1127,15 +1131,21 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             {isAtStart && (prospect || isAvailableUser) &&
               <View style={hasMessages ? styles.smallStart : styles.start}>
                 {name && prospect &&
-                  <ConversationStart
-                    name={name}
-                    photoUuid={photoUuid ?? null}
-                    photoBlurhash={photoBlurhash ?? null}
-                    viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
-                    viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
-                    matchPercentage={prospect.match_percentage ?? null}
-                    hasMessages={hasMessages}
-                  />
+                  <Animated.View
+                    entering={FadeIn.duration(220)}
+                    needsOffscreenAlphaCompositing={true}
+                    style={styles.start}
+                  >
+                    <ConversationStart
+                      name={name}
+                      photoUuid={photoUuid ?? null}
+                      photoBlurhash={photoBlurhash ?? null}
+                      viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                      viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                      matchPercentage={prospect.match_percentage ?? null}
+                      hasMessages={hasMessages}
+                    />
+                  </Animated.View>
                 }
               </View>
             }
