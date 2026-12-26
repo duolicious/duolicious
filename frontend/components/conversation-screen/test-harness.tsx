@@ -80,6 +80,7 @@ jest.mock('../prospect-profile-screen/prospect-profile-screen', () => ({
 }));
 jest.mock('../inbox-tab', () => ({ InboxPanel: () => null }));
 jest.mock('../logo', () => ({}));
+jest.mock('../avatar', () => ({ Avatar: () => null }));
 jest.mock('./input', () => ({
   Input: ({ initialValue }: { initialValue: string }) =>
     `composer: ${initialValue}`,
