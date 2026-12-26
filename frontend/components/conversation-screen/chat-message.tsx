@@ -26,6 +26,7 @@ import { Gesture, GestureDetector, HandlerStateChangeEvent, TapGestureHandler, T
 import Animated, {
   cancelAnimation,
   Easing,
+  FadeInDown,
   runOnJS,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -319,12 +320,14 @@ const ChatMessage = ({
   name,
   avatarUuid,
   isLastMessage,
+  doRiseIn,
 }: {
   messageId: string
   personUuid: string
   name: string | undefined
   avatarUuid: string | null | undefined
   isLastMessage: boolean
+  doRiseIn: boolean
 }) => {
   const { appTheme } = useAppTheme();
   const opacity = useSharedValue(0);
@@ -589,7 +592,8 @@ const ChatMessage = ({
   const shownAvatarUuid = fromCurrentUser ? undefined : avatarUuid;
 
   return (
-    <View
+    <Animated.View
+      entering={doRiseIn ? FadeInDown.delay(220).duration(250) : undefined}
       style={[
         {
           paddingLeft: 10,
@@ -796,7 +800,7 @@ const ChatMessage = ({
           : { messageStatus: message.status }
         )}
       />
-    </View>
+    </Animated.View>
   );
 };
 

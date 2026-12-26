@@ -97,6 +97,7 @@ for (const theme of ['light', 'dark']) {
     await snap(page, `${theme}-inbox-chats`);
 
     await visit(page, `/chat/${seed.uuids.emery}`, 'Definitely sourdough', `${theme}-conversation`);
+    await visit(page, `/chat/${blake}`, 'This is the start of your conversation', `${theme}-empty-conversation`);
 
     await visit(page, `/${blake}`, 'Engineer', `${theme}-prospect-profile`);
     await page.locator('a[href^="/gallery/"]').filter({ visible: true }).first().click();

@@ -819,17 +819,19 @@ LEFT JOIN star_sign ON star_sign.id = prospect.star_sign_id
 """
 
 # Slim variant of `Q_SELECT_PROSPECT_PROFILE` for the chat header. Returns just
-# the fields the conversation screen renders (name, primary photo, skipped
-# state) and deliberately does NOT write to `visited` — opening someone's
-# chat is not the same as viewing their profile, so it shouldn't surface them
-# in the prospect's "Visitors" tab.
+# the fields the conversation screen renders (name, both people's primary
+# photos, match percentage, skipped state) and deliberately does NOT write to
+# `visited` — opening someone's chat is not the same as viewing their profile,
+# so it shouldn't surface them in the prospect's "Visitors" tab.
 Q_SELECT_CONVERSATION_PROSPECT = f"""
 WITH prospect AS (
     SELECT
         person.id,
         person.uuid,
         person.name,
-        person.url_slug
+        person.url_slug,
+        person.personality,
+        person.answer_vector
     FROM
         person
     LEFT JOIN LATERAL (
@@ -873,6 +875,17 @@ WITH prospect AS (
     ORDER BY
         photo.position
     LIMIT 1
+), viewer_photo AS (
+    SELECT
+        photo.uuid,
+        photo.blurhash
+    FROM
+        photo
+    WHERE
+        photo.person_id = %(person_id)s
+    ORDER BY
+        photo.position
+    LIMIT 1
 ), is_skipped AS (
     SELECT
         EXISTS (
@@ -898,7 +911,24 @@ SELECT
         'url_slug',       (SELECT url_slug       FROM prospect),
         'photo_uuid',     (SELECT photo_uuid     FROM primary_photo),
         'photo_blurhash', (SELECT photo_blurhash FROM primary_photo),
-        'is_skipped',     (SELECT j              FROM is_skipped)
+        'is_skipped',     (SELECT j              FROM is_skipped),
+        'viewer_photo_uuid',     (SELECT uuid     FROM viewer_photo),
+        'viewer_photo_blurhash', (SELECT blurhash FROM viewer_photo),
+        'match_percentage', (
+            SELECT
+                match_percentage(
+                    answer_vector_weight(person.answer_vector_trial),
+                    person.personality,
+                    prospect.personality,
+                    person.answer_vector,
+                    prospect.answer_vector
+                )
+            FROM
+                person,
+                prospect
+            WHERE
+                person.id = %(person_id)s
+        )
     ) AS j
 WHERE
     EXISTS (SELECT 1 FROM prospect)

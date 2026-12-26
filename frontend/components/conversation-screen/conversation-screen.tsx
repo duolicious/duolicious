@@ -76,6 +76,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
+import { ConversationStart, IS_SHORT_SCREEN } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { SomethingWentWrongToast, notifyIconToast } from '../toast';
@@ -106,6 +107,9 @@ type ConversationProspectResponse = {
   is_available?: boolean,
   is_skipped?: boolean,
   url_slug?: string | null,
+  viewer_photo_uuid?: string | null,
+  viewer_photo_blurhash?: string | null,
+  match_percentage?: number | null,
 };
 
 const firstMamId = (messageIds: string[] | null): string => {
@@ -527,7 +531,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isOnline, setIsOnline] = useState(false);
 
   const [messageIds, setMessageIds] = useState<string[] | null>(null);
-  const oldestMessageId = useRef<string>(undefined);
+  const [oldestMessageId, setOldestMessageId] = useState<string>();
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -556,6 +560,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   // The prospect's url_slug, resolved from /conversation-prospect; used to link
   // to their profile by username rather than uuid.
   const [urlSlug, setUrlSlug] = useState<string | null>(null);
+  const [prospect, setProspect] =
+    useState<ConversationProspectResponse | null>(null);
   const [justSkipped, setJustSkipped] =
     useState<'skipped' | 'reported' | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -565,9 +571,15 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   const [messagesPersonUuid, setMessagesPersonUuid] = useState(personUuid);
+  const [wasEmpty, setWasEmpty] = useState(false);
   if (messagesPersonUuid !== personUuid) {
     setMessagesPersonUuid(personUuid);
     setMessageIds(null);
+    setWasEmpty(false);
+  }
+
+  if (messageIds?.length === 0 && !wasEmpty) {
+    setWasEmpty(true);
   }
 
   const markUnavailable = useCallback(() => {
@@ -591,6 +603,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       setSkipped(j.person_uuid, { isSkipped: !!j.is_skipped, networkState: 'settled' });
     }
     setUrlSlug(j.url_slug ?? null);
+    setProspect(j);
     setPersonUuid(j.person_uuid ?? hintedPersonUuid(handle));
     setProspectHint(handle, hint);
   }, [handle]);
@@ -613,6 +626,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     setPhotoBlurhash(hint.photoBlurhash);
     setIsAvailableUser(hint.isAvailableUser ?? true);
     setUrlSlug(null);
+    setProspect(null);
 
     let cancelled = false;
     (async () => {
@@ -772,7 +786,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     if (
       !personUuid ||
       !messageIds?.length ||
-      messageIds[0] === oldestMessageId.current
+      messageIds[0] === oldestMessageId
     ) {
       return;
     }
@@ -801,9 +815,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         [...fetchedMessageIds, ...current] :
         current);
 
-      if (!fetchedMessageIds.length) oldestMessageId.current = messageIds[0];
+      if (!fetchedMessageIds.length) setOldestMessageId(messageIds[0]);
     }
-  }, [messageIds]);
+  }, [messageIds, oldestMessageId]);
 
   const isCloseToTop = ({contentOffset}: NativeScrollEvent) => contentOffset.y < 1;
 
@@ -1006,6 +1020,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, [personUuid, isFocused]);
 
+  const hasMessages = !!messageIds?.length;
+
+  const isAtStart =
+    messageIds !== null &&
+    (messageIds.length < MESSAGES_PER_PAGE ||
+      messageIds[0] === oldestMessageId);
+
   if (Platform.OS === 'web') {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useEffect(() => {
@@ -1098,62 +1119,20 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               gap: 10,
             }}
           >
-            {messageIds.length === 0 &&
-              <>
-                <ImageBackground
-                  source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
-                  placeholder={photoBlurhash && { blurhash: photoBlurhash }}
-                  transition={150}
-                  style={{
-                    height: 200,
-                    width: 200,
-                    margin: 2,
-                    borderRadius: 999,
-                    borderColor: 'white',
-                    backgroundColor: photoUuid ? 'white' : appTheme.avatarBackgroundColor,
-                    overflow: 'hidden',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    alignSelf: 'center',
-                  }}
-                >
-                  {!photoUuid &&
-                    <Ionicons
-                      style={{
-                        fontSize: 40,
-                        color: appTheme.avatarColor,
-                      }}
-                      name={'person'}
-                    />
-                  }
-                </ImageBackground>
-                {name &&
-                  <>
-                    <DefaultText
-                      style={{
-                        marginTop: 20,
-                        marginBottom: 10,
-                        fontFamily: 'Trueno',
-                        textAlign: 'center',
-                        marginLeft: '15%',
-                        marginRight: '15%',
-                      }}
-                    >
-                      This is the start of your conversation with {name}
-                    </DefaultText>
-                    <DefaultText
-                      style={{
-                        textAlign: 'center',
-                        marginLeft: '10%',
-                        marginRight: '10%',
-                      }}
-                    >
-                      Intros on Duolicious have to be totally unique! Try
-                      asking {name} about something interesting on their profile...
-                    </DefaultText>
-                  </>
+            {isAtStart && (prospect || isAvailableUser) &&
+              <View style={hasMessages ? styles.smallStart : styles.start}>
+                {name && prospect &&
+                  <ConversationStart
+                    name={name}
+                    photoUuid={photoUuid ?? null}
+                    photoBlurhash={photoBlurhash ?? null}
+                    viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                    viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                    matchPercentage={prospect.match_percentage ?? null}
+                    hasMessages={hasMessages}
+                  />
                 }
-              </>
+              </View>
             }
             {messageIds.length > 0 && [... new Set(messageIds)].map((messageId, i, uniqueMessageIds) => {
               const [previousMessage, message] = [
@@ -1174,6 +1153,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                     name={name}
                     avatarUuid={photoUuid}
                     isLastMessage={i === uniqueMessageIds.length - 1}
+                    doRiseIn={wasEmpty && i === 0}
                   />
                 </Fragment>
               );
@@ -1283,6 +1263,17 @@ const styles = StyleSheet.create({
   noticeOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000,
+  },
+  start: {
+    flexGrow: 1,
+    width: '100%',
+    alignItems: 'center',
+  },
+  smallStart: {
+    minHeight: IS_SHORT_SCREEN ? 108 : 150,
+    width: '100%',
+    paddingBottom: IS_SHORT_SCREEN ? 0 : 20,
+    alignItems: 'center',
   },
   skippedBar: {
     maxWidth: 600,
