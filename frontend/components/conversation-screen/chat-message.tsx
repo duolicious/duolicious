@@ -60,6 +60,7 @@ import { openVerification } from '../../navigation/open-verification';
 import { assertNever, formatCount } from '../../util/util';
 import { isGifUrl } from '../../util/gif';
 import { useAppTheme } from '../../app-theme/app-theme';
+import { noSelect } from '../../styles';
 import {
   ReactionChip,
   ReactionMenu,
@@ -636,10 +637,11 @@ const ChatMessage = ({
           width: '100%',
           alignItems: fromCurrentUser ? 'flex-end' : 'flex-start',
           zIndex: isHovering ? 1 : 0,
+          ...(canLongPress ? noSelect : {}),
         }}
         /* @ts-ignore */
         onContextMenu={
-          canReact && isMobile() && Platform.OS === 'web'
+          canLongPress && Platform.OS === 'web'
             ? (e: any) => e.preventDefault() // eslint-disable-line @typescript-eslint/no-explicit-any
             : undefined
         }
@@ -715,32 +717,31 @@ const ChatMessage = ({
                   />
                 }
                 {!doRenderUrlAsImage && !isMobile() &&
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      right: 0,
-                      height: 32,
-                      width: 32,
-                      opacity: isHovering ? 1 : 0,
-                      borderBottomLeftRadius: 10,
-                      backgroundColor,
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                    }}
-                    /* @ts-ignore */
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setQuoteToThisSpeechBubble();
-                    }}
-                  >
-                    <FontAwesomeIcon
-                      icon={faReply}
-                      size={20}
-                      color={textColor}
-                    />
-                  </View>
+                  <GestureDetector gesture={Gesture.Tap()}>
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        right: 0,
+                        height: 32,
+                        width: 32,
+                        opacity: isHovering ? 1 : 0,
+                        borderBottomLeftRadius: 10,
+                        backgroundColor,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                      }}
+                      /* @ts-ignore */
+                      onClick={setQuoteToThisSpeechBubble}
+                    >
+                      <FontAwesomeIcon
+                        icon={faReply}
+                        size={20}
+                        color={textColor}
+                      />
+                    </View>
+                  </GestureDetector>
                 }
               </View>
             }

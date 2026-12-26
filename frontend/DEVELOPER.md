@@ -120,6 +120,8 @@ make e2e-backend frontend-e2e
 
 The `seed` project fills the database with a fixed cast of members (it needs `psql` on your `PATH`), and `screens.spec.ts` and `onboarding.spec.ts` compare each screen against the PNGs in `playwright-tests/*-snapshots/`, on desktop and phone layouts. Screenshots render differently between machines, so the committed PNGs come from CI: when a screen changes on purpose, download the failed job's `playwright-report-…` artifact and copy each `test-results/**/<name>-actual.png` over the matching snapshot. New screens write their first PNG into `playwright-tests/*-snapshots/` in the same artifact.
 
+`gestures.spec.ts` checks what taps, long presses, swipes and clicks do in a conversation. It makes its own members, so it doesn't need the `seed` project: `make e2e-backend frontend-e2e PROJECTS='gestures-desktop gestures-phone'`. It only runs in Chrome, so changes to gestures still need trying in Safari on an iPhone and in the iPhone and Android apps.
+
 From `frontend/`, run tests and capture traces:
 ```bash
 npx playwright test --trace on
