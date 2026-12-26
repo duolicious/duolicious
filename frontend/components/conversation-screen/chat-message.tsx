@@ -116,7 +116,7 @@ const UnderBubble = ({
   style?: StyleProp<ViewStyle>,
   children: ReactNode,
 }) => (
-  <View style={[styles.avatarRow, style]}>
+  <View style={[styles.avatarRow, styles.underBubble, style]}>
     {hasAvatar && <View style={{ width: avatarSize }} />}
     {children}
   </View>
@@ -932,6 +932,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 5,
     alignItems: 'flex-end',
+  },
+  underBubble: {
+    pointerEvents: 'box-none',
   },
   typingIndicatorContainer: {
     paddingLeft: 10,
