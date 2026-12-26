@@ -76,7 +76,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
-import { ConversationStart } from './conversation-start';
+import { ConversationStart, IS_SHORT_SCREEN } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { SomethingWentWrongToast, notifyIconToast } from '../toast';
@@ -1275,9 +1275,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   smallStart: {
-    minHeight: 150,
+    minHeight: IS_SHORT_SCREEN ? 108 : 150,
     width: '100%',
-    paddingBottom: 20,
+    paddingBottom: IS_SHORT_SCREEN ? 0 : 20,
     alignItems: 'center',
   },
   skippedBar: {

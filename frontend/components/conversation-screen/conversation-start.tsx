@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   interpolate,
@@ -14,7 +14,9 @@ import { useWindowWidthCheck } from '../navigation/web-layout';
 
 const OUTLINE_WIDTH = 4;
 
-const SMALL_AVATAR_SIZE = 82;
+const IS_SHORT_SCREEN = Dimensions.get('screen').height < 700;
+
+const SMALL_AVATAR_SIZE = IS_SHORT_SCREEN ? 62 : 82;
 
 const SHRINK_MS = 700;
 
@@ -235,7 +237,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   caption: {
-    marginTop: SMALL_AVATAR_SIZE + 6,
+    marginTop: SMALL_AVATAR_SIZE + (IS_SHORT_SCREEN ? 2 : 6),
     paddingHorizontal: 20,
     alignItems: 'center',
   },
@@ -253,4 +255,5 @@ const styles = StyleSheet.create({
 
 export {
   ConversationStart,
+  IS_SHORT_SCREEN,
 };
