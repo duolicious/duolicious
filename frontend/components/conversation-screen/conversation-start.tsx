@@ -4,6 +4,8 @@ import { DefaultText } from '../default-text';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { isMobile } from '../../util/util';
 
+const OUTLINE_WIDTH = 5;
+
 const ConversationStart = ({
   name,
   photoUuid,
@@ -21,53 +23,63 @@ const ConversationStart = ({
 }) => {
   const { appTheme } = useAppTheme();
 
-  const avatarSize = isMobile() ? 154 : 194;
-  const badgeSize = Math.round(avatarSize * 0.56);
+  const avatarSize = isMobile() ? 176 : 220;
+  const badgeSize = Math.round(avatarSize * 0.43);
 
   return (
     <View style={styles.container}>
       <View style={styles.avatars}>
-        <Avatar
-          photoUuid={photoUuid}
-          photoBlurhash={photoBlurhash}
-          doUseOnline={false}
-          size={avatarSize}
-        />
         <Avatar
           photoUuid={viewerPhotoUuid}
           photoBlurhash={viewerPhotoBlurhash}
           doUseOnline={false}
           size={avatarSize}
         />
-        {matchPercentage !== null &&
-          <View style={styles.badgeContainer}>
-            <View
-              style={[
-                styles.badge,
-                {
-                  width: badgeSize,
-                  height: badgeSize,
-                  borderColor: appTheme.primaryColor,
-                },
-              ]}
-            >
-              <DefaultText
-                style={[styles.badgeText, { fontSize: badgeSize * 0.29 }]}
-              >
-                {matchPercentage}%
-              </DefaultText>
-              <DefaultText
-                style={[
-                  styles.badgeText,
-                  { fontSize: badgeSize * 0.13, letterSpacing: 0.4 },
-                ]}
-              >
-                MATCH
-              </DefaultText>
-            </View>
-          </View>
-        }
+        <View style={{ marginLeft: -avatarSize / 4 }}>
+          <View
+            style={[
+              styles.avatarOutline,
+              {
+                margin: avatarSize / 22 - OUTLINE_WIDTH,
+                backgroundColor: appTheme.primaryColor,
+              },
+            ]}
+          />
+          <Avatar
+            photoUuid={photoUuid}
+            photoBlurhash={photoBlurhash}
+            doUseOnline={false}
+            size={avatarSize}
+          />
+        </View>
       </View>
+      {matchPercentage !== null &&
+        <View
+          style={[
+            styles.badge,
+            {
+              width: badgeSize,
+              height: badgeSize,
+              marginTop: -avatarSize * 3 / 8,
+              borderColor: appTheme.primaryColor,
+            },
+          ]}
+        >
+          <DefaultText
+            style={[styles.badgeText, { fontSize: badgeSize * 0.29 }]}
+          >
+            {matchPercentage}%
+          </DefaultText>
+          <DefaultText
+            style={[
+              styles.badgeText,
+              { fontSize: badgeSize * 0.13, letterSpacing: 0.4 },
+            ]}
+          >
+            MATCH
+          </DefaultText>
+        </View>
+      }
       <DefaultText style={styles.title}>
         This is the start of your conversation with {name}
       </DefaultText>
@@ -85,18 +97,16 @@ const styles = StyleSheet.create({
   },
   avatars: {
     flexDirection: 'row',
-    gap: 4,
   },
-  badgeContainer: {
+  avatarOutline: {
     ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderRadius: 999,
   },
   badge: {
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 999,
-    borderWidth: 5,
+    borderWidth: OUTLINE_WIDTH,
     backgroundColor: '#70f',
   },
   badgeText: {
