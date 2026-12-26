@@ -995,6 +995,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [personUuid, isActive]);
 
+  const hasLoadedMessages = messageIds !== null;
+
+  useLayoutEffect(() => {
+    listRef.current?.scrollToEnd({ animated: false });
+  }, [hasLoadedMessages]);
+
   // Scroll to end when last message changes
   useEffect(() => {
     (async () => {
