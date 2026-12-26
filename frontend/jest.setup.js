@@ -23,6 +23,11 @@ jest.mock('react-native-reanimated', () => {
     return sv;
   };
 
+  const layoutAnimation = {
+    delay: () => layoutAnimation,
+    duration: () => layoutAnimation,
+  };
+
   const createAnimatedComponent = (Component) =>
     React.forwardRef((props, ref) =>
       React.createElement(Component, { ...props, ref }),
@@ -52,6 +57,8 @@ jest.mock('react-native-reanimated', () => {
     withDelay: (_delay, value) => value,
     withSequence: (...values) => values[values.length - 1],
     withRepeat: identity,
+    FadeIn: layoutAnimation,
+    FadeInDown: layoutAnimation,
     cancelAnimation: noop,
     runOnJS: (fn) => fn,
     runOnUI: (fn) => fn,
