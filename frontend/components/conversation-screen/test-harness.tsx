@@ -10,12 +10,14 @@ const { act, create } = require('react-test-renderer');
 const mockChat: {
   hasInboxPanel: boolean
   isAvailable: boolean
+  prospect: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
   receive: ((message: { type: string, id: string }) => void) | undefined
 } = {
   hasInboxPanel: true,
   isAvailable: true,
+  prospect: undefined,
   history: {},
   unsent: [],
   receive: undefined,
@@ -43,15 +45,19 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
   };
 });
 jest.mock('../../api/api', () => ({
-  api: async (_method: string, endpoint: string) => ({
-    ok: true,
-    json: {
-      person_uuid: endpoint.split('/').pop(),
-      name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
-      is_available: mockChat.isAvailable,
-      match_percentage: 80,
-    },
-  }),
+  api: async (_method: string, endpoint: string) => {
+    await mockChat.prospect;
+
+    return {
+      ok: true,
+      json: {
+        person_uuid: endpoint.split('/').pop(),
+        name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
+        is_available: mockChat.isAvailable,
+        match_percentage: 80,
+      },
+    };
+  },
   japi: async () => ({ ok: true }),
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
@@ -143,6 +149,12 @@ const delayHistory = (key: string) => {
   return respond;
 };
 
+const delayProspect = () => {
+  let respond!: () => void;
+  mockChat.prospect = new Promise((resolve) => { respond = resolve; });
+  return respond;
+};
+
 const root = () => renderer.root;
 
 const text = () => JSON.stringify(renderer.toJSON());
@@ -158,9 +170,11 @@ const setUpEachTest = () => {
     Object.assign(mockChat, {
       hasInboxPanel: true,
       isAvailable: true,
+      prospect: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
     });
+    setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
     setSkipped('kai', { isSkipped: false });
     notify('inbox', null);
@@ -175,6 +189,7 @@ const setUpEachTest = () => {
 export {
   act,
   delayHistory,
+  delayProspect,
   messages,
   mockChat,
   navigation,
