@@ -129,7 +129,7 @@ const RudeTag = () => {
 
   return (
     <View style={styles.tagTarget}>
-      <View style={[styles.tag, { backgroundColor: appTheme.inputColor }]}>
+      <View style={[styles.tag, { backgroundColor: appTheme.hoverOverlayColor }]}>
         <DefaultText style={[styles.tagText, styles.rudeTagText]}>
           Might be rude
         </DefaultText>
