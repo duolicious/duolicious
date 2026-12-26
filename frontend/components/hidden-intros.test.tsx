@@ -30,6 +30,9 @@ jest.mock('../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 jest.mock('./logo/logo-activity-indicator', () => ({ LogoActivityIndicator: () => null }));
+jest.mock('./search-filter-screen', () => ({ SearchFilterScreen: () => null }));
+jest.mock('./inbox-search-filter-panel', () => ({ InboxSearchFilterPanel: () => null }));
+jest.mock('./inbox-filter-menu', () => ({ openInboxFilterMenu: jest.fn() }));
 
 const intro = (
   personUuid: string,

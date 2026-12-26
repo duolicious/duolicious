@@ -1131,7 +1131,7 @@ const fetchConversation = async (
   return response;
 };
 
-const refreshInbox = async (): Promise<void> => {
+const refreshInbox = async (): Promise<boolean> => {
   // An open conversation's history loads first (see
   // `frontend/chat/conversation-priority`); resolves immediately outside of
   // connect time.
@@ -1166,10 +1166,11 @@ const refreshInbox = async (): Promise<void> => {
   }));
 
   if (response === 'timeout') {
-    return;
+    return false;
   }
 
   notify<Inbox>('inbox', conversationsToInbox(response));
+  return true;
 };
 
 type WebsocketRegistration = Record<string, Record<string, string> | null>;

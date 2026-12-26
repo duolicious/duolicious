@@ -56,6 +56,7 @@ import {
 } from './search-filter-screen';
 import { requestSearch, useIsSearching } from '../events/search-requests';
 
+const SEARCH_FILTERS = 'Search filters';
 const ADVANCED_FILTERS = 'Advanced filters';
 const Q_AND_A_ANSWERS = 'Q&A Answers';
 const TWO_WAY_FILTERS = 'Two-way Filters';
@@ -431,13 +432,27 @@ const PanelBody = ({ title, data, isSignedOut, open }: {
   return <FilterEditor title={title} data={data} />;
 };
 
-const SearchFilterPanel = () => {
+const FilterPanel = ({
+  submitLabel,
+  submitIcon,
+  onSubmit,
+  isSubmitting,
+  notice,
+  onClose,
+  isFullHeight = false,
+}: {
+  submitLabel: string
+  submitIcon?: ReactNode
+  onSubmit: () => void
+  isSubmitting: boolean
+  notice?: string
+  onClose?: () => void
+  isFullHeight?: boolean
+}) => {
   const { appTheme } = useAppTheme();
   const [signedInUser] = useSignedInUser();
   const isSignedOut = useIsWebLoggedOut();
   const data = useColdStartSearchFilters();
-  const hasUnsearchedChanges = useHasUnsearchedChanges();
-  const isSearching = useIsSearching();
   const [path, setPath] = useState<string[]>([]);
 
   const open = useCallback(
@@ -449,19 +464,22 @@ const SearchFilterPanel = () => {
 
   const title = _.last(path);
   const isBasics = title === undefined;
+  const onPressBack = isBasics ? onClose : back;
   const numAdvancedFilters = data && !isSignedOut ?
     countChangedAdvancedFilters(data, signedInUser) : 0;
 
   return (
-    <SidePanelCard style={isBasics ? styles.fitCard : styles.fullCard}>
-      {isBasics &&
+    <SidePanelCard
+      style={isBasics && !isFullHeight ? styles.fitCard : styles.fullCard}
+    >
+      {!onPressBack &&
         <View style={styles.basicsHeading}>
-          <SidePanelHeading isFirst={true}>Search filters</SidePanelHeading>
+          <SidePanelHeading isFirst={true}>{SEARCH_FILTERS}</SidePanelHeading>
         </View>
       }
-      {!isBasics &&
+      {onPressBack &&
         <View style={styles.drilledHeading}>
-          <IconButton label="Back" onPress={back} padding={10}>
+          <IconButton label="Back" onPress={onPressBack} padding={10}>
             <Ionicons
               style={{
                 fontSize: 24,
@@ -471,7 +489,9 @@ const SearchFilterPanel = () => {
               name="arrow-back"
             />
           </IconButton>
-          <DefaultText style={styles.drilledTitle}>{title}</DefaultText>
+          <DefaultText style={styles.drilledTitle}>
+            {title ?? SEARCH_FILTERS}
+          </DefaultText>
         </View>
       }
       {[undefined, ...path].map((levelTitle, i) =>
@@ -514,7 +534,7 @@ const SearchFilterPanel = () => {
           { borderTopColor: appTheme.interactiveBorderColor },
         ]}
       >
-        {hasUnsearchedChanges &&
+        {notice &&
           <View style={styles.noticeRow} pointerEvents="none">
             <DefaultText
               style={[
@@ -525,7 +545,7 @@ const SearchFilterPanel = () => {
                 },
               ]}
             >
-              Search to apply your changes
+              {notice}
             </DefaultText>
           </View>
         }
@@ -553,15 +573,30 @@ const SearchFilterPanel = () => {
           </ButtonWithCenteredText>
         }
         <ButtonWithCenteredText
-          onPress={requestSearch}
-          loading={isSearching}
-          icon={<Ionicons style={styles.searchIcon} name="search" />}
+          onPress={onSubmit}
+          loading={isSubmitting}
+          icon={submitIcon}
           containerStyle={styles.footerButton}
         >
-          Search
+          {submitLabel}
         </ButtonWithCenteredText>
       </View>
     </SidePanelCard>
+  );
+};
+
+const SearchFilterPanel = () => {
+  const hasUnsearchedChanges = useHasUnsearchedChanges();
+  const isSearching = useIsSearching();
+
+  return (
+    <FilterPanel
+      submitLabel="Search"
+      submitIcon={<Ionicons style={styles.searchIcon} name="search" />}
+      onSubmit={requestSearch}
+      isSubmitting={isSearching}
+      notice={hasUnsearchedChanges ? 'Search to apply your changes' : undefined}
+    />
   );
 };
 
@@ -736,5 +771,6 @@ const styles = StyleSheet.create({
 });
 
 export {
+  FilterPanel,
   SearchFilterPanel,
 };

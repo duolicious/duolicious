@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { LogoActivityIndicator } from './logo/logo-activity-indicator';
 import {
+  ReactNode,
   memo,
   useCallback,
   useEffect,
@@ -20,7 +21,6 @@ import {
 } from 'react';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useConversation } from '../chat/application-layer/hooks/conversation';
-import { refreshInbox } from '../chat/application-layer';
 import { TopNavBar } from './top-nav-bar';
 import { IntrosItem, ChatsItem, HiddenIntrosItem } from './inbox-item';
 import { DefaultText } from './default-text';
@@ -32,16 +32,28 @@ import {
   useConversations,
   useInboxSettings,
 } from '../chat/application-layer/hooks/conversations';
+import {
+  refreshStaleInbox,
+  useIsRefreshingInbox,
+} from '../chat/application-layer/hooks/inbox-refresh';
 import { TopNavBarButton } from './top-nav-bar-button';
 import { listen } from '../events/events';
-import { consumeStaleInbox } from '../events/stale-inbox';
-import { flushSearchFilterWrites } from '../events/search-filters';
 import { seenInboxFilterHint } from '../kv-storage/seen-hints/seen-inbox-filter-hint';
 import { InboxFilterHint } from './hints/inbox-filter-hint';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import {
+  NativeStackScreenProps,
+  createNativeStackNavigator,
+} from '@react-navigation/native-stack';
 import { offerNotificationsOnce } from './modal/notification-offer-modal';
 import { useScrollbar } from './navigation/scroll-bar-hooks';
 import { useAppTheme } from '../app-theme/app-theme';
+import { openInboxFilterMenu } from './inbox-filter-menu';
+import { InboxSearchFilterPanel } from './inbox-search-filter-panel';
+import { SearchFilterScreen } from './search-filter-screen';
+import { SidePanelCard } from './navigation/side-panel';
+import { useHasRightPane } from './navigation/web-layout';
+import type { InboxParamList } from '../navigation/linking';
 
 const INBOX_PANEL_HEADER_HEIGHT = 48;
 
@@ -62,6 +74,29 @@ const HiddenIntrosBackButton = ({ position }: { position: 'left' | null }) => (
 
 type InboxListItem = string | { dividerKey: string, label: string };
 
+const FadeWhileRefreshing = ({ style, children }: {
+  style?: ViewStyle
+  children: ReactNode
+}) => {
+  const isRefreshing = useIsRefreshingInbox();
+
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: isRefreshing ? 0.35 : 1,
+          transitionProperty: 'opacity',
+          transitionDuration: 200,
+          transitionDelay: isRefreshing ? 300 : 0,
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
 const InboxDivider = ({ label }: { label: string }) => {
   const { appTheme } = useAppTheme();
 
@@ -71,13 +106,13 @@ const InboxDivider = ({ label }: { label: string }) => {
   ];
 
   return (
-    <View style={styles.divider}>
+    <FadeWhileRefreshing style={styles.divider}>
       <View style={lineStyle} />
       <DefaultText style={styles.dividerText}>
         {label}
       </DefaultText>
       <View style={lineStyle} />
-    </View>
+    </FadeWhileRefreshing>
   );
 };
 
@@ -87,20 +122,22 @@ const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
   if (!conversation) {
     return <></>;
   } else if (conversation.location === 'intros') {
-    return <IntrosItemMemo
-      wasRead={conversation.lastMessageRead}
-      name={conversation.name}
-      personUuid={conversation.personUuid}
-      urlSlug={conversation.urlSlug}
-      photoUuid={conversation.photoUuid}
-      photoBlurhash={conversation.photoBlurhash}
-      matchPercentage={conversation.matchPercentage}
-      lastMessage={conversation.lastMessage}
-      lastMessageTimestamp={conversation.lastMessageTimestamp}
-      isAvailableUser={conversation.isAvailableUser}
-      isVerified={conversation.isVerified}
-      isOpen={isOpen}
-    />
+    return <FadeWhileRefreshing>
+      <IntrosItemMemo
+        wasRead={conversation.lastMessageRead}
+        name={conversation.name}
+        personUuid={conversation.personUuid}
+        urlSlug={conversation.urlSlug}
+        photoUuid={conversation.photoUuid}
+        photoBlurhash={conversation.photoBlurhash}
+        matchPercentage={conversation.matchPercentage}
+        lastMessage={conversation.lastMessage}
+        lastMessageTimestamp={conversation.lastMessageTimestamp}
+        isAvailableUser={conversation.isAvailableUser}
+        isVerified={conversation.isVerified}
+        isOpen={isOpen}
+      />
+    </FadeWhileRefreshing>
   } else {
     return <ChatsItemMemo
       wasRead={conversation.lastMessageRead}
@@ -323,7 +360,9 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
             {numIntrosWithinFilters !== null &&
               <InboxDivider label={`Hidden (${numHidden})`} />
             }
-            <HiddenIntrosItem count={numIntrosWithinFilters === null ? numHidden : null} />
+            <FadeWhileRefreshing>
+              <HiddenIntrosItem count={numIntrosWithinFilters === null ? numHidden : null} />
+            </FadeWhileRefreshing>
           </>}
           {listData.length > 0 &&
             <DefaultText style={styles.endText}>{endText}</DefaultText>
@@ -381,24 +420,23 @@ const InboxTitle = ({ showConnecting }: { showConnecting: boolean }) => {
 const InboxNavBarButtons = ({
   style,
   filterHintShift = 0,
+  isEditingSearchFilters = false,
+  onEditSearchFilters,
 }: {
   style: ViewStyle,
   filterHintShift?: number,
+  isEditingSearchFilters?: boolean,
+  onEditSearchFilters: () => void,
 }) => {
-  const {
-    sectionIndex,
-    showArchive,
-    showHidden,
-    applySearchFilters,
-  } = useInboxSettings();
+  const { sectionIndex, showArchive, showHidden } = useInboxSettings();
 
   const stats = useInboxStats();
-
-  const [isRefreshingInbox, setIsRefreshingInbox] = useState(false);
+  const isRefreshing = useIsRefreshingInbox();
+  const rowRef = useRef<View>(null);
 
   const numIntros = stats?.numIntros ?? 0;
 
-  const canApplySearchFilters =
+  const canFilterIntros =
     sectionIndex === 0 &&
     numIntros >= MIN_INTROS_TO_APPLY_SEARCH_FILTERS;
 
@@ -417,45 +455,36 @@ const InboxNavBarButtons = ({
     seenInboxFilterHint(true);
   }, []);
 
-  const onPressFilterButton = useCallback(() => {
+  const onPressFiltersButton = () => {
     dismissFilterHint();
-    setInboxSettings({ applySearchFilters: !applySearchFilters });
-  }, [applySearchFilters]);
+    rowRef.current?.measureInWindow((x, y, width, height) =>
+      openInboxFilterMenu({
+        anchor: { x, y, width, height },
+        onEditSearchFilters,
+      }));
+  };
 
   const onPressArchiveButton = useCallback(() => {
     setInboxSettings({ showArchive: !showArchive });
   }, [showArchive]);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      (async () => {
-        await flushSearchFilterWrites();
-        if (active && consumeStaleInbox()) {
-          setIsRefreshingInbox(true);
-          refreshInbox().finally(() => setIsRefreshingInbox(false));
-        }
-      })();
-      return () => { active = false; };
-    }, [])
-  );
+  useFocusEffect(useCallback(() => { refreshStaleInbox(); }, []));
 
   if (showHidden) {
     return null;
   }
 
   return (
-    <View style={style}>
-      {!showArchive && canApplySearchFilters &&
+    <View ref={rowRef} style={style}>
+      {!showArchive && canFilterIntros &&
         <Animated.View entering={FadeIn} exiting={FadeOut}>
           <TopNavBarButton
-            onPress={onPressFilterButton}
-            iconName={applySearchFilters ? 'funnel' : 'funnel-outline'}
-            overlayIconName={applySearchFilters ? 'checkmark-circle' : undefined}
+            onPress={onPressFiltersButton}
+            iconName="options-outline"
             position={null}
             secondary={false}
-            label="Filter"
-            loading={isRefreshingInbox}
+            label="Filters"
+            loading={isRefreshing && !isEditingSearchFilters}
           />
           {!isFilterHintDismissed &&
             <InboxFilterHint
@@ -477,9 +506,12 @@ const InboxNavBarButtons = ({
   );
 };
 
-const InboxTab = () => {
+const InboxScreen = ({
+  navigation,
+}: NativeStackScreenProps<InboxParamList, 'Inbox Screen'>) => {
   const scrollbar = useScrollbar('inbox');
-  const { showHidden } = useInboxSettings();
+  const hasRightPane = useHasRightPane();
+  const { showHidden, showSearchFilters } = useInboxSettings();
   const stats = useInboxStats();
   const isFocused = useIsFocused();
   const isInboxEmpty =
@@ -494,32 +526,73 @@ const InboxTab = () => {
     }
   }, [isFocused, isInboxEmpty]);
 
+  const onEditSearchFilters = () => hasRightPane
+    ? setInboxSettings({ showSearchFilters: true })
+    : navigation.navigate('Search Filter Screen', {
+      screen: 'Search Filter Tab',
+    });
+
   return (
     <View style={styles.safeAreaView}>
       <TopNavBar>
         {showHidden && <HiddenIntrosBackButton position="left" />}
         <InboxTitle showConnecting={true} />
-        <InboxNavBarButtons style={styles.navBarButtons} />
+        <InboxNavBarButtons
+          style={styles.navBarButtons}
+          isEditingSearchFilters={hasRightPane && showSearchFilters}
+          onEditSearchFilters={onEditSearchFilters}
+        />
       </TopNavBar>
       <InboxList scrollbar={scrollbar} />
     </View>
   );
 };
 
+const Stack = createNativeStackNavigator();
+
+const InboxTab = () =>
+  <Stack.Navigator
+    screenOptions={{
+      headerShown: false,
+      presentation: 'card',
+    }}
+  >
+    <Stack.Screen
+      name="Inbox Screen"
+      component={InboxScreen}
+      options={{ title: 'Inbox' }}
+    />
+    <Stack.Screen name="Search Filter Screen" component={SearchFilterScreen} />
+  </Stack.Navigator>;
+
 const InboxPanel = memo(({ openPersonUuid }: { openPersonUuid?: string }) => {
   const { showHidden } = useInboxSettings();
+  const [isEditingSearchFilters, setIsEditingSearchFilters] = useState(false);
+
+  if (isEditingSearchFilters) {
+    return (
+      <InboxSearchFilterPanel
+        onClose={() => setIsEditingSearchFilters(false)}
+        isFullHeight={true}
+      />
+    );
+  }
 
   return (
-    <>
+    <SidePanelCard style={styles.panel}>
       <View style={styles.panelHeader}>
         <View style={styles.panelTitle}>
           {showHidden && <HiddenIntrosBackButton position={null} />}
           <InboxTitle showConnecting={false} />
         </View>
-        <InboxNavBarButtons style={styles.panelButtons} filterHintShift={116} />
+        <InboxNavBarButtons
+          style={styles.panelButtons}
+          filterHintShift={116}
+          onEditSearchFilters={() => setIsEditingSearchFilters(true)}
+        />
       </View>
       <InboxList openPersonUuid={openPersonUuid} />
-    </>
+    </SidePanelCard>
   );
 });
 
@@ -569,6 +642,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'flex-end',
     right: 10,
+  },
+  panel: {
+    flex: 1,
   },
   panelHeader: {
     height: INBOX_PANEL_HEADER_HEIGHT,
