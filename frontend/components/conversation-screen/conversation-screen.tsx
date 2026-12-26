@@ -394,6 +394,7 @@ const ConversationScreenNavBar = ({
             source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
             placeholder={photoBlurhash && { blurhash: photoBlurhash }}
             transition={150}
+            recyclingKey={photoUuid}
             style={{
               width: 30,
               height: 30,
