@@ -1,10 +1,23 @@
+import { ReactNode, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Avatar } from '../avatar';
 import { DefaultText } from '../default-text';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useWindowWidthCheck } from '../navigation/web-layout';
 
 const OUTLINE_WIDTH = 4;
+
+const SMALL_AVATAR_SIZE = 62;
+
+const SHRINK_MS = 700;
 
 const isLargeWindow = (windowWidth: number): boolean => windowWidth >= 1600;
 
@@ -15,6 +28,7 @@ const ConversationStart = ({
   viewerPhotoUuid,
   viewerPhotoBlurhash,
   matchPercentage,
+  hasMessages,
 }: {
   name: string
   photoUuid: string | null
@@ -22,88 +36,166 @@ const ConversationStart = ({
   viewerPhotoUuid: string | null
   viewerPhotoBlurhash: string | null
   matchPercentage: number | null
+  hasMessages: boolean
 }) => {
   const { appTheme } = useAppTheme();
 
   const isLarge = useWindowWidthCheck(isLargeWindow);
   const avatarSize = isLarge ? 176 : 140;
   const badgeSize = isLarge ? 80 : 64;
+  const smallScale = SMALL_AVATAR_SIZE / avatarSize;
+
+  const [emptyTop, setEmptyTop] = useState(0);
+  const [isSmall, setIsSmall] = useState(hasMessages);
+  const shrink = useSharedValue(hasMessages ? 1 : 0);
+
+  if (isSmall && !hasMessages) {
+    setIsSmall(false);
+  }
+
+  useEffect(() => {
+    if (!hasMessages) {
+      shrink.set(0);
+      return;
+    }
+
+    shrink.set(withSpring(1, { mass: 1, stiffness: 174, damping: 20.6 }));
+
+    const timeout = setTimeout(() => setIsSmall(true), SHRINK_MS);
+
+    return () => clearTimeout(timeout);
+  }, [hasMessages]);
+
+  const shrinkStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -emptyTop * shrink.value },
+      { scale: interpolate(shrink.value, [0, 1], [1, smallScale]) },
+    ],
+  }), [emptyTop, smallScale]);
+
+  const fadeStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(shrink.value, [0, 0.7], [1, 0], 'clamp'),
+  }));
 
   return (
-    <View style={styles.container}>
+    <>
       <View style={styles.spaceAbove} />
-      <View style={styles.avatars}>
-        <Avatar
-          photoUuid={viewerPhotoUuid}
-          photoBlurhash={viewerPhotoBlurhash}
-          doUseOnline={false}
-          size={avatarSize}
-        />
-        <View style={{ marginLeft: -avatarSize / 4 }}>
-          <View
-            style={[
-              styles.avatarOutline,
-              {
-                margin: Math.round(avatarSize / 22) - OUTLINE_WIDTH,
-                backgroundColor: appTheme.primaryColor,
-              },
-            ]}
-          />
+      <Animated.View
+        onLayout={({ nativeEvent }) => {
+          if (!hasMessages) {
+            setEmptyTop(nativeEvent.layout.y);
+          }
+        }}
+        style={[
+          styles.content,
+          hasMessages && [styles.contentAboveMessages, { top: emptyTop }],
+          isSmall
+            ? { transform: [{ translateY: -emptyTop }, { scale: smallScale }] }
+            : shrinkStyle,
+        ]}
+      >
+        <View style={styles.avatars}>
           <Avatar
-            photoUuid={photoUuid}
-            photoBlurhash={photoBlurhash}
+            photoUuid={viewerPhotoUuid}
+            photoBlurhash={viewerPhotoBlurhash}
             doUseOnline={false}
             size={avatarSize}
           />
+          <View style={{ marginLeft: -avatarSize / 4 }}>
+            <View
+              style={[
+                styles.avatarOutline,
+                {
+                  margin: Math.round(avatarSize / 22) - OUTLINE_WIDTH,
+                  backgroundColor: appTheme.primaryColor,
+                },
+              ]}
+            />
+            <Avatar
+              photoUuid={photoUuid}
+              photoBlurhash={photoBlurhash}
+              doUseOnline={false}
+              size={avatarSize}
+            />
+          </View>
         </View>
-      </View>
-      {matchPercentage !== null &&
-        <View
-          style={[
-            styles.badge,
-            {
-              width: badgeSize,
-              height: badgeSize,
-              marginTop: -avatarSize * 0.385,
-              borderColor: appTheme.primaryColor,
-            },
-          ]}
+        {!isSmall &&
+          <Animated.View style={[styles.words, fadeStyle]}>
+            {matchPercentage !== null &&
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    width: badgeSize,
+                    height: badgeSize,
+                    marginTop: -avatarSize * 0.385,
+                    borderColor: appTheme.primaryColor,
+                  },
+                ]}
+              >
+                <DefaultText
+                  style={[styles.badgeText, { fontSize: badgeSize * 0.29 }]}
+                >
+                  {matchPercentage}%
+                </DefaultText>
+                <DefaultText style={[styles.badgeText, styles.badgeLabel]}>
+                  MATCH
+                </DefaultText>
+              </View>
+            }
+            <DefaultText style={[styles.title, isLarge && styles.largeTitle]}>
+              This is the start of your conversation with {name}
+            </DefaultText>
+            <DefaultText style={[styles.advice, isLarge && styles.largeAdvice]}>
+              Intros on Duolicious have to be totally unique! Try
+              asking {name} about something interesting on their profile...
+            </DefaultText>
+          </Animated.View>
+        }
+      </Animated.View>
+      {hasMessages && matchPercentage !== null &&
+        <Animated.View
+          entering={isSmall ? undefined : FadeIn.delay(330).duration(230)}
+          style={styles.caption}
         >
           <DefaultText
-            style={[styles.badgeText, { fontSize: badgeSize * 0.29 }]}
+            style={[styles.captionText, { color: appTheme.brandColor }]}
           >
-            {matchPercentage}%
+            You and {name} are a {matchPercentage}% match
           </DefaultText>
-          <DefaultText style={[styles.badgeText, styles.badgeLabel]}>
-            MATCH
-          </DefaultText>
-        </View>
+        </Animated.View>
       }
-      <DefaultText style={[styles.title, isLarge && styles.largeTitle]}>
-        This is the start of your conversation with {name}
-      </DefaultText>
-      <DefaultText style={[styles.advice, isLarge && styles.largeAdvice]}>
-        Intros on Duolicious have to be totally unique! Try asking {name} about
-        something interesting on their profile...
-      </DefaultText>
       <View style={styles.spaceBelow} />
-    </View>
+    </>
   );
 };
 
+const FirstMessage = ({ children }: { children: ReactNode }) =>
+  <Animated.View entering={FadeInDown.delay(220).duration(250)}>
+    {children}
+  </Animated.View>;
+
 const styles = StyleSheet.create({
-  container: {
-    flexGrow: 1,
-    alignItems: 'center',
-  },
   spaceAbove: {
     flexGrow: 3,
   },
   spaceBelow: {
     flexGrow: 4,
   },
+  content: {
+    width: '100%',
+    alignItems: 'center',
+    transformOrigin: 'top',
+  },
+  contentAboveMessages: {
+    position: 'absolute',
+    pointerEvents: 'none',
+  },
   avatars: {
     flexDirection: 'row',
+  },
+  words: {
+    alignItems: 'center',
   },
   avatarOutline: {
     ...StyleSheet.absoluteFill,
@@ -143,6 +235,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     textAlign: 'center',
   },
+  caption: {
+    marginTop: SMALL_AVATAR_SIZE + 6,
+    paddingHorizontal: 20,
+  },
+  captionText: {
+    fontFamily: 'TruenoBold',
+    textAlign: 'center',
+  },
   largeAdvice: {
     maxWidth: 510,
     marginTop: 14,
@@ -152,4 +252,5 @@ const styles = StyleSheet.create({
 
 export {
   ConversationStart,
+  FirstMessage,
 };

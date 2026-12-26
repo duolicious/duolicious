@@ -49,6 +49,7 @@ jest.mock('../../api/api', () => ({
       person_uuid: endpoint.split('/').pop(),
       name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
       is_available: mockChat.isAvailable,
+      match_percentage: 80,
     },
   }),
   japi: async () => ({ ok: true }),

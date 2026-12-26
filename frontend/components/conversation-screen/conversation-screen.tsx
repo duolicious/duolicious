@@ -76,7 +76,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
-import { ConversationStart } from './conversation-start';
+import { ConversationStart, FirstMessage } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { SomethingWentWrongToast, notifyIconToast } from '../toast';
@@ -532,7 +532,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isOnline, setIsOnline] = useState(false);
 
   const [messageIds, setMessageIds] = useState<string[] | null>(null);
-  const oldestMessageId = useRef<string>(undefined);
+  const [oldestMessageId, setOldestMessageId] = useState<string>();
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
@@ -572,9 +572,15 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   const [messagesPersonUuid, setMessagesPersonUuid] = useState(personUuid);
+  const [wasEmpty, setWasEmpty] = useState(false);
   if (messagesPersonUuid !== personUuid) {
     setMessagesPersonUuid(personUuid);
     setMessageIds(null);
+    setWasEmpty(false);
+  }
+
+  if (messageIds?.length === 0 && !wasEmpty) {
+    setWasEmpty(true);
   }
 
   const markUnavailable = useCallback(() => {
@@ -781,7 +787,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     if (
       !personUuid ||
       !messageIds?.length ||
-      messageIds[0] === oldestMessageId.current
+      messageIds[0] === oldestMessageId
     ) {
       return;
     }
@@ -810,9 +816,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         [...fetchedMessageIds, ...current] :
         current);
 
-      if (!fetchedMessageIds.length) oldestMessageId.current = messageIds[0];
+      if (!fetchedMessageIds.length) setOldestMessageId(messageIds[0]);
     }
-  }, [messageIds]);
+  }, [messageIds, oldestMessageId]);
 
   const isCloseToTop = ({contentOffset}: NativeScrollEvent) => contentOffset.y < 1;
 
@@ -1015,6 +1021,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, [personUuid, isFocused]);
 
+  const hasMessages = !!messageIds?.length;
+
+  const isAtStart =
+    messageIds !== null &&
+    (messageIds.length < MESSAGES_PER_PAGE ||
+      messageIds[0] === oldestMessageId);
+
   if (Platform.OS === 'web') {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     useEffect(() => {
@@ -1111,20 +1124,35 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               gap: 10,
             }}
           >
-            {messageIds.length === 0 && name && prospect &&
-              <ConversationStart
-                name={name}
-                photoUuid={photoUuid ?? null}
-                photoBlurhash={photoBlurhash ?? null}
-                viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
-                viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
-                matchPercentage={prospect.match_percentage ?? null}
-              />
+            {isAtStart && (prospect || isAvailableUser) &&
+              <View style={hasMessages ? styles.smallStart : styles.start}>
+                {name && prospect &&
+                  <ConversationStart
+                    name={name}
+                    photoUuid={photoUuid ?? null}
+                    photoBlurhash={photoBlurhash ?? null}
+                    viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                    viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                    matchPercentage={prospect.match_percentage ?? null}
+                    hasMessages={hasMessages}
+                  />
+                }
+              </View>
             }
             {messageIds.length > 0 && [... new Set(messageIds)].map((messageId, i, uniqueMessageIds) => {
               const [previousMessage, message] = [
                 getMessage(uniqueMessageIds[i - 1]),
                 getMessage(messageId)];
+
+              const chatMessage = (
+                <ChatMessage
+                  messageId={messageId}
+                  personUuid={personUuid}
+                  name={name}
+                  avatarUuid={photoUuid}
+                  isLastMessage={i === uniqueMessageIds.length - 1}
+                />
+              );
 
               return (
                 <Fragment key={messageId}>
@@ -1134,13 +1162,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                       message={message.message}
                     />
                   }
-                  <ChatMessage
-                    messageId={messageId}
-                    personUuid={personUuid}
-                    name={name}
-                    avatarUuid={photoUuid}
-                    isLastMessage={i === uniqueMessageIds.length - 1}
-                  />
+                  {wasEmpty && i === 0
+                    ? <FirstMessage>{chatMessage}</FirstMessage>
+                    : chatMessage
+                  }
                 </Fragment>
               );
             })}
@@ -1249,6 +1274,16 @@ const styles = StyleSheet.create({
   noticeOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000,
+  },
+  start: {
+    flexGrow: 1,
+    width: '100%',
+    alignItems: 'center',
+  },
+  smallStart: {
+    minHeight: 94,
+    width: '100%',
+    alignItems: 'center',
   },
   skippedBar: {
     maxWidth: 600,
