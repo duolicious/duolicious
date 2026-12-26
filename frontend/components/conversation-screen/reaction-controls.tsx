@@ -162,7 +162,7 @@ const ReactionMenu = ({
       >
         {showModalBar &&
           <Pressable
-            onPressIn={onDismiss}
+            onPressOut={onDismiss}
             style={{
               position: 'absolute',
               top: 0,

@@ -65,6 +65,16 @@ export default defineConfig({
       use: { ...devices['Pixel 7'] },
       dependencies: ['seed'],
     },
+    {
+      name: 'gestures-desktop',
+      testMatch: /gestures\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      name: 'gestures-phone',
+      testMatch: /gestures\.spec\.ts/,
+      use: { ...devices['Pixel 7'] },
+    },
   ],
 
   /* Run your local dev server before starting the tests */

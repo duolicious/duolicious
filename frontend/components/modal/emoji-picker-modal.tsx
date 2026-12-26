@@ -114,7 +114,7 @@ const EmojiPickerModal: React.FC = () => {
         onRequestClose={close}
       >
         <Pressable
-          onPressIn={close}
+          onPressOut={close}
           style={StyleSheet.absoluteFill}
         />
         <Animated.View
