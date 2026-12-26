@@ -1,8 +1,7 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
-  FadeInDown,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
@@ -44,6 +43,7 @@ const ConversationStart = ({
   const avatarSize = isLarge ? 176 : 140;
   const badgeSize = isLarge ? 80 : 64;
   const smallScale = SMALL_AVATAR_SIZE / avatarSize;
+  const article = /^(8|11|18)/.test(`${matchPercentage}`) ? 'an' : 'a';
 
   const [emptyTop, setEmptyTop] = useState(0);
   const [isSmall, setIsSmall] = useState(hasMessages);
@@ -161,7 +161,7 @@ const ConversationStart = ({
           <DefaultText
             style={[styles.captionText, { color: appTheme.brandColor }]}
           >
-            You and {name} are a {matchPercentage}% match
+            {`You and ${name} are ${article} ${matchPercentage}% match`}
           </DefaultText>
         </Animated.View>
       }
@@ -169,11 +169,6 @@ const ConversationStart = ({
     </>
   );
 };
-
-const FirstMessage = ({ children }: { children: ReactNode }) =>
-  <Animated.View entering={FadeInDown.delay(220).duration(250)}>
-    {children}
-  </Animated.View>;
 
 const styles = StyleSheet.create({
   spaceAbove: {
@@ -252,5 +247,4 @@ const styles = StyleSheet.create({
 
 export {
   ConversationStart,
-  FirstMessage,
 };

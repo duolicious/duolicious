@@ -76,7 +76,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
-import { ConversationStart, FirstMessage } from './conversation-start';
+import { ConversationStart } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
 import { SomethingWentWrongToast, notifyIconToast } from '../toast';
@@ -1144,16 +1144,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                 getMessage(uniqueMessageIds[i - 1]),
                 getMessage(messageId)];
 
-              const chatMessage = (
-                <ChatMessage
-                  messageId={messageId}
-                  personUuid={personUuid}
-                  name={name}
-                  avatarUuid={photoUuid}
-                  isLastMessage={i === uniqueMessageIds.length - 1}
-                />
-              );
-
               return (
                 <Fragment key={messageId}>
                   {previousMessage && message &&
@@ -1162,10 +1152,14 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                       message={message.message}
                     />
                   }
-                  {wasEmpty && i === 0
-                    ? <FirstMessage>{chatMessage}</FirstMessage>
-                    : chatMessage
-                  }
+                  <ChatMessage
+                    messageId={messageId}
+                    personUuid={personUuid}
+                    name={name}
+                    avatarUuid={photoUuid}
+                    isLastMessage={i === uniqueMessageIds.length - 1}
+                    doRiseIn={wasEmpty && i === 0}
+                  />
                 </Fragment>
               );
             })}

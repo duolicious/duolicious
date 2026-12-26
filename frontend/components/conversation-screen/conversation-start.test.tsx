@@ -11,7 +11,7 @@ import {
 
 setUpEachTest();
 
-const hasSmallStart = () => text().includes('% match');
+const hasSmallStart = () => text().includes('are an 80% match');
 
 const hasLargeStart = () => text().includes('This is the start');
 
