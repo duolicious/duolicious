@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import service.api.duotypes as t
 from service.api.chat.chatutil import REDIS_WORKER_CLIENT
+from service.api.chat.messagestorage.inbox import publish_inbox_settings
 from service.api.chat.online import redis_publish_online
 from service.api.duoaudio import (
     put_audio_in_object_store,
@@ -377,6 +378,7 @@ _PROFILE_FIELDS = {
         q1=_person_lookup_q('visitors_notification', 'immediacy'),
         q2=reschedule_notification_sql('visitor', '%(person_id)s'),
     ),
+    'hide_rude_intros': _ProfileField(q1=_person_yes_no_q('hide_rude_intros')),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),
@@ -653,5 +655,8 @@ async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> objec
             username=s.person_uuid,
             visible=field_value == 'Yes',
         )
+
+    if field_name == 'hide_rude_intros' and s.person_uuid is not None:
+        await publish_inbox_settings(s.person_uuid)
 
     return None

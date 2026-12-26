@@ -40,6 +40,7 @@ def store_message(
     timestamp_microseconds: int | None = None,
     deliver_to_recipient: bool = True,
     hidden: bool = False,
+    hide_rude_intros: bool = True,
     intro_score: float | None = None,
 ) -> None:
     if timestamp_microseconds is None:
@@ -72,6 +73,7 @@ def store_message(
             timestamp=timestamp_microseconds,
             deliver_to_recipient=deliver_to_recipient,
             hidden=hidden,
+            hide_rude_intros=hide_rude_intros,
             intro_score=intro_score,
         ),
         messaged_job=SetMessagedJob(

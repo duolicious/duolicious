@@ -21,6 +21,7 @@ q "delete from intro_hash"
 ../util/create-user.sh sender 0 0
 ../util/create-user.sh polite 0 0
 ../util/create-user.sh rude 0 0
+../util/create-user.sh crude 0 0
 ../util/create-user.sh recipient 0 0
 
 q "update person set sign_up_time = now() - interval '7 days'"
@@ -32,11 +33,13 @@ q "update person
 assume_role sender ; sendertoken=$SESSION_TOKEN
 assume_role polite ; politetoken=$SESSION_TOKEN
 assume_role rude ; rudetoken=$SESSION_TOKEN
+assume_role crude ; crudetoken=$SESSION_TOKEN
 assume_role recipient ; recipienttoken=$SESSION_TOKEN
 
 senderuuid=$(get_uuid 'sender@example.com')
 politeuuid=$(get_uuid 'polite@example.com')
 rudeuuid=$(get_uuid 'rude@example.com')
+crudeuuid=$(get_uuid 'crude@example.com')
 recipientuuid=$(get_uuid 'recipient@example.com')
 
 # The recipient's view of its conversation with the given person, from the
@@ -69,6 +72,7 @@ snapshot_fields () {
 chat_auth_as sender "$senderuuid" "$sendertoken"
 chat_auth_as polite "$politeuuid" "$politetoken"
 chat_auth_as rude "$rudeuuid" "$rudetoken"
+chat_auth_as crude "$crudeuuid" "$crudetoken"
 chat_auth_as recipient "$recipientuuid" "$recipienttoken"
 
 register_push_token_as recipient 'recipient-token'
@@ -146,3 +150,57 @@ send_message_as rude "$rudeuuid" "$recipientuuid" "ok sorry"
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "chats|false|false" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 3 ]]
+
+
+
+echo "Turning the rude intro filter off reaches the clients that are open"
+
+inbox_settings () {
+  jq -sc '[.[] | .duo_inbox.settings, .duo_inbox_settings | select(. != null)]'
+}
+
+[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
+  == '[{"hide_rude_intros":true}]' ]]
+
+assume_role recipient
+jc PATCH /profile-info -d '{ "hide_rude_intros": "Never" }' && exit 1
+jc PATCH /profile-info -d '{ "hide_rude_intros": "No" }'
+sleep 0.5
+
+[[ "$(curl -sX GET "http://localhost:3001/pop?id=recipient" | inbox_settings)" \
+  == '[{"hide_rude_intros":false}]' ]]
+[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
+  == '[{"hide_rude_intros":false}]' ]]
+
+
+
+echo "With the filter off, a rude intro is unread and sends a push"
+
+q "delete from notification_due"
+
+send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
+
+received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
+[[ "$(entry_fields "$received")" == "intros|true|false" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
+[[ "$(message_checks_for "$recipientuuid")" -eq 1 ]]
+
+send_message_as crude "$crudeuuid" "$recipientuuid" "what are you up to this weekend then"
+
+received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
+[[ "$(entry_fields "$received")" == "intros|true|false" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+
+
+
+echo "Turning the filter back on silences the same conversation again"
+
+jc PATCH /profile-info -d '{ "hide_rude_intros": "Yes" }'
+q "delete from notification_due"
+
+send_message_as crude "$crudeuuid" "$recipientuuid" "guess you do not want to talk to me"
+
+received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
+[[ "$(entry_fields "$received")" == "intros|true|true" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+[[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]

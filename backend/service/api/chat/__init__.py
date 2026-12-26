@@ -20,6 +20,7 @@ from service.api.chat.notifications import (
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
     fetch_inbox_flag,
+    fetch_inbox_settings,
     get_inbox_entry,
     get_inbox_snapshot,
     mark_displayed,
@@ -639,6 +640,9 @@ async def process_text(
             flag='hidden') or
         await asyncio.to_thread(is_rude, maybe_message.body))
 
+    hide_rude_intros = is_intro and (
+        await fetch_inbox_settings(to_username))['hide_rude_intros']
+
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)
         if is_intro and not hidden
@@ -728,7 +732,7 @@ async def process_text(
 
             await redis_publish_many(to_username, [delivery_message])
 
-        if not is_shadow_banned and not hidden:
+        if not is_shadow_banned and not (hidden and hide_rude_intros):
             enqueue_notification_due(to_id, 'intro' if is_intro else 'chat')
             await send_notifications(
                 from_id=from_id,
@@ -756,6 +760,7 @@ async def process_text(
         is_intro=is_intro,
         deliver_to_recipient=not is_shadow_banned,
         hidden=hidden,
+        hide_rude_intros=hide_rude_intros,
         intro_score=intro_score,
         callback=store_audio_and_notify,
         timestamp_microseconds=sent_at_microseconds)

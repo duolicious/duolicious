@@ -116,7 +116,11 @@ const InboxDivider = ({ label }: { label: string }) => {
   );
 };
 
-const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
+const RenderItem = ({ item, isOpen, isHidden }: {
+  item: string
+  isOpen: boolean
+  isHidden: boolean
+}) => {
   const conversation = useConversation(item);
 
   if (!conversation) {
@@ -124,7 +128,7 @@ const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
   } else if (conversation.location === 'intros') {
     return <FadeWhileRefreshing>
       <IntrosItemMemo
-        wasRead={conversation.lastMessageRead}
+        wasRead={isHidden || conversation.lastMessageRead}
         name={conversation.name}
         personUuid={conversation.personUuid}
         urlSlug={conversation.urlSlug}
@@ -298,9 +302,13 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<InboxListItem>) =>
       typeof item === 'string'
-        ? <RenderItem item={item} isOpen={item === openPersonUuid} />
+        ? <RenderItem
+            item={item}
+            isOpen={item === openPersonUuid}
+            isHidden={showHidden}
+          />
         : <InboxDivider label={item.label} />,
-    [openPersonUuid],
+    [openPersonUuid, showHidden],
   );
 
   if (listData === null) {
