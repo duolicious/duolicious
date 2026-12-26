@@ -14,7 +14,7 @@ import { useWindowWidthCheck } from '../navigation/web-layout';
 
 const OUTLINE_WIDTH = 4;
 
-const SMALL_AVATAR_SIZE = 62;
+const SMALL_AVATAR_SIZE = 82;
 
 const SHRINK_MS = 700;
 
@@ -43,7 +43,6 @@ const ConversationStart = ({
   const avatarSize = isLarge ? 176 : 140;
   const badgeSize = isLarge ? 80 : 64;
   const smallScale = SMALL_AVATAR_SIZE / avatarSize;
-  const article = /^(8|11|18)/.test(`${matchPercentage}`) ? 'an' : 'a';
 
   const [emptyTop, setEmptyTop] = useState(0);
   const [isSmall, setIsSmall] = useState(hasMessages);
@@ -79,13 +78,15 @@ const ConversationStart = ({
 
   return (
     <>
-      <View style={styles.spaceAbove} />
+      {!hasMessages &&
+        <View
+          onLayout={({ nativeEvent }) => {
+            setEmptyTop(nativeEvent.layout.height);
+          }}
+          style={styles.spaceAbove}
+        />
+      }
       <Animated.View
-        onLayout={({ nativeEvent }) => {
-          if (!hasMessages) {
-            setEmptyTop(nativeEvent.layout.y);
-          }
-        }}
         style={[
           styles.content,
           hasMessages && [styles.contentAboveMessages, { top: emptyTop }],
@@ -153,16 +154,19 @@ const ConversationStart = ({
           </Animated.View>
         }
       </Animated.View>
-      {hasMessages && matchPercentage !== null &&
+      {hasMessages &&
         <Animated.View
           entering={isSmall ? undefined : FadeIn.delay(330).duration(230)}
           style={styles.caption}
         >
-          <DefaultText
-            style={[styles.captionText, { color: appTheme.brandColor }]}
-          >
-            {`You and ${name} are ${article} ${matchPercentage}% match`}
+          <DefaultText style={styles.captionTitle}>
+            {`You and ${name}`}
           </DefaultText>
+          {matchPercentage !== null &&
+            <DefaultText style={{ color: appTheme.hintColor }}>
+              {`${matchPercentage}% match`}
+            </DefaultText>
+          }
         </Animated.View>
       }
       <View style={styles.spaceBelow} />
@@ -233,9 +237,11 @@ const styles = StyleSheet.create({
   caption: {
     marginTop: SMALL_AVATAR_SIZE + 6,
     paddingHorizontal: 20,
+    alignItems: 'center',
   },
-  captionText: {
+  captionTitle: {
     fontFamily: 'TruenoBold',
+    fontSize: 17,
     textAlign: 'center',
   },
   largeAdvice: {

@@ -1275,8 +1275,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   smallStart: {
-    minHeight: 94,
+    minHeight: 150,
     width: '100%',
+    paddingBottom: 20,
     alignItems: 'center',
   },
   skippedBar: {
