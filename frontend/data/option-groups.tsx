@@ -1,7 +1,6 @@
 import * as _ from "lodash";
 import { api, japi } from '../api/api';
 import { webVisitorId } from '../api/experiments';
-import { startSortByTrial } from './sort-by-trial';
 import { applyAuthenticatedResponse, AuthResult } from '../api/auth';
 import { navigationContainerRef } from '../App';
 import {
@@ -1424,7 +1423,6 @@ const createAccountOptionGroups: OptionGroup<OptionGroupInputs>[] = [
 
           if (response.ok) {
             await savePublicSearchAge();
-            await startSortByTrial(response.json);
           }
 
           await applyAuthenticatedResponse(
