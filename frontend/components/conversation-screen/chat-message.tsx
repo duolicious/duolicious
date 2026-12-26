@@ -590,6 +590,7 @@ const ChatMessage = ({
 
   const { fromCurrentUser } = message.message;
   const shownAvatarUuid = fromCurrentUser ? undefined : avatarUuid;
+  const bubbleInset = shownAvatarUuid ? avatarSize + avatarGap : 0;
 
   return (
     <Animated.View
@@ -763,7 +764,7 @@ const ChatMessage = ({
             // Tuck the chip into the bubble’s bottom edge, clear of the avatar
             alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
             marginTop: -8,
-            marginLeft: shownAvatarUuid ? avatarSize + avatarGap : 0,
+            marginLeft: bubbleInset,
             zIndex: 2,
           }}
         />
@@ -782,6 +783,7 @@ const ChatMessage = ({
           style={{
             fontSize: appTheme.timestampFontSize,
             alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
+            marginLeft: bubbleInset,
             color: appTheme.hintColor,
           }}
         >
