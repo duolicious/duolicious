@@ -540,6 +540,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const scrollOffsetRef = useRef(0);
   const layoutMeasurementRef = useRef({ height: 0 });
+  const contentHeightRef = useRef(0);
 
   // Descriptive details (name, photo, availability, skipped state) are not
   // passed through route params (URL-safe). They are populated from an
@@ -996,15 +997,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [personUuid, isActive]);
 
-  // Scroll to end when last message changes
+  const hasLoadedMessages = messageIds !== null;
+  const openedAtMessageId = useRef<string>(undefined);
+
+  useLayoutEffect(() => {
+    openedAtMessageId.current = lastMessageId;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, [hasLoadedMessages]);
+
+  // Scroll to end when a new message is added
   useEffect(() => {
+    if (lastMessageId === openedAtMessageId.current) return;
+
     (async () => {
       await delay(500);
       if (listRef.current) {
         listRef.current.scrollToEnd({ animated: true });
       }
     })();
-  }, [_.last(messageIds)]);
+  }, [lastMessageId]);
 
 
   // Listen for new messages
@@ -1103,10 +1114,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             onScroll={onScroll}
             onContentSizeChange={(_, contentHeight) => {
               const distanceToBottom = (
-                contentHeight - (
+                contentHeightRef.current - (
                   scrollOffsetRef.current + layoutMeasurementRef.current.height
                 )
               );
+
+              contentHeightRef.current = contentHeight;
 
               if (listRef.current && distanceToBottom < 100) {
                 listRef.current.scrollToEnd({ animated: true });
