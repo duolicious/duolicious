@@ -1,4 +1,5 @@
 from typing import Iterator
+import service.api.responsetypes as r
 from serviceshared.database import Tx, row_bool
 import psycopg
 import random
@@ -106,7 +107,7 @@ async def _mint(
     *,
     email: str,
     person_id: int | None = None,
-) -> dict[str, object]:
+) -> r.UrlSlug:
     """Claim the first free candidate for `base` via `write_q`, skipping slugs
     already held by another person or reserved by another onboardee (the
     caller's own rows, identified by `person_id`/`email`, don't count). The
@@ -127,7 +128,7 @@ async def _mint(
                 await tx.execute(write_q, dict(write_params, slug=slug))
         except psycopg.errors.UniqueViolation:
             continue
-        return dict(url_slug=slug, is_random=is_random)
+        return r.UrlSlug(url_slug=slug, is_random=is_random)
 
     raise RuntimeError(f'could not mint url_slug for base {base!r}')
 
@@ -135,7 +136,7 @@ async def reserve_onboardee_url_slug(
     tx: Tx,
     email: str,
     name: str,
-) -> dict[str, object]:
+) -> r.UrlSlug:
     """Reserve onboardee.url_slug for `name` and return {'url_slug', 'is_random'}.
     Persisting the reservation is what lets finish-onboarding mint exactly this
     slug and makes concurrent sign-ups treat it as taken. Re-runnable as the
@@ -150,7 +151,7 @@ async def reserve_onboardee_url_slug(
 async def assign_url_slug(
     tx: Tx,
     person_id: int,
-) -> dict[str, object]:
+) -> r.UrlSlug:
     """Assigns person.url_slug from the person's display name, skipping slugs
     held by another person or reserved by an onboardee. Returns
     {'url_slug', 'is_random'}."""

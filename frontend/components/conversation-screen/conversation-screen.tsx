@@ -51,7 +51,7 @@ import {
   IMAGES_URL,
 } from '../../env/env';
 import { api } from '../../api/api';
-import { BackButton, TopNavBarButton } from '../top-nav-bar-button';
+import { TopNavBarButton } from '../top-nav-bar-button';
 import RotateCcw from "react-native-feather/lib/RotateCcw";
 import Flag from "react-native-feather/lib/Flag";
 import Trash2 from "react-native-feather/lib/Trash2";
@@ -363,7 +363,13 @@ const ConversationScreenNavBar = ({
 
   return (
     <TopNavBar containerStyle={styles.navBar}>
-      <BackButton onPress={() => navigation.goBack()} position="left" />
+      <TopNavBarButton
+        onPress={() => navigation.goBack()}
+        iconName="arrow-back"
+        accessibilityLabel="Back"
+        position="left"
+        secondary={true}
+      />
       <Pressable
         onPress={onPressName}
         link={isAvailableUser ? { href: `/${profileHandle}` } : undefined}
@@ -1238,7 +1244,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             ]}
           >
             <TopNavBar containerStyle={styles.navBar}>
-              <BackButton onPress={() => navigation.goBack()} position="left" />
+              <TopNavBarButton
+                onPress={() => navigation.goBack()}
+                iconName="arrow-back"
+                accessibilityLabel="Back"
+                position="left"
+                secondary={true}
+              />
             </TopNavBar>
             <ClosedConversationNotice
               outcome={closedOutcome}

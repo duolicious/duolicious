@@ -60,7 +60,7 @@ import {
   distanceValueText,
   normalizeMaxDistanceKm,
 } from '../units/distance';
-import { BackButton } from './top-nav-bar-button';
+import { TopNavBarButton } from './top-nav-bar-button';
 import { QAndADevice } from './q-and-a-device';
 import { useAppTheme } from '../app-theme/app-theme';
 import {
@@ -529,7 +529,13 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
           justifyContent: 'center',
         }}
       >
-        <BackButton onPress={goBack} position="left" />
+        <TopNavBarButton
+          onPress={goBack}
+          iconName="arrow-back"
+          accessibilityLabel="Back"
+          position="left"
+          secondary={true}
+        />
         <DefaultText
           style={{
             fontWeight: '700',
@@ -582,6 +588,8 @@ const useQAndAFilters = () => {
   const [searchResults, setSearchResults] = useState<SearchFilterAnswer[] | null>();
   const [isLoading, setIsLoading] = useState(false);
 
+  const clearSearchText = useCallback(() => setSearchText(""), []);
+
   const _fetchQuestionSearch = useMemo(() => _.debounce(async (q: string) => {
     const results = await fetchQuestionSearch(q);
 
@@ -592,7 +600,7 @@ const useQAndAFilters = () => {
   const onChangeSearchText = useCallback(async (q: string) => {
     setSearchText(q);
     setSearchResults(null);
-    setIsLoading(q !== '');
+    setIsLoading(true);
     await _fetchQuestionSearch(q);
   }, [_fetchQuestionSearch]);
 
@@ -602,6 +610,7 @@ const useQAndAFilters = () => {
     searchText,
     searchResults,
     isLoading,
+    clearSearchText,
     onChangeSearchText,
   };
 };
@@ -691,6 +700,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
     data,
     searchText,
     isLoading,
+    clearSearchText,
     onChangeSearchText,
   } = qAndAFilters;
 
@@ -737,7 +747,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
         {searchText !== "" &&
           <IconButton
             label="Clear search"
-            onPress={() => onChangeSearchText('')}
+            onPress={clearSearchText}
             padding={10}
             style={{
               zIndex: 999,

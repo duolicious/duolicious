@@ -23,6 +23,7 @@ from pydantic import (
     ValidationError,
     TypeAdapter,
 )
+from pydantic.json_schema import SkipJsonSchema
 from datetime import datetime, date
 from decimal import Decimal
 from uuid import UUID
@@ -148,6 +149,8 @@ SignUpRef = Annotated[str | None, Field(min_length=1, max_length=256)]
 
 RedirectTarget = Literal['web', 'apex', 'app']
 
+NotificationType = Literal['Intros', 'Chats', 'Visitors', 'Every']
+
 _club_name_adapter = TypeAdapter(ClubName)
 
 
@@ -227,7 +230,7 @@ class ClubItem(BaseModel):
 
 class Base64AudioFile(BaseModel):
     base64: str
-    bytes: bytes
+    bytes: SkipJsonSchema[bytes]
 
     @model_validator(mode='before')
     def convert_base64(cls, values: object) -> object:
@@ -250,11 +253,11 @@ class Base64AudioFile(BaseModel):
 class Base64File(BaseModel):
     position: int = Field(ge=MIN_PHOTO_POSITION, le=MAX_PHOTO_POSITION)
     base64: str
-    bytes: bytes
-    image: Image.Image
+    bytes: SkipJsonSchema[bytes]
+    image: SkipJsonSchema[Image.Image]
     top: int
     left: int
-    md5_hash: str
+    md5_hash: SkipJsonSchema[str]
 
     @model_validator(mode='before')
     def convert_base64(cls, values: object) -> object:
@@ -854,24 +857,6 @@ class PostSkip(BaseModel):
 class PostVerificationSelfie(BaseModel):
     base64_file: Base64File
 
-
-class ValidDatetime(BaseModel):
-    datetime: datetime
-
-    @field_validator('datetime', mode='before')
-    def _validate_iso8601(cls, v: object) -> object:
-        """
-        Allow None or anything `datetime.fromisoformat` can parse.
-        Accept the common trailing ‘Z’ (UTC) designator as well.
-        """
-        if isinstance(v, datetime):
-            return v
-        if not isinstance(v, str):
-            return v
-        try:
-            return datetime.fromisoformat(v.replace('Z', '+00:00'))
-        except ValueError:
-            raise ValueError('`datetime` must be an ISO-8601 datetime')
 
 class RevenuecatBase(BaseModel):
     model_config = ConfigDict(extra='ignore')

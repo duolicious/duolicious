@@ -1,4 +1,3 @@
-import { inboxSettingsQueue } from '../../../api/queue';
 import { awaitEarlierInboxRefresh, refreshInbox } from '../index';
 import {
   lastEvent,
@@ -35,7 +34,6 @@ const refreshUntilFresh = async (): Promise<boolean> => {
     notify<boolean>(EV_IS_REFRESHING_INBOX, true);
 
     await flushSearchFilterWrites();
-    await inboxSettingsQueue.addTask(async () => {});
     await awaitEarlierInboxRefresh();
 
     if (!await awaitChatOnline() || !await refreshInbox()) {

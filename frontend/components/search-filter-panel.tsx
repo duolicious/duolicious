@@ -5,7 +5,7 @@ import { IconButton } from './button/icon-button';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as _ from 'lodash';
 import { DefaultText } from './default-text';
-import { SearchField } from './search-field';
+import { DefaultTextInput } from './default-text-input';
 import { CheckChip, CheckChips } from './check-chip';
 import {
   Slider,
@@ -341,17 +341,38 @@ const QAndAFilters = () => {
   const {
     searchText,
     isLoading,
+    clearSearchText,
     onChangeSearchText,
   } = qAndAFilters;
 
   return (
     <>
-      <SearchField
-        placeholder="Search questions..."
-        value={searchText}
-        onChangeText={onChangeSearchText}
-        autoFocus={true}
-      />
+      <View>
+        <DefaultTextInput
+          placeholder="Search questions..."
+          value={searchText}
+          onChangeText={onChangeSearchText}
+          autoFocus={true}
+          style={styles.searchInput}
+        />
+        {searchText !== '' &&
+          <IconButton
+            label="Clear search"
+            onPress={clearSearchText}
+            padding={8}
+            style={styles.clearSearch}
+          >
+            <Ionicons
+              style={{
+                fontSize: 20,
+                lineHeight: 20,
+                color: appTheme.secondaryColor,
+              }}
+              name="close"
+            />
+          </IconButton>
+        }
+      </View>
       {isLoading &&
         <LogoActivityIndicator
           style={styles.qAndALoading}
@@ -677,6 +698,18 @@ const styles = StyleSheet.create({
   },
   buttons: {
     borderRadius: 10,
+  },
+  searchInput: {
+    marginLeft: 0,
+    marginRight: 0,
+    height: 44,
+    paddingRight: 40,
+    fontSize: 15,
+  },
+  clearSearch: {
+    position: 'absolute',
+    right: 4,
+    top: 5,
   },
   qAndALoading: {
     marginTop: 40,

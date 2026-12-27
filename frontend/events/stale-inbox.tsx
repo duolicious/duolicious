@@ -11,8 +11,6 @@ const markInboxStale = (): void => {
   isStale = true;
 };
 
-const isInboxStale = (): boolean => isStale;
-
 // Whether the inbox has gone stale since this was last called. Reading it
 // clears the flag, so the inbox refreshes exactly once per change.
 const consumeStaleInbox = (): boolean => {
@@ -22,7 +20,6 @@ const consumeStaleInbox = (): boolean => {
 };
 
 export {
-  isInboxStale,
   markInboxStale,
   consumeStaleInbox,
 };
