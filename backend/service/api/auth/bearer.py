@@ -16,6 +16,8 @@ from service.api import sessioncache
 from serviceshared.antiabuse.antispam.signupemail import normalize_email
 from serviceshared.database import api_tx
 from service.api.duohash import sha512
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.requests import Request
 
 Q_GET_SESSION = """
@@ -47,6 +49,16 @@ class AuthError(Exception):
     def __init__(self, message: str, status_code: int) -> None:
         self.message = message
         self.status_code = status_code
+
+
+session_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name='Session token',
+    description=(
+        'The `session_token` returned when signing in. '
+        'One from `/request-otp` works once `/check-otp` has accepted its OTP.'
+    ),
+)
 
 
 def bearer_token(request: Request) -> str:
@@ -91,7 +103,10 @@ def session(
     With `optional=True`, any `AuthError` (missing/malformed header, unknown
     session, or status mismatch) yields `None` instead of propagating -- the
     overloads reflect this in the return type."""
-    async def dependency(request: Request) -> duotypes.SessionInfo | None:
+    async def dependency(
+        request: Request,
+        _bearer: HTTPAuthorizationCredentials | None = Depends(session_bearer),
+    ) -> duotypes.SessionInfo | None:
         try:
             session_token_hash = sha512(bearer_token(request))
 

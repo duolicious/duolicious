@@ -85,6 +85,7 @@ _INBOX_CONVERSATION: InboxConversation = {
     'is_available': True,
     'location': 'intros',
     'hidden': False,
+    'hidden_word': None,
     'intro_score': None,
     'matches_search_filters': True,
     'last_message': 'hi',
@@ -93,6 +94,7 @@ _INBOX_CONVERSATION: InboxConversation = {
 }
 _INBOX_PAYLOAD: InboxSnapshotPayload = {
     'conversations': [_INBOX_CONVERSATION],
+    'settings': {'hide_rude_intros': True, 'hidden_words': ['telegram']},
 }
 
 # One representative instance of every outbound stanza.

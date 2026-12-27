@@ -17,9 +17,11 @@ from service.api.chat.notifications import (
     send_notifications,
     send_reaction_notifications,
 )
+from service.api.chat.hiddenwords import find_hidden_word
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
     fetch_inbox_flag,
+    fetch_inbox_settings,
     get_inbox_entry,
     get_inbox_snapshot,
     mark_displayed,
@@ -70,6 +72,7 @@ from service.api.chatprotocol.message import (
     Message,
     ReactionMessage,
     TypingMessage,
+    gif_aware_body,
 )
 from service.api.chatprotocol import (
     InboxSnapshotQuery,
@@ -632,12 +635,24 @@ async def process_text(
     sent_at_microseconds = now_microseconds()
     sent_at_stamp = format_timestamp(sent_at_microseconds)
 
-    hidden = is_intro and (
-        await fetch_inbox_flag(
-            viewer_username=to_username,
-            prospect_username=from_username,
-            flag='hidden') or
-        await asyncio.to_thread(is_rude, maybe_message.body))
+    inbox_settings = (
+        await fetch_inbox_settings(to_username) if is_intro else None)
+
+    hidden = (
+        inbox_settings is not None and
+        inbox_settings['hide_rude_intros'] and (
+            await fetch_inbox_flag(
+                viewer_username=to_username,
+                prospect_username=from_username,
+                flag='hidden') or
+            await asyncio.to_thread(is_rude, maybe_message.body)))
+
+    is_silent = hidden or (
+        inbox_settings is not None and
+        await asyncio.to_thread(
+            find_hidden_word,
+            gif_aware_body(maybe_message.body),
+            inbox_settings['hidden_words']) is not None)
 
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)
@@ -728,7 +743,7 @@ async def process_text(
 
             await redis_publish_many(to_username, [delivery_message])
 
-        if not is_shadow_banned and not hidden:
+        if not is_shadow_banned and not is_silent:
             enqueue_notification_due(to_id, 'intro' if is_intro else 'chat')
             await send_notifications(
                 from_id=from_id,

@@ -8,6 +8,7 @@ import httpx
 from pydantic import BaseModel
 
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from serviceshared.database import api_tx, row_int
 from serviceshared.duoenv.api import (
     REVENUECAT_API_KEY,
@@ -94,7 +95,7 @@ async def _gold_by_uuid(
 async def post_revenuecat(
     req: t.PostRevenuecat,
     request: Request,
-) -> tuple[str, int] | dict[str, list[str]]:
+) -> r.RevenuecatResult | tuple[str, int]:
     token = bearer_token(request).encode()
     if not hmac.compare_digest(token, REVENUECAT_WEBHOOK_TOKEN.encode()):
         return 'Unauthorized', 401
@@ -141,7 +142,7 @@ async def post_revenuecat(
                 ).replace(tzinfo=None),
             ))
 
-    return dict(
+    return r.RevenuecatResult(
         all_uuids=sorted(has_gold),
         updated_uuids=sorted(updated),
         ignored_uuids=sorted(has_gold.keys() - updated.keys()),

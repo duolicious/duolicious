@@ -52,7 +52,7 @@ import {
   IMAGES_URL,
 } from '../../env/env';
 import { api } from '../../api/api';
-import { TopNavBarButton } from '../top-nav-bar-button';
+import { BackButton, TopNavBarButton } from '../top-nav-bar-button';
 import RotateCcw from "react-native-feather/lib/RotateCcw";
 import Flag from "react-native-feather/lib/Flag";
 import Trash2 from "react-native-feather/lib/Trash2";
@@ -96,7 +96,6 @@ import {
 import {
   SIDE_PANEL_TOP,
   SIDE_PANEL_WIDTH,
-  SidePanelCard,
   SidePanelLayout,
   useFitsSidePanels,
 } from '../navigation/side-panel';
@@ -365,13 +364,7 @@ const ConversationScreenNavBar = ({
 
   return (
     <TopNavBar containerStyle={styles.navBar}>
-      <TopNavBarButton
-        onPress={() => navigation.goBack()}
-        iconName="arrow-back"
-        accessibilityLabel="Back"
-        position="left"
-        secondary={true}
-      />
+      <BackButton onPress={() => navigation.goBack()} position="left" />
       <Pressable
         onPress={onPressName}
         link={isAvailableUser ? { href: `/${profileHandle}` } : undefined}
@@ -1078,11 +1071,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   return (
     <SidePanelLayout
       style={styles.layout}
-      left={showInboxPanel &&
-        <SidePanelCard style={styles.sidePanel}>
-          <InboxPanel openPersonUuid={personUuid} />
-        </SidePanelCard>
-      }
+      left={showInboxPanel && <InboxPanel openPersonUuid={personUuid} />}
       right={showProfilePanel && !profile.notFound && !profile.isError && !closedOutcome &&
         <ProspectProfilePanel
           handle={handle}
@@ -1252,13 +1241,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             ]}
           >
             <TopNavBar containerStyle={styles.navBar}>
-              <TopNavBarButton
-                onPress={() => navigation.goBack()}
-                iconName="arrow-back"
-                accessibilityLabel="Back"
-                position="left"
-                secondary={true}
-              />
+              <BackButton onPress={() => navigation.goBack()} position="left" />
             </TopNavBar>
             <ClosedConversationNotice
               outcome={closedOutcome}

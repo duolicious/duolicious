@@ -170,6 +170,7 @@ type Conversation = {
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
   hidden: boolean
+  hiddenWord: string | null
   introScore: number | null
   matchesSearchFilters: boolean
 };
@@ -342,6 +343,7 @@ const conversationFromWire = (
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
     hidden: !!c.hidden,
+    hiddenWord: c.hidden_word ?? null,
     introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
@@ -380,6 +382,7 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     ...chatsConversation,
     ...introsConversation,
     hidden: false,
+    hiddenWord: null,
     lastMessage: message,
     lastMessageRead: true,
     lastMessageTimestamp: new Date(),
@@ -1131,7 +1134,7 @@ const fetchConversation = async (
   return response;
 };
 
-const refreshInbox = async (): Promise<void> => {
+const fetchInbox = async (): Promise<boolean> => {
   // An open conversation's history loads first (see
   // `frontend/chat/conversation-priority`); resolves immediately outside of
   // connect time.
@@ -1166,11 +1169,19 @@ const refreshInbox = async (): Promise<void> => {
   }));
 
   if (response === 'timeout') {
-    return;
+    return false;
   }
 
   notify<Inbox>('inbox', conversationsToInbox(response));
+  return true;
 };
+
+let latestInboxRefresh = Promise.resolve(true);
+
+const refreshInbox = (): Promise<boolean> =>
+  latestInboxRefresh = fetchInbox();
+
+const awaitEarlierInboxRefresh = (): Promise<boolean> => latestInboxRefresh;
 
 type WebsocketRegistration = Record<string, Record<string, string> | null>;
 
@@ -1229,6 +1240,7 @@ export {
   ChatMessage,
   TypingMessage,
   MessageStatus,
+  awaitEarlierInboxRefresh,
   fetchConversation,
   inboxStats,
   login,

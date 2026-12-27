@@ -41,6 +41,8 @@ Env vars:
 """
 
 
+from starlette.responses import RedirectResponse
+
 from service.api.auth.oauth_redirect import redirect, resolve_redirect_target
 
 from serviceshared.duoenv.api import (
@@ -62,7 +64,7 @@ def handle_callback(
     id_token: str,
     state: str,
     error: str | None,
-) -> object:
+) -> RedirectResponse | tuple[str, int]:
     target_url = resolve_redirect_target(state, _REDIRECT_TARGETS)
     if not target_url:
         return 'Invalid Apple sign-in state', 400

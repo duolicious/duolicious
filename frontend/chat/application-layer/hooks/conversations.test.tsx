@@ -58,6 +58,7 @@ const conversation = (
   isVerified: false,
   location: 'intros',
   hidden,
+  hiddenWord: null,
   introScore,
   matchesSearchFilters,
 });

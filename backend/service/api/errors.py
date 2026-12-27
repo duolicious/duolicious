@@ -11,6 +11,7 @@ lookups). Registered as the app's exception handlers in `service.api.asgi`.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from fastapi.exceptions import RequestValidationError
 from starlette.requests import Request
@@ -25,13 +26,20 @@ from service.api.responses import make_response
 _LOC_MARKERS = frozenset({'body', 'query', 'path', 'header', 'cookie'})
 
 
+@dataclass
+class InvalidField:
+    type: str
+    loc: list[str | int]
+    msg: str
+
+
 def _client_error(
     error_type: str,
     loc: Sequence[str | int],
     msg: str,
-) -> dict[str, object]:
+) -> InvalidField:
     trimmed = loc[1:] if loc and loc[0] in _LOC_MARKERS else loc
-    return {'type': error_type, 'loc': list(trimmed), 'msg': msg}
+    return InvalidField(error_type, list(trimmed), msg)
 
 
 async def render_validation_error(

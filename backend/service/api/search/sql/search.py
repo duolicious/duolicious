@@ -188,7 +188,7 @@ SELECT
     prospect.url_slug,
     prospect.name,
     (
-        SELECT EXTRACT(YEAR FROM AGE(prospect.date_of_birth))
+        SELECT EXTRACT(YEAR FROM AGE(prospect.date_of_birth))::SMALLINT
         WHERE prospect.show_my_age
     ) AS age,
     gender.name AS gender,

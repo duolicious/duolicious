@@ -10,6 +10,7 @@ from typing import (
 )
 from collections.abc import MutableMapping
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -23,6 +24,7 @@ from pydantic import (
     ValidationError,
     TypeAdapter,
 )
+from pydantic.json_schema import SkipJsonSchema
 from datetime import datetime, date
 from decimal import Decimal
 from uuid import UUID
@@ -35,6 +37,7 @@ import io
 import base64
 import binascii
 import hashlib
+import unicodedata
 from service.api.duoaudio import decode_base64_audio
 import traceback
 from serviceshared.antiabuse.antirude import profile
@@ -71,6 +74,25 @@ LookingFor: TypeAlias = Literal[
     'Long-term dating',
     'Marriage',
     'Something casual',
+]
+
+MAX_HIDDEN_WORDS = 200
+MAX_HIDDEN_WORD_LEN = 100
+
+
+def _validate_hidden_word(word: str) -> str:
+    if '\0' in word:
+        raise ValueError('Hidden word must not contain null characters')
+    if len(unicodedata.normalize('NFKC', word)) > MAX_HIDDEN_WORD_LEN:
+        raise ValueError('Hidden word is too long')
+    return word
+
+
+HiddenWord = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=MAX_HIDDEN_WORD_LEN),
+    AfterValidator(_validate_hidden_word),
 ]
 
 CLUB_PATTERN = r"""^[a-zA-Z0-9/#'":_-]+( [a-zA-Z0-9/#'":_-]+)*$"""
@@ -140,6 +162,8 @@ PendingClubName = Annotated[
 SignUpRef = Annotated[str | None, Field(min_length=1, max_length=256)]
 
 RedirectTarget = Literal['web', 'apex', 'app']
+
+NotificationType = Literal['Intros', 'Chats', 'Visitors', 'Every']
 
 _club_name_adapter = TypeAdapter(ClubName)
 
@@ -220,7 +244,7 @@ class ClubItem(BaseModel):
 
 class Base64AudioFile(BaseModel):
     base64: str
-    bytes: bytes
+    bytes: SkipJsonSchema[bytes]
 
     @model_validator(mode='before')
     def convert_base64(cls, values: object) -> object:
@@ -243,11 +267,11 @@ class Base64AudioFile(BaseModel):
 class Base64File(BaseModel):
     position: int = Field(ge=MIN_PHOTO_POSITION, le=MAX_PHOTO_POSITION)
     base64: str
-    bytes: bytes
-    image: Image.Image
+    bytes: SkipJsonSchema[bytes]
+    image: SkipJsonSchema[Image.Image]
     top: int
     left: int
-    md5_hash: str
+    md5_hash: SkipJsonSchema[str]
 
     @model_validator(mode='before')
     def convert_base64(cls, values: object) -> object:
@@ -634,6 +658,10 @@ class PatchProfileInfo(BaseModel):
     chats: str | None = None
     intros: str | None = None
     visitors: str | None = None
+    hide_rude_intros: Literal['Yes', 'No'] | None = None
+    add_hidden_words: List[HiddenWord] | None = Field(
+        default=None, min_length=1, max_length=MAX_HIDDEN_WORDS)
+    remove_hidden_word: HiddenWord | None = None
     verification_level: str | None = None
     show_my_location: Literal[
         'Yes',
@@ -843,24 +871,6 @@ class PostSkip(BaseModel):
 class PostVerificationSelfie(BaseModel):
     base64_file: Base64File
 
-
-class ValidDatetime(BaseModel):
-    datetime: datetime
-
-    @field_validator('datetime', mode='before')
-    def _validate_iso8601(cls, v: object) -> object:
-        """
-        Allow None or anything `datetime.fromisoformat` can parse.
-        Accept the common trailing ‘Z’ (UTC) designator as well.
-        """
-        if isinstance(v, datetime):
-            return v
-        if not isinstance(v, str):
-            return v
-        try:
-            return datetime.fromisoformat(v.replace('Z', '+00:00'))
-        except ValueError:
-            raise ValueError('`datetime` must be an ISO-8601 datetime')
 
 class RevenuecatBase(BaseModel):
     model_config = ConfigDict(extra='ignore')

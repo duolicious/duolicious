@@ -86,7 +86,22 @@
   font-display: block;
 }
 
+html {
+  background-color: white;
+}
+
+@keyframes body-background-after-scroll {
+  to {
+    background-color: white;
+  }
+}
+
 body {
+  background-color: #70f;
+  animation: body-background-after-scroll step-end both;
+  animation-timeline: scroll(root);
+  animation-range: 0px 1px;
+
   font-size: 16px;
   margin: 0;
   font-family: Montserrat, Arial, sans-serif;
@@ -349,7 +364,6 @@ a:hover {
   justify-content: center;
   border-top: 20px solid black;
 
-  margin-top: 50px;
   padding-left: 15px;
   padding-right: 15px;
   padding-bottom: 30px;
@@ -487,6 +501,9 @@ a:hover {
 }
 
 #content {
+  background-color: white;
+  padding-bottom: 50px;
+
   display: flex;
   align-items: center;
   justify-content: center;
