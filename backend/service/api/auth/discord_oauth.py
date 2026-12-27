@@ -52,7 +52,9 @@ def authorize_redirect(q: t.GetDiscordAuthorize) -> RedirectResponse:
     )
 
 
-def handle_callback(q: t.GetDiscordCallback) -> object:
+def handle_callback(
+    q: t.GetDiscordCallback,
+) -> RedirectResponse | tuple[str, int]:
     target_url = resolve_redirect_target(q.state, _REDIRECT_TARGETS)
     if not target_url:
         return 'Invalid Discord state', 400

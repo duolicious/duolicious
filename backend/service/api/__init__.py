@@ -17,7 +17,7 @@ from urllib.parse import parse_qsl
 
 from fastapi import Body, Depends, Path as FastApiPath, Query, WebSocket
 from starlette.requests import Request
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, Response
 
 import service.api.duotypes as t
 import service.api.responsetypes as r
@@ -63,11 +63,11 @@ def get_ttl_hash(seconds: int = 10) -> int:
     a `@lru_cache`d function keyed on it recomputes at most once per window."""
     return round(time.time() / seconds)
 
-@app.post('/request-otp', response_model=r.SessionToken)
+@app.post('/request-otp')
 async def post_request_otp(
     request: Request,
     req: t.PostRequestOtp,
-) -> object:
+) -> r.SessionToken | tuple[str, int]:
     """Email someone a one-time password, whether or not they have an account.
     The session token returned works once `/check-otp` accepts the password."""
     await check_otp_send_limits(request, req.email)
@@ -81,19 +81,19 @@ async def post_experiment_exposure(
     """Record which variant of an experiment a website visitor saw."""
     await person.post_experiment_exposure(req, client_ip(request))
 
-@app.post('/resend-otp', response_model=None)
+@app.post('/resend-otp')
 async def post_resend_otp(
     request: Request,
     s: t.SessionInfo = Depends(session(
         expected_onboarding_status=None,
         expected_sign_in_status=False,
     )),
-) -> object:
+) -> tuple[str, int] | None:
     """Email another one-time password for this session."""
     await check_otp_send_limits(request, s.email)
     return await person.post_resend_otp(s, client_ip(request))
 
-@app.post('/check-otp', response_model=r.SignedIn)
+@app.post('/check-otp')
 async def post_check_otp(
     request: Request,
     req: t.PostCheckOtp,
@@ -105,15 +105,12 @@ async def post_check_otp(
         auth_rate_limit,
         scope='check_otp',
     )),
-) -> object:
+) -> r.SignedIn | tuple[str, int]:
     """Finish signing in with the one-time password. `onboarded` is false for
     new members, who have no `person_id` until `/finish-onboarding`."""
     return await person.post_check_otp(req, s, client_ip(request))
 
-@app.post(
-    '/sign-in-with-google',
-    response_model=r.SocialSignedIn | r.SessionTokenPendingOtp,
-)
+@app.post('/sign-in-with-google')
 async def post_sign_in_with_google(
     request: Request,
     req: t.PostSignInWithGoogle,
@@ -121,16 +118,13 @@ async def post_sign_in_with_google(
         auth_rate_limit,
         scope='social_sign_in',
     )),
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     """Sign in or up with a Google ID token. If the response has an
     `otp_email`, no one is signed in yet: call `/resend-otp`, then
     `/check-otp`."""
     return await person.post_sign_in_with_google(req, client_ip(request))
 
-@app.post(
-    '/sign-in-with-apple',
-    response_model=r.SocialSignedIn | r.SessionTokenPendingOtp,
-)
+@app.post('/sign-in-with-apple')
 async def post_sign_in_with_apple(
     request: Request,
     req: t.PostSignInWithApple,
@@ -138,7 +132,7 @@ async def post_sign_in_with_apple(
         auth_rate_limit,
         scope='social_sign_in',
     )),
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     """Sign in or up with an Apple identity token. If the response has an
     `otp_email`, no one is signed in yet: call `/resend-otp`, then
     `/check-otp`."""
@@ -152,14 +146,14 @@ async def post_sign_in_with_apple(
 # `social_sign_in`: a single web/Android Apple sign-in hits this
 # callback *and* /sign-in-with-apple, and we want the per-day budget
 # to be "one sign-in = one slot" not "two slots".
-@app.post('/auth/apple/callback', response_model=None, status_code=302)
+@app.post('/auth/apple/callback', status_code=302)
 async def post_auth_apple_callback(
     request: Request,
     _limited: None = Depends(ip_rate_limit(
         auth_rate_limit,
         scope='apple_oauth_callback',
     )),
-) -> object:
+) -> RedirectResponse | tuple[str, int]:
     """Where Apple posts its form (`id_token`, `state` and `error`) after
     someone signs in on the web or Android. Redirects to the app."""
     raw_body = await request.body()
@@ -173,10 +167,7 @@ async def post_auth_apple_callback(
         error=form.get('error'),
     )
 
-@app.post(
-    '/sign-in-with-discord',
-    response_model=r.SocialSignedIn | r.SessionTokenPendingOtp,
-)
+@app.post('/sign-in-with-discord')
 async def post_sign_in_with_discord(
     request: Request,
     req: t.PostSignInWithDiscord,
@@ -184,7 +175,7 @@ async def post_sign_in_with_discord(
         auth_rate_limit,
         scope='social_sign_in',
     )),
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     """Sign in or up with a Discord authorization code. If the response has an
     `otp_email`, no one is signed in yet: call `/resend-otp`, then
     `/check-otp`."""
@@ -197,14 +188,14 @@ async def get_auth_discord_authorize(
     """Redirects to Discord's sign-in page."""
     return discord_oauth.authorize_redirect(q)
 
-@app.get('/auth/discord/callback', response_model=None, status_code=302)
+@app.get('/auth/discord/callback', status_code=302)
 async def get_auth_discord_callback(
     q: Annotated[t.GetDiscordCallback, Query()],
     _limited: None = Depends(ip_rate_limit(
         auth_rate_limit,
         scope='discord_oauth_callback',
     )),
-) -> object:
+) -> RedirectResponse | tuple[str, int]:
     """Where Discord sends people after they sign in. Redirects to the app."""
     return discord_oauth.handle_callback(q)
 
@@ -215,89 +206,92 @@ async def post_sign_out(
     """End this session."""
     await person.post_sign_out(s)
 
-@app.post('/check-session-token', response_model=r.Session)
+@app.post('/check-session-token')
 async def post_check_session_token(
     s: t.SessionInfo = Depends(session(expected_onboarding_status=None)),
-) -> object:
+) -> r.Session | tuple[str, int]:
     """Who this session belongs to."""
     return await person.post_check_session_token(s)
 
-@app.get('/search-locations', response_model=list[str])
+@app.get('/search-locations')
 async def get_search_locations(
     q: str = '',
     s: t.SessionInfo = Depends(session(
         expected_onboarding_status=None,
         expected_sign_in_status=None,
     )),
-) -> object:
+) -> list[str]:
     """Find places by name, to use as a `location`."""
     return await location.get_search_locations(q)
 
-@app.get('/reverse-geocode', response_model=r.Location)
+@app.get('/reverse-geocode')
 async def get_reverse_geocode(
     q: Annotated[t.Coordinates, Query()],
     s: t.SessionInfo = Depends(session(
         expected_onboarding_status=None,
         expected_sign_in_status=None,
     )),
-) -> object:
+) -> r.Location:
     """The nearest known place to some coordinates."""
     return await location.get_reverse_geocode(q.lat, q.lon)
 
-@app.patch('/onboardee-info', response_model=r.UrlSlug)
+@app.patch('/onboardee-info')
 async def patch_onboardee_info(
     req: t.PatchOnboardeeInfo,
     s: t.SessionInfo = Depends(session(expected_onboarding_status=False)),
     _account_limited: None = Depends(account_rate_limit(default_limits)),
-) -> object:
+) -> r.UrlSlug | tuple[str, int] | None:
     """Set one field of a new member's profile. Send exactly one. Only `name`
     returns a body: the URL slug it reserved."""
     return await person.patch_onboardee_info(req, s)
 
-@app.post('/finish-onboarding', response_model=r.FinishedOnboarding)
+@app.post('/finish-onboarding')
 async def post_finish_onboarding(
     req: t.PostFinishOnboarding = t.PostFinishOnboarding(),
     s: t.SessionInfo = Depends(session(expected_onboarding_status=False)),
-) -> object:
+) -> r.FinishedOnboarding:
     """Create a new member's account from their `/onboardee-info`."""
     return await person.post_finish_onboarding(s, req)
 
-@app.get('/next-questions', response_model=list[r.Question])
+@app.get('/next-questions')
 async def get_next_questions(
     n: int = 10,
     o: int = 0,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.Question]:
     """Questions this member hasn't answered or skipped."""
     return await question.get_next_questions(s, n, o)
 
-@app.get('/public-next-questions', response_model=list[r.Question])
-async def get_public_next_questions(n: int = 10, o: int = 0) -> object:
+@app.get('/public-next-questions')
+async def get_public_next_questions(
+    n: int = 10,
+    o: int = 0,
+) -> list[r.Question]:
     """Questions for people who aren't signed in."""
     return await question.get_public_next_questions(n, o)
 
-@app.post('/answer', response_model=None)
+@app.post('/answer')
 async def post_answer(
     req: t.PostAnswer,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> tuple[str, int] | None:
     """Answer a question, or skip it with a null `answer`."""
     return await qanda.post_answer(req, s)
 
-@app.delete('/answer', response_model=None)
+@app.delete('/answer')
 async def delete_answer(
     req: t.DeleteAnswer,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> tuple[str, int] | None:
     """Delete an answer."""
     return await qanda.delete_answer(req, s)
 
-@app.get('/search', response_model=list[r.SearchResult])
+@app.get('/search')
 async def get_search(
     request: Request,
     q: Annotated[t.SearchQuery, Query()],
     s: t.SessionInfo = Depends(session())
-) -> object:
+) -> list[r.SearchResult] | tuple[str, int]:
     """People who match this member's search filters. `o=0` starts a new search
     and higher offsets page through it. Without `o`, returns the best matches
     instead: from a new search if `n` is given, and from the last one if not.
@@ -318,41 +312,37 @@ async def get_search(
 
     return await search.get_search(s=s, q=q, club=club)
 
-@app.get('/public-search', response_model=list[r.PublicSearchResult])
-async def get_public_search(q: Annotated[t.PublicSearchQuery, Query()]) -> object:
+@app.get('/public-search')
+async def get_public_search(
+    q: Annotated[t.PublicSearchQuery, Query()],
+) -> list[r.PublicSearchResult]:
     """Search the profiles that people who aren't signed in can see. `answers`
     and `gender` are JSON."""
     return await search.get_public_search(q)
 
-@app.get('/health', response_model=str)
+@app.get('/health')
 @rate_limit_exempt
-async def get_health() -> object:
+async def get_health() -> str:
     """Whether the API is up."""
     return 'status: ok'
 
-@app.get(
-    '/prospect-profile/{prospect_handle}',
-    response_model=r.ProspectProfile,
-)
+@app.get('/prospect-profile/{prospect_handle}')
 async def get_prospect_profile(
     prospect_handle: str,
     q: Annotated[t.ProspectProfileQuery, Query()],
     s: t.SessionInfo | None = Depends(session(optional=True)),
-) -> object:
+) -> r.ProspectProfile | tuple[str, int]:
     """A member's profile, by UUID or URL slug. Without a session, only public
     profiles are found. With one, this counts as a visit. `similar_profiles`
     can be true, or JSON answers to match against, and is left out of the
     response unless requested."""
     return await person.get_prospect_profile(s, prospect_handle, q)
 
-@app.get(
-    '/conversation-prospect/{prospect_handle}',
-    response_model=r.ConversationProspect,
-)
+@app.get('/conversation-prospect/{prospect_handle}')
 async def get_conversation_prospect(
     prospect_handle: str,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.ConversationProspect | tuple[str, int]:
     """What the top of a conversation shows about the other member, by UUID or
     URL slug. Doesn't count as a visit."""
     return await person.get_conversation_prospect(s, prospect_handle)
@@ -381,7 +371,7 @@ async def post_skip_by_uuid(
     else:
         await skip(person_uuid, prospect_uuid, req.delete_conversation)
 
-@app.post('/feedback', response_model=None)
+@app.post('/feedback')
 async def post_feedback(
     request: Request,
     req: t.PostFeedback,
@@ -423,23 +413,17 @@ async def post_delete_conversation_by_uuid(
     """Remove the conversation with a member from this member's inbox."""
     await person.post_delete_conversation_by_uuid(s, prospect_uuid)
 
-@app.get(
-    '/compare-personalities/{prospect_person_id:int}/{topic}',
-    response_model=list[r.ComparedTrait],
-)
+@app.get('/compare-personalities/{prospect_person_id:int}/{topic}')
 async def get_compare_personalities(
     prospect_person_id: int,
     topic: str = FastApiPath(pattern='^(mbti|big5|attachment|politics|other)$'),
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.ComparedTrait] | tuple[str, int]:
     """Two people's personality traits side by side. A percentage is null for
     people with too few answers."""
     return await person.get_compare_personalities(s, prospect_person_id, topic)
 
-@app.get(
-    '/compare-answers/{prospect_person_id:int}',
-    response_model=list[r.ComparedAnswer],
-)
+@app.get('/compare-answers/{prospect_person_id:int}')
 async def get_compare_answers(
     prospect_person_id: int,
     agreement: Literal['all', 'agree', 'disagree', 'unanswered'],
@@ -447,15 +431,15 @@ async def get_compare_answers(
     n: int = 10,
     o: int = 0,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.ComparedAnswer]:
     """Another member's public answers beside this member's own."""
     return await person.get_compare_answers(
         s, prospect_person_id, agreement, topic, n, o)
 
-@app.delete('/account', response_model=list[r.DeletedAccount])
+@app.delete('/account')
 async def delete_account(
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.DeletedAccount] | tuple[str, int]:
     """Permanently delete this account."""
     return await person.delete_or_ban_account(s=s)
 
@@ -467,10 +451,10 @@ async def post_deactivate(
     back."""
     await person.post_deactivate(s=s)
 
-@app.get('/profile-info', response_model=r.ProfileInfo)
+@app.get('/profile-info')
 async def get_profile_info(
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.ProfileInfo:
     """This member's own profile and settings. The photo objects are keyed by
     position."""
     return await profileinfo.get_profile_info(s)
@@ -483,68 +467,65 @@ async def delete_profile_info(
     """Delete photos or the voice bio, by position."""
     await profileinfo.delete_profile_info(req, s)
 
-@app.patch('/profile-info', response_model=r.UrlSlug)
+@app.patch('/profile-info')
 async def patch_profile_info(
     req: t.PatchProfileInfo,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.UrlSlug | tuple[str, int] | None:
     """Change one field of this member's profile or settings. Send exactly one.
     Only `name` returns a body: the new URL slug. Some fields need Gold."""
     return await profileinfo.patch_profile_info(req, s)
 
-@app.get('/search-filters', response_model=r.SearchFilters)
+@app.get('/search-filters')
 async def get_search_filters(
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.SearchFilters:
     """This member's search filters."""
     return await person.get_search_filters(s)
 
-@app.post('/search-filter', response_model=None)
+@app.post('/search-filter')
 async def post_search_filter(
     req: t.PostSearchFilter,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> tuple[str, int] | None:
     """Change one search filter. Send exactly one."""
     return await person.post_search_filter(req, s)
 
-@app.get(
-    '/search-filter-questions',
-    response_model=list[r.SearchFilterQuestion],
-)
+@app.get('/search-filter-questions')
 async def get_search_filter_questions(
     q: str = '',
     n: int = 10,
     o: int = 0,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.SearchFilterQuestion]:
     """Questions to filter searches by, with this member's filter on each. The
     closest matches to `q` come first."""
     return await question.get_search_filter_questions(s, q, n, o)
 
-@app.post('/search-filter-answer', response_model=r.SearchFilterAnswers)
+@app.post('/search-filter-answer')
 async def post_search_filter_answer(
     req: t.PostSearchFilterAnswer,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.SearchFilterAnswers | tuple[dict[str, str], int]:
     """Only find people who gave this answer, or remove the filter with a null
     `answer`. Returns every answer filter left."""
     return await person.post_search_filter_answer(req, s)
 
-@app.get('/search-clubs', response_model=list[r.Club])
+@app.get('/search-clubs')
 async def get_search_clubs(
     q: str = '',
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.Club]:
     """Find clubs this member hasn't joined. Without `q`, suggests some."""
     return await person.get_search_clubs(s, q)
 
-@app.get('/search-public-clubs', response_model=list[r.Club])
-async def get_search_public_clubs(q: str = '') -> object:
+@app.get('/search-public-clubs')
+async def get_search_public_clubs(q: str = '') -> list[r.Club]:
     """Find clubs without signing in. Without `q`, returns the largest."""
     return await person.get_search_clubs(None, q)
 
-@app.get('/club/{name:path}', response_model=r.ClubPage)
-async def get_club(name: str) -> object:
+@app.get('/club/{name:path}')
+async def get_club(name: str) -> r.ClubPage | tuple[str, int]:
     """A club's public page. Small clubs don't have one."""
     result = await person.get_club(
         name=name,
@@ -553,40 +534,40 @@ async def get_club(name: str) -> object:
         return '', 404
     return result
 
-@app.get('/club-card', response_model=r.ClubCard)
+@app.get('/club-card')
 async def get_club_card(
     q: Annotated[t.ClubCardQuery, Query()],
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.ClubCard:
     """A club's size, related clubs and some of its members."""
     return await person.get_club_card(s, q)
 
-@app.post('/join-club', response_model=r.SuggestedClubs)
+@app.post('/join-club')
 async def post_join_club(
     req: t.PostJoinClub,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.SuggestedClubs | tuple[str, int]:
     """Join a club, creating it if nobody has. `suggested_clubs` is null until
     this member is in enough clubs to base suggestions on."""
     return await person.post_join_club(req, s)
 
-@app.post('/leave-club', response_model=r.SuggestedClubs)
+@app.post('/leave-club')
 async def post_leave_club(
     req: t.PostLeaveClub,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.SuggestedClubs:
     """Leave a club. `suggested_clubs` is the same as in `/join-club`."""
     return await person.post_leave_club(req, s)
 
-@app.post('/spotify/authorize', response_model=r.SpotifyAuthorization)
+@app.post('/spotify/authorize')
 async def post_spotify_authorize(
     req: t.PostSpotifyAuthorize,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.SpotifyAuthorization | tuple[str, int]:
     """Get a link to Spotify's sign-in page."""
     return await person.post_spotify_authorize(req, s)
 
-@app.get('/spotify/callback', response_model=None, status_code=302)
+@app.get('/spotify/callback', status_code=302)
 async def get_spotify_callback(
     code: str = '',
     state: str = '',
@@ -595,7 +576,7 @@ async def get_spotify_callback(
         auth_rate_limit,
         scope='spotify_oauth_callback',
     )),
-) -> object:
+) -> RedirectResponse | tuple[str, int]:
     """Where Spotify sends people after they connect their account. Redirects
     to the app."""
     return await spotify_oauth.handle_callback(
@@ -608,34 +589,34 @@ async def post_disconnect_spotify(
     """Remove Spotify from this member's profile."""
     await person.post_disconnect_spotify(s)
 
-@app.get('/update-notifications', response_model=str)
+@app.get('/update-notifications')
 async def get_update_notifications(
     type: t.NotificationType,
     token: str = '',
     frequency: str = '',
-) -> object:
+) -> str | tuple[str, int]:
     """Change how often to email someone, using a link from such an email."""
     return await person.get_update_notifications(token, type, frequency)
 
-@app.post('/unsubscribe', response_model=None)
-async def post_unsubscribe(token: str) -> object:
+@app.post('/unsubscribe')
+async def post_unsubscribe(token: str) -> tuple[str, int] | None:
     """Turn off someone's notifications, using a token from their email."""
     return await person.post_unsubscribe(token)
 
-@app.get('/feed-v2', response_model=list[r.FeedItem])
+@app.get('/feed-v2')
 async def get_feed_v2(
     before: datetime,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> list[r.FeedItem]:
     """Recent activity from other members, most recently online first. To get
     the next page, set `before` to the last item's `came_online_time`."""
     return await search.get_feed_v2(s=s, before=before)
 
-@app.post('/verification-selfie', response_model=None)
+@app.post('/verification-selfie')
 async def post_verification_selfie(
     req: t.PostVerificationSelfie,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> tuple[str, int] | None:
     """Upload a selfie to get verified with. Call `/verify` next."""
     return await person.post_verification_selfie(req, s)
 
@@ -650,48 +631,45 @@ async def post_verify(
     """Queue the uploaded selfie for checking."""
     await person.post_verify(s)
 
-@app.get('/check-verification', response_model=r.Verification)
+@app.get('/check-verification')
 async def get_check_verification(
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.Verification | tuple[str, int]:
     """What's verified about this member, and how their latest check went."""
     return await person.get_check_verification(s)
 
-@app.post('/liveness-session', response_model=r.LivenessSession)
+@app.post('/liveness-session')
 async def post_liveness_session(
     s: t.SessionInfo = Depends(session()),
     _limited: None = Depends(ip_and_account_rate_limit(
         verify_rate_limit,
         scope="liveness",
     )),
-) -> object:
+) -> r.LivenessSession | tuple[str, int]:
     """Start an Amazon Rekognition face check."""
     return await facecheck.post_liveness_session(s)
 
-@app.post(
-    '/liveness-session/{session_id}/verify',
-    response_model=r.VerificationProgress,
-)
+@app.post('/liveness-session/{session_id}/verify')
 async def post_liveness_verify(
     session_id: str = FastApiPath(pattern='^[0-9a-f-]{36}$'),
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.VerificationProgress | tuple[str, int]:
     """Finish a face check and queue its photo for checking."""
     return await facecheck.post_liveness_verify(s, session_id)
 
-@app.post('/age-check', response_model=r.AgeCheck | r.VerificationProgress)
+@app.post('/age-check')
 async def post_age_check(
     s: t.SessionInfo = Depends(session()),
     _limited: None = Depends(ip_and_account_rate_limit(
         verify_rate_limit,
         scope="age-check",
     )),
-) -> object:
+) -> r.AgeCheck | r.VerificationProgress | tuple[str, int]:
     """What the app needs to start this member's age check, or its result if
     they've finished it."""
     return await agecheck.post_age_check(s)
 
-@app.post('/age-check/claim', response_model=None)
+@app.post('/age-check/claim')
 async def post_age_check_claim(
     req: t.PostAgeCheckClaim,
     s: t.SessionInfo = Depends(session()),
@@ -699,138 +677,146 @@ async def post_age_check_claim(
         verify_rate_limit,
         scope="age-check-claim",
     )),
-) -> object:
+) -> tuple[str, int] | None:
     """Link the age check the app started to this member."""
     return await agecheck.post_age_check_claim(s, req)
 
-@app.post('/age-check/finish', response_model=r.VerificationProgress)
+@app.post('/age-check/finish')
 async def post_age_check_finish(
     s: t.SessionInfo = Depends(session()),
     _limited: None = Depends(ip_and_account_rate_limit(
         verify_rate_limit,
         scope="age-check-finish",
     )),
-) -> object:
+) -> r.VerificationProgress | tuple[str, int]:
     """The result of this member's age check. `status` stays `age-check` until
     they finish it."""
     return await agecheck.post_age_check_finish(s)
 
-@app.get('/stats', response_model=r.Stats | r.ClubStats)
+@app.get('/stats')
 async def get_stats(
     club_name: str | None = Query(default=None, alias='club-name'),
-) -> object:
+) -> r.Stats | r.ClubStats:
     """Statistics about all members. With `club-name`, just that club's
     size."""
     return await person.get_stats(club_name)
 
-@app.get('/admin/ban-link/{token}', response_model=str)
+@app.get('/admin/ban-link/{token}')
 async def get_admin_ban_link(
     token: str,
-) -> object:
+) -> str | tuple[str, int]:
     """Ask a moderator to confirm a ban."""
     return await person.get_admin_ban_link(token)
 
-@app.get('/admin/ban/{token}', response_model=str)
+@app.get('/admin/ban/{token}')
 async def get_admin_ban(
     token: str,
-) -> object:
+) -> str | tuple[str, int]:
     """Ban the member a moderator got a report about."""
     return await person.get_admin_ban(token)
 
-@app.get('/admin/shadow-ban-link/{token}', response_model=str)
+@app.get('/admin/shadow-ban-link/{token}')
 async def get_admin_shadow_ban_link(
     token: UUID,
-) -> object:
+) -> str | tuple[str, int]:
     """Ask a moderator to confirm a shadow ban."""
     return await person.get_admin_confirmation_link(token, 'shadow-ban')
 
-@app.get('/admin/shadow-ban/{token}', response_model=str)
+@app.get('/admin/shadow-ban/{token}')
 async def get_admin_shadow_ban(
     token: UUID,
-) -> object:
+) -> str | tuple[str, int]:
     """Shadow-ban the member a moderator got a report about."""
     return await person.get_admin_shadow_ban(token)
 
-@app.get('/admin/mark-safe-link/{token}', response_model=str)
+@app.get('/admin/mark-safe-link/{token}')
 async def get_admin_mark_safe_link(
     token: UUID,
-) -> object:
+) -> str | tuple[str, int]:
     """Ask a moderator to confirm that a member is safe."""
     return await person.get_admin_confirmation_link(token, 'mark-safe')
 
-@app.get('/admin/mark-safe/{token}', response_model=str)
+@app.get('/admin/mark-safe/{token}')
 async def get_admin_mark_safe(
     token: UUID,
-) -> object:
+) -> str | tuple[str, int]:
     """Mark the member a moderator got a report about as safe."""
     return await person.get_admin_mark_safe(token)
 
-@app.get('/admin/delete-photo-link/{token}', response_model=str)
+@app.get('/admin/delete-photo-link/{token}')
 async def get_admin_delete_photo_link(
     token: str,
-) -> object:
+) -> str | tuple[str, int]:
     """Ask a moderator to confirm deleting a photo."""
     return await person.get_admin_delete_photo_link(token)
 
-@app.get('/admin/delete-photo/{token}', response_model=str)
+@app.get('/admin/delete-photo/{token}')
 async def get_admin_delete_photo(
     token: str,
-) -> object:
+) -> str | tuple[str, int]:
     """Delete the photo a moderator got a report about."""
     return await person.get_admin_delete_photo(token)
 
-@app.get('/export-data-token', response_model=r.ExportDataToken)
+@app.get('/export-data-token')
 async def get_export_data_token(
     s: t.SessionInfo = Depends(session()),
     _limited: None = Depends(ip_and_account_rate_limit(
         export_data_rate_limit,
         scope="export_data_token",
     )),
-) -> object:
+) -> r.ExportDataToken:
     """Get a token for `/export-data`. It works once, within ten minutes."""
     return await person.get_export_data_token(s=s)
 
 @app.get('/export-data/{token}', response_model=r.ExportedData)
-async def get_export_data(token: UUID) -> object:
+async def get_export_data(token: UUID) -> Response | tuple[str, int]:
     """Download a member's data."""
     return await person.get_export_data(token=token)
 
-@app.post('/revenuecat', response_model=r.RevenuecatResult)
-async def post_revenuecat(request: Request, req: t.PostRevenuecat) -> object:
+@app.post('/revenuecat')
+async def post_revenuecat(
+    request: Request,
+    req: t.PostRevenuecat,
+) -> r.RevenuecatResult | tuple[str, int]:
     """RevenueCat's webhook, which keeps Gold in step with app store purchases.
     It has its own bearer token."""
     return await revenuecat.post_revenuecat(req, request)
 
-@app.get('/paypal/plans', response_model=list[r.PaypalPlan])
-async def get_paypal_plans() -> object:
+@app.get('/paypal/plans')
+async def get_paypal_plans() -> list[r.PaypalPlan] | tuple[str, int]:
     """The Gold plans on sale through PayPal."""
     return await paypal.get_plans()
 
-@app.post('/paypal/subscribe', response_model=r.PaypalApproval)
+@app.post('/paypal/subscribe')
 async def post_paypal_subscribe(
     req: t.PostPaypalSubscribe,
     s: t.SessionInfo = Depends(session()),
-) -> object:
+) -> r.PaypalApproval | tuple[str, int]:
     """Start a subscription. It begins once the member approves it at
     `approve_url`."""
     return await paypal.post_subscribe(req, s)
 
-@app.get('/paypal/return/{target}', response_model=None, status_code=302)
+@app.get('/paypal/return/{target}', status_code=302)
 async def get_paypal_return(
     target: str = FastApiPath(pattern='^(web|apex)$'),
     subscription_id: str = '',
-) -> object:
+) -> RedirectResponse | tuple[str, int]:
     """Where PayPal sends people after they approve or cancel a subscription.
     Redirects to the app."""
     return await paypal.get_return(target, subscription_id)
 
-@app.post('/paypal/cancel', response_model=None)
-async def post_paypal_cancel(s: t.SessionInfo = Depends(session())) -> object:
+@app.post('/paypal/cancel')
+async def post_paypal_cancel(
+    s: t.SessionInfo = Depends(session()),
+) -> tuple[str, int] | None:
     """Stop this member's subscription from renewing."""
     return await paypal.post_cancel(s)
 
-@app.post('/paypal/webhook', response_model=r.PaypalWebhookResult)
-async def post_paypal_webhook(request: Request, req: t.PostPaypalWebhook) -> object:
+@app.post('/paypal/webhook')
+async def post_paypal_webhook(
+    request: Request,
+    req: t.PostPaypalWebhook,
+) -> r.PaypalWebhookResult | tuple[str, int]:
     """PayPal's webhook, which keeps Gold in step with subscriptions."""
     return await paypal.post_webhook(req, request)
 

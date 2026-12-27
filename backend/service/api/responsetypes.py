@@ -1,9 +1,8 @@
-from datetime import date, datetime
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue
-from typing_extensions import NotRequired, TypedDict
+from pydantic import BaseModel, Field, JsonValue, RootModel
 
 import service.api.duotypes as t
 from serviceshared.paypal import PaypalPlan as PaypalPlan
@@ -11,8 +10,10 @@ from serviceshared.spotify import SpotifyArtist
 
 YesOrNo = Literal['Yes', 'No']
 
+Timestamp = Annotated[str, Field(json_schema_extra={'format': 'date-time'})]
 
-class SessionToken(TypedDict):
+
+class SessionToken(BaseModel):
     session_token: str
 
 
@@ -20,12 +21,12 @@ class SessionTokenPendingOtp(SessionToken):
     otp_email: str
 
 
-class Club(TypedDict):
+class Club(BaseModel):
     name: str
     count_members: int
 
 
-class _SessionClubs(TypedDict):
+class _SessionClubs(BaseModel):
     clubs: list[t.ClubItem]
     pending_club: Club | None
 
@@ -55,16 +56,16 @@ class SocialSignedIn(SignedIn, SessionToken):
     pass
 
 
-class UrlSlug(TypedDict):
+class UrlSlug(BaseModel):
     url_slug: str
     is_random: bool
 
 
-class Location(TypedDict):
+class Location(BaseModel):
     location: str
 
 
-class Question(TypedDict):
+class Question(BaseModel):
     id: int
     question: str
     topic: str
@@ -72,7 +73,7 @@ class Question(TypedDict):
     count_no: int
 
 
-class SearchFilterQuestion(TypedDict):
+class SearchFilterQuestion(BaseModel):
     question_id: int
     question: str
     topic: str
@@ -80,7 +81,7 @@ class SearchFilterQuestion(TypedDict):
     accept_unanswered: bool
 
 
-class SearchFilterAnswers(TypedDict):
+class SearchFilterAnswers(BaseModel):
     answer: list[SearchFilterQuestion]
 
 
@@ -113,7 +114,7 @@ class SearchFilters(SearchFilterAnswers):
     two_way_filters: t.PostSearchFilter.TwoWayFilters
 
 
-class _SearchResult(TypedDict):
+class _SearchResult(BaseModel):
     name: str
     age: int | None
     verified: bool
@@ -137,14 +138,14 @@ class PublicSearchResult(_SearchResult):
     url_slug: str
 
 
-class PhotoGeometry(TypedDict):
+class PhotoGeometry(BaseModel):
     width: int
     height: int
     crop_top: int
     crop_left: int
 
 
-class ProspectProfile(TypedDict):
+class ProspectProfile(BaseModel):
     person_id: int
     person_uuid: UUID
     name: str
@@ -194,11 +195,11 @@ class ProspectProfile(TypedDict):
     verified_gender: bool
     verified_ethnicity: bool
     theme: t.Theme
-    similar_profiles: NotRequired[
-        list[SearchResult] | list[PublicSearchResult]]
+    similar_profiles: (
+        list[SearchResult] | list[PublicSearchResult] | None) = None
 
 
-class ConversationProspect(TypedDict):
+class ConversationProspect(BaseModel):
     is_available: bool
     person_uuid: UUID
     name: str
@@ -211,7 +212,7 @@ class ConversationProspect(TypedDict):
     match_percentage: int
 
 
-class ComparedTrait(TypedDict):
+class ComparedTrait(BaseModel):
     trait_name: str
     trait_min_label: str | None
     trait_max_label: str | None
@@ -221,7 +222,7 @@ class ComparedTrait(TypedDict):
     prospect_percentage: int | None
 
 
-class ComparedAnswer(TypedDict):
+class ComparedAnswer(BaseModel):
     question_id: int
     question: str
     topic: str
@@ -231,77 +232,77 @@ class ComparedAnswer(TypedDict):
     person_public_: bool | None
 
 
-class DeletedAccount(TypedDict):
+class DeletedAccount(BaseModel):
     person_id: int
     person_uuid: UUID
 
 
-class SubscriptionStatus(TypedDict):
+class SubscriptionStatus(BaseModel):
     can_cancel: bool
-    paid_until: datetime | None
+    paid_until: Timestamp | None
 
 
-ProfileInfo = TypedDict('ProfileInfo', {
-    'photo': dict[str, str] | None,
-    'photo_extra_exts': dict[str, list[str]] | None,
-    'photo_blurhash': dict[str, str] | None,
-    'photo_verification': dict[str, bool] | None,
-    'audio_bio_max_seconds': int,
-    'audio_bio': str | None,
-    'name': str,
-    'url_slug': str,
-    'about': str,
-    'gender': str,
-    'orientation': str,
-    'ethnicity': str,
-    'location': str,
-    'occupation': str | None,
-    'education': str | None,
-    'height': int | None,
-    'body type': str,
-    'looking for': list[t.LookingFor],
-    'smoking': str,
-    'drinking': str,
-    'drugs': str,
-    'long distance': str,
-    'relationship status': str,
-    'has kids': str,
-    'wants kids': str,
-    'exercise': str,
-    'religion': str,
-    'star sign': str,
-    'clubs': list[Club],
-    'spotify_artists': list[SpotifyArtist],
-    'spotify_connected': bool,
-    'spotify_artists_synced': bool,
-    'spotify_tester': bool,
-    'units': str,
-    'chats': str,
-    'intros': str,
-    'visitors': str,
-    'verification level': str,
-    'public profile': YesOrNo,
-    'show my location': Literal['Yes', 'Country only', 'No'],
-    'show my online status': YesOrNo,
-    'show my age': YesOrNo,
-    'show my looking for': YesOrNo,
-    'hide me from strangers': YesOrNo,
-    'browse invisibly': YesOrNo,
-    'verified_gender': bool,
-    'verified_age': bool,
-    'verified_ethnicity': bool,
-    'theme': t.Theme,
-    'flair': list[str],
-    'paypal_subscription': SubscriptionStatus | None,
-})
+class ProfileInfo(BaseModel):
+    photo: dict[str, str] | None
+    photo_extra_exts: dict[str, list[str]] | None
+    photo_blurhash: dict[str, str] | None
+    photo_verification: dict[str, bool] | None
+    audio_bio_max_seconds: int
+    audio_bio: str | None
+    name: str
+    url_slug: str
+    about: str
+    gender: str
+    orientation: str
+    ethnicity: str
+    location: str
+    occupation: str | None
+    education: str | None
+    height: int | None
+    body_type: str = Field(alias='body type')
+    looking_for: list[t.LookingFor] = Field(alias='looking for')
+    smoking: str
+    drinking: str
+    drugs: str
+    long_distance: str = Field(alias='long distance')
+    relationship_status: str = Field(alias='relationship status')
+    has_kids: str = Field(alias='has kids')
+    wants_kids: str = Field(alias='wants kids')
+    exercise: str
+    religion: str
+    star_sign: str = Field(alias='star sign')
+    clubs: list[Club]
+    spotify_artists: list[SpotifyArtist]
+    spotify_connected: bool
+    spotify_artists_synced: bool
+    spotify_tester: bool
+    units: str
+    chats: str
+    intros: str
+    visitors: str
+    verification_level: str = Field(alias='verification level')
+    public_profile: YesOrNo = Field(alias='public profile')
+    show_my_location: Literal['Yes', 'Country only', 'No'] = Field(
+        alias='show my location')
+    show_my_online_status: YesOrNo = Field(alias='show my online status')
+    show_my_age: YesOrNo = Field(alias='show my age')
+    show_my_looking_for: YesOrNo = Field(alias='show my looking for')
+    hide_me_from_strangers: YesOrNo = Field(alias='hide me from strangers')
+    browse_invisibly: YesOrNo = Field(alias='browse invisibly')
+    verified_gender: bool
+    verified_age: bool
+    verified_ethnicity: bool
+    theme: t.Theme
+    flair: list[str]
+    paypal_subscription: SubscriptionStatus | None
 
 
-class LabelCount(TypedDict):
+class LabelCount(BaseModel):
     label: str
     count: int
 
 
-class ClubDemographics(TypedDict):
+class ClubDemographics(BaseModel):
     gender: list[LabelCount]
     orientation: list[LabelCount]
     ethnicity: list[LabelCount]
@@ -310,7 +311,7 @@ class ClubDemographics(TypedDict):
     age_buckets: list[LabelCount]
 
 
-class ClubLifestyle(TypedDict):
+class ClubLifestyle(BaseModel):
     drinking: list[LabelCount]
     smoking: list[LabelCount]
     drugs: list[LabelCount]
@@ -319,20 +320,20 @@ class ClubLifestyle(TypedDict):
     wants_kids: list[LabelCount]
 
 
-class ClubTrait(TypedDict):
+class ClubTrait(BaseModel):
     trait: str
     min_label: str | None
     max_label: str | None
     score: int | None
 
 
-class ClubTopAnswer(TypedDict):
+class ClubTopAnswer(BaseModel):
     question: str
     club_agree_pct: int
     platform_agree_pct: int
 
 
-class ClubPage(TypedDict):
+class ClubPage(BaseModel):
     name: str
     member_count: int
     demographics: ClubDemographics
@@ -343,7 +344,7 @@ class ClubPage(TypedDict):
     related_clubs: list[Club]
 
 
-class ClubMember(TypedDict):
+class ClubMember(BaseModel):
     person_uuid: UUID
     url_slug: str
     name: str
@@ -357,21 +358,21 @@ class ClubMember(TypedDict):
     photo_blurhash: str | None
 
 
-class ClubCard(TypedDict):
+class ClubCard(BaseModel):
     count_members: int
     related_clubs: list[Club]
     members: list[ClubMember]
 
 
-class SuggestedClubs(TypedDict):
+class SuggestedClubs(BaseModel):
     suggested_clubs: list[Club] | None
 
 
-class SpotifyAuthorization(TypedDict):
+class SpotifyAuthorization(BaseModel):
     authorize_url: str
 
 
-class _FeedItem(TypedDict):
+class _FeedItem(BaseModel):
     person_uuid: UUID
     url_slug: str
     name: str
@@ -383,9 +384,9 @@ class _FeedItem(TypedDict):
     is_verified: bool
     match_percentage: int
     flair: list[str]
-    time: datetime
-    online_time: datetime
-    came_online_time: datetime
+    time: Timestamp
+    online_time: Timestamp
+    came_online_time: Timestamp
 
 
 class JoinedFeedItem(_FeedItem):
@@ -397,7 +398,7 @@ class PhotoFeedItem(_FeedItem):
     added_photo_uuid: str
     added_photo_blurhash: str
     added_photo_extra_exts: list[str]
-    added_photo_geometry: NotRequired[PhotoGeometry]
+    added_photo_geometry: PhotoGeometry | None = None
 
 
 class VoiceBioFeedItem(_FeedItem):
@@ -412,14 +413,14 @@ class BioFeedItem(_FeedItem):
     background_color: str
 
 
-class FeedMember(TypedDict):
+class FeedMember(BaseModel):
     person_uuid: UUID
     url_slug: str
     photo_uuid: str
     photo_blurhash: str
 
 
-class FeedViewer(TypedDict):
+class FeedViewer(BaseModel):
     person_uuid: UUID
     url_slug: str
     photo_uuid: str | None
@@ -452,7 +453,7 @@ class QuestionFeedItem(_FeedItem):
     question_viewer: FeedQuestionViewer
 
 
-FeedItem = Annotated[
+class FeedItem(RootModel[Annotated[
     JoinedFeedItem
     | PhotoFeedItem
     | VoiceBioFeedItem
@@ -460,10 +461,11 @@ FeedItem = Annotated[
     | ClubFeedItem
     | QuestionFeedItem,
     Field(discriminator='type'),
-]
+]]):
+    pass
 
 
-class Verification(TypedDict):
+class Verification(BaseModel):
     verified_gender: bool
     verified_age: bool
     verified_ethnicity: bool
@@ -479,25 +481,25 @@ class Verification(TypedDict):
     message: str | None
 
 
-class VerificationProgress(TypedDict):
+class VerificationProgress(BaseModel):
     status: Literal['queued', 'failure', 'age-check']
     message: str
 
 
-class LivenessCredentials(TypedDict):
+class LivenessCredentials(BaseModel):
     access_key_id: str
     secret_access_key: str
     session_token: str
-    expiration: datetime
+    expiration: Timestamp
 
 
-class LivenessSession(TypedDict):
+class LivenessSession(BaseModel):
     session_id: str
     region: str
     credentials: LivenessCredentials
 
 
-class AgeCheck(TypedDict):
+class AgeCheck(BaseModel):
     country_code: str | None
     subdivision_code: str | None
     date_of_birth: date
@@ -505,7 +507,7 @@ class AgeCheck(TypedDict):
     challenge_id: str | None
 
 
-class ClubStats(TypedDict):
+class ClubStats(BaseModel):
     num_active_users: int
 
 
@@ -520,24 +522,24 @@ class Stats(ClubStats):
     age_buckets: list[LabelCount]
 
 
-class ExportDataToken(TypedDict):
+class ExportDataToken(BaseModel):
     token: UUID
 
 
-class ExportedData(TypedDict):
+class ExportedData(BaseModel):
     raw_data: dict[str, JsonValue]
     search_filters: SearchFilters
 
 
-class RevenuecatResult(TypedDict):
+class RevenuecatResult(BaseModel):
     all_uuids: list[str]
     updated_uuids: list[str]
     ignored_uuids: list[str]
 
 
-class PaypalApproval(TypedDict):
+class PaypalApproval(BaseModel):
     approve_url: str
 
 
-class PaypalWebhookResult(TypedDict):
+class PaypalWebhookResult(BaseModel):
     ignored: bool

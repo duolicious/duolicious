@@ -936,6 +936,8 @@ WHERE
 
 Q_CHECK_SESSION_TOKEN = f"""
 SELECT
+    id AS person_id,
+    uuid AS person_uuid,
     name,
     {has_gold_sql('person.id')} AS has_gold,
     (SELECT name FROM unit WHERE unit.id = person.unit_id) AS units
