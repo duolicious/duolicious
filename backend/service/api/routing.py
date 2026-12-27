@@ -6,16 +6,19 @@ plain-value return convention (dict/list -> JSON, str -> text/html,
 that convention -- and the global default rate limit -- for free.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from typing import ParamSpec
 
 from fastapi import Depends, params
 from fastapi.routing import APIRoute
 from functools import wraps
-from starlette.responses import Response
+from pydantic import TypeAdapter
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, Response
 
 from service.api.ratelimit import default_rate_limit
 from service.api.responses import make_response
+from serviceshared.duoenv.api import ENV
 
 _P = ParamSpec('_P')
 
@@ -77,3 +80,28 @@ class DuoRoute(APIRoute):
         super().__init__(
             path, duo_route(endpoint),
             dependencies=dependencies, **kwargs)  # type: ignore[arg-type]
+        if self.response_model is None:
+            self.response_class = Response
+        elif self.response_model is str:
+            self.response_class = HTMLResponse
+
+    def get_route_handler(
+        self,
+    ) -> Callable[[Request], Coroutine[None, None, Response]]:
+        handler = super().get_route_handler()
+        if ENV == 'prod':
+            return handler
+
+        documented = TypeAdapter(self.response_model)
+
+        async def checked_handler(request: Request) -> Response:
+            response = await handler(request)
+            if (
+                response.status_code == 200
+                and response.media_type == 'application/json'
+            ):
+                documented.validate_json(
+                    bytes(response.body), strict=True, extra='forbid')
+            return response
+
+        return checked_handler

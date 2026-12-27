@@ -912,34 +912,11 @@ async def get_compare_personalities(
 async def get_compare_answers(
     s: t.SessionInfo,
     prospect_person_id: int,
-    agreement: str | None,
-    topic: str | None,
-    n: str | None,
-    o: str | None,
+    agreement: str,
+    topic: str,
+    n: int,
+    o: int,
 ) -> object:
-    valid_agreements = ['all', 'agree', 'disagree', 'unanswered']
-    valid_topics = ['all', 'values', 'sex', 'interpersonal', 'other']
-
-    if agreement not in valid_agreements:
-        return 'Invalid agreement', 400
-
-    if topic not in valid_topics:
-        return 'Invalid topic', 400
-
-    if n is None:
-        return 'Invalid n', 400
-    try:
-        int(n)
-    except:
-        return 'Invalid n', 400
-
-    if o is None:
-        return 'Invalid o', 400
-    try:
-        int(o)
-    except:
-        return 'Invalid o', 400
-
     params = dict(
         person_id=s.person_id,
         prospect_person_id=prospect_person_id,
@@ -1293,7 +1270,7 @@ async def post_disconnect_spotify(s: t.SessionInfo) -> None:
 
 async def get_update_notifications(
     token: str,
-    type: str,
+    type: t.NotificationType,
     frequency: str,
 ) -> object:
     params = dict(
@@ -1308,14 +1285,12 @@ async def get_update_notifications(
         queries = [(Q_UPDATE_CHATS_NOTIFICATIONS, 'chat')]
     elif type == 'Visitors':
         queries = [(Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor')]
-    elif type == 'Every':
+    else:
         queries = [
             (Q_UPDATE_INTROS_NOTIFICATIONS, 'intro'),
             (Q_UPDATE_CHATS_NOTIFICATIONS, 'chat'),
             (Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor'),
         ]
-    else:
-        return 'Invalid type', 400
 
     async with api_tx('READ COMMITTED') as tx:
         query_results = []

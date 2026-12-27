@@ -95,10 +95,7 @@ async def init_db() -> None:
         await tx.execute(Q_INSERT_LOCATIONS, dict(locations=locations))
 
 @AsyncLruCache(maxsize=26**3)
-async def get_search_locations(q: str | None) -> object:
-    if q is None:
-        return []
-
+async def get_search_locations(q: str) -> object:
     normalized_whitespace = ' '.join(q.split())
 
     if len(normalized_whitespace) < 1:
