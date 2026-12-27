@@ -53,8 +53,7 @@ const MessageReceipt = ({
         <Pressable
           role="button"
           onPress={() => showPointOfSale('read-receipts')}
-          hitSlop={{ top: 5, bottom: 10, left: 10, right: 10 }}
-          style={styles.upsellTarget}
+          style={[styles.slot, styles.upsellTarget]}
         >
           <FontAwesomeIcon
             icon={faLock}
@@ -78,6 +77,7 @@ const MessageReceipt = ({
         <DefaultText
           disableTheme={true}
           style={{
+            ...styles.slot,
             ...styles.text,
             ...{
               color: appTheme.hintColor,
@@ -94,8 +94,13 @@ const MessageReceipt = ({
 
 const styles = StyleSheet.create({
   container: {
-    width: '100%',
-    marginTop: 5,
+    alignSelf: 'stretch',
+    margin: -10,
+    marginTop: 0,
+  },
+  slot: {
+    padding: 10,
+    paddingTop: 5,
   },
   text: {
     textAlign: 'right',

@@ -2,7 +2,7 @@
 # `make help` lists the targets.
 .PHONY: help install check backend-typecheck backend-unit backend-functionality \
 	e2e-backend frontend-lint frontend-typecheck frontend-test frontend-e2e \
-	android-apk android-e2e
+	android-apk android-e2e android-gestures
 
 help:  ## List the targets
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-24s %s\n", $$1, $$2}'
@@ -63,3 +63,7 @@ android-e2e:  ## Maestro tests and screenshots on a running Android emulator, on
 	rm -rf frontend/maestro-output
 	cd frontend && npx playwright test --config maestro/playwright.config.ts --project clock
 	cd frontend && { maestro test --test-output-dir maestro-output maestro; tests=$$?; npx playwright test --config maestro/playwright.config.ts --project screenshots && exit $$tests; }
+
+android-gestures:  ## Maestro's gesture tests, once android-e2e has set up the emulator
+	cd frontend && npx playwright test --config maestro/playwright.config.ts --project gesture-chat
+	cd frontend && maestro test --test-output-dir maestro-output/gestures maestro/gestures
