@@ -247,7 +247,10 @@ async def _write_answer(
         return await _set_answer(
             tx, person_id, question_id, answer, public, delete)
 
-async def post_answer(req: t.PostAnswer, s: t.SessionInfo) -> object | None:
+async def post_answer(
+    req: t.PostAnswer,
+    s: t.SessionInfo,
+) -> tuple[str, int] | None:
     if s.person_id is None:
         return '', 500
 
@@ -270,7 +273,10 @@ async def post_answer(req: t.PostAnswer, s: t.SessionInfo) -> object | None:
 
     return None
 
-async def delete_answer(req: t.DeleteAnswer, s: t.SessionInfo) -> object | None:
+async def delete_answer(
+    req: t.DeleteAnswer,
+    s: t.SessionInfo,
+) -> tuple[str, int] | None:
     if s.person_id is None:
         return '', 500
 

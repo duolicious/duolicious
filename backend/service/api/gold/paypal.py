@@ -5,6 +5,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from serviceshared import paypal
 from serviceshared.database import Tx, api_tx, row_bool, row_str
 from serviceshared.gold.sql import Q_GRANT_GOLD
@@ -42,11 +43,11 @@ async def _plans() -> list[dict[str, Json]] | None:
     return None if plans is None else [plan.model_dump() for plan in plans]
 
 
-async def get_plans() -> tuple[str, int] | list[dict[str, Json]]:
+async def get_plans() -> list[paypal.PaypalPlan] | tuple[str, int]:
     plans = await _plans()
     if plans is None:
         return 'PayPal request failed', 502
-    return plans
+    return [paypal.PaypalPlan.model_validate(plan) for plan in plans]
 
 
 async def live_subscription_ids(tx: Tx, person_ids: Iterable[int]) -> list[str]:
@@ -85,7 +86,7 @@ async def _apply(subscription: paypal.PaypalSubscription) -> bool:
 async def post_subscribe(
     req: t.PostPaypalSubscribe,
     s: t.SessionInfo,
-) -> tuple[str, int] | dict[str, str]:
+) -> r.PaypalApproval | tuple[str, int]:
     plans = await _plans()
     if plans is None:
         return 'PayPal request failed', 502
@@ -106,7 +107,7 @@ async def post_subscribe(
     if approve_url is None:
         return 'PayPal request failed', 502
 
-    return dict(approve_url=approve_url)
+    return r.PaypalApproval(approve_url=approve_url)
 
 
 async def get_return(
@@ -150,7 +151,7 @@ async def post_cancel(s: t.SessionInfo) -> tuple[str, int] | None:
 async def post_webhook(
     req: t.PostPaypalWebhook,
     request: Request,
-) -> tuple[str, int] | dict[str, bool]:
+) -> r.PaypalWebhookResult | tuple[str, int]:
     if not await paypal.verify_webhook(request.headers, await request.json()):
         return 'Unauthorized', 401
 
@@ -173,4 +174,4 @@ async def post_webhook(
                 paid_at=sale.create_time,
             ))
 
-    return dict(ignored=not await _apply(subscription))
+    return r.PaypalWebhookResult(ignored=not await _apply(subscription))
