@@ -90,18 +90,9 @@ html {
   background-color: white;
 }
 
-@keyframes body-background-after-scroll {
-  to {
-    background-color: white;
-  }
-}
-
 body {
-  background-color: #70f;
-  animation: body-background-after-scroll step-end both;
-  animation-timeline: scroll(root);
-  animation-range: 0px 1px;
-
+  /* Not #70f: Safari would draw a white scrollbar, invisible on white content */
+  background-color: #7701ff;
   font-size: 16px;
   margin: 0;
   font-family: Montserrat, Arial, sans-serif;
