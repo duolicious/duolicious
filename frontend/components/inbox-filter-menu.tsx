@@ -1,5 +1,5 @@
-import { ComponentProps, ReactNode, useEffect } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ComponentType, ReactNode, useEffect } from 'react';
+import { ColorValue, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNavigation } from '@react-navigation/native';
@@ -16,7 +16,9 @@ import { notify, useDerivedEvent } from '../events/events';
 import { isMobile } from '../util/util';
 import { useLatest } from '../util/use-latest';
 import { useOnEscape } from '../util/use-on-escape';
+import { Collapsible } from './collapsible';
 import { DefaultText } from './default-text';
+import { HiddenWordsIcon, RudeMessageIcon } from './inbox-filter-icons';
 import { ModalBottomSheet, SheetScrollView } from './modal/modal-bottom-sheet';
 import { POPOVER_EDGE, POPOVER_WIDTH, Popover } from './popover';
 import { Pressable } from './pressable';
@@ -40,21 +42,26 @@ const closeInboxFilterMenu = () =>
   notify<InboxFilterMenu | null>(EV_INBOX_FILTER_MENU, null);
 
 type RowProps = {
-  iconName: ComponentProps<typeof Ionicons>['name']
+  Icon: ComponentType<{ color: ColorValue }>
   label: string
 };
 
-const RowContent = ({ iconName, label, children }: RowProps & {
+const SearchFiltersIcon = ({ color }: { color: ColorValue }) =>
+  <Ionicons name="options-outline" size={18} color={color} />;
+
+const EditIcon = ({ color }: { color: ColorValue }) =>
+  <Ionicons name="create-outline" size={18} color={color} />;
+
+const RowContent = ({ Icon, label, children }: RowProps & {
   children: ReactNode
 }) => {
   const { appTheme } = useAppTheme();
 
   return (
     <>
-      <Ionicons
-        name={iconName}
-        style={[styles.icon, { color: appTheme.secondaryColor }]}
-      />
+      <View style={styles.icon}>
+        <Icon color={appTheme.secondaryColor} />
+      </View>
       <DefaultText style={styles.label}>{label}</DefaultText>
       {children}
     </>
@@ -109,34 +116,36 @@ const MenuContent = ({
     <View style={styles.content}>
       <DefaultText style={styles.title}>Filters</DefaultText>
       <SwitchRow
-        iconName="funnel-outline"
+        Icon={SearchFiltersIcon}
         label="Use my search filters"
         value={applySearchFilters}
         onValueChange={(applySearchFilters) =>
           setInboxSettings({ applySearchFilters })}
       />
+      <Collapsible isOpen={applySearchFilters} height={ROW_HEIGHT}>
+        <LinkRow
+          Icon={EditIcon}
+          label="Edit my search filters"
+          onPress={() => {
+            closeInboxFilterMenu();
+            onEditSearchFilters();
+          }}
+        />
+      </Collapsible>
       <LinkRow
-        iconName="options-outline"
-        label="Edit search filters"
-        onPress={() => {
-          closeInboxFilterMenu();
-          onEditSearchFilters();
-        }}
-      />
-      <SwitchRow
-        iconName="eye-off-outline"
-        label="Hide rude intros"
-        value={hideRudeIntros}
-        onValueChange={setHideRudeIntros}
-      />
-      <LinkRow
-        iconName="text-outline"
+        Icon={HiddenWordsIcon}
         label="Hidden words"
         value={hiddenWords.length || 'None'}
         onPress={() => {
           closeInboxFilterMenu();
           onEditHiddenWords();
         }}
+      />
+      <SwitchRow
+        Icon={RudeMessageIcon}
+        label="Hide rude intros"
+        value={hideRudeIntros}
+        onValueChange={setHideRudeIntros}
       />
     </View>
   );
@@ -211,8 +220,7 @@ const styles = StyleSheet.create({
   },
   icon: {
     width: 20,
-    fontSize: 18,
-    textAlign: 'center',
+    alignItems: 'center',
   },
   label: {
     flex: 1,

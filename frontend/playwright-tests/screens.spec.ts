@@ -279,7 +279,7 @@ for (const theme of ['light', 'dark']) {
     };
     const editSearchFilters = async (name: string) => {
       await openFilterMenu();
-      await tap(page, 'Edit search filters');
+      await tap(page, 'Edit my search filters');
       await shown(page, 'Gender');
       await snap(page, name);
     };
@@ -290,6 +290,8 @@ for (const theme of ['light', 'dark']) {
       await snap(page, `${theme}-inbox-filter-menu`);
 
       await page.getByRole('switch', { name: 'Use my search filters' }).click();
+      await shown(page, 'Edit my search filters');
+      await snap(page, `${theme}-inbox-filter-menu-search-filters-on`);
       await page.keyboard.press('Escape');
       await sendMessage(riley, session, `Your sourdough looks amazing! I’ve only ever made croissants, and they always come out flat. Any tips for attempt number ${Date.now()}?`);
       await shown(page, 'Outside your search filters');
