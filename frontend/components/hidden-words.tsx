@@ -6,10 +6,9 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as _ from 'lodash';
 import { useAppTheme } from '../app-theme/app-theme';
 import { usePressableAnimation } from '../animation/animation';
-import { plainText } from '../chat/application-layer/hidden-intros';
 import {
   addHiddenWords,
-  removeHiddenWords,
+  removeHiddenWord,
   useInboxSettings,
 } from '../chat/application-layer/hooks/conversations';
 import { useInboxStats } from '../chat/application-layer/hooks/inbox-stats';
@@ -88,7 +87,7 @@ const HiddenWords = ({ wordToFind }: { wordToFind: string }) => {
     setListedWords([...unlistedWords, ...listedWords]);
   }
 
-  const typedWords = _.uniq(_.compact(query.split(',').map(plainText)));
+  const typedWords = _.uniq(_.compact(query.toLowerCase().split(',').map(_.trim)));
   const newWords = _.difference(typedWords, hiddenWords);
 
   const foundWords = typedWords.length === 1
@@ -127,7 +126,7 @@ const HiddenWords = ({ wordToFind }: { wordToFind: string }) => {
               word={word}
               isRemoved={isRemoved}
               onPress={() =>
-                isRemoved ? addHiddenWords([word]) : removeHiddenWords([word])}
+                isRemoved ? addHiddenWords([word]) : removeHiddenWord(word)}
             />
           );
         }}

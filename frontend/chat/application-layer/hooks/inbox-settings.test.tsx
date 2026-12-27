@@ -1,22 +1,32 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { beforeEach, expect, jest, test } from '@jest/globals';
 import { notify } from '../../../events/events';
+import { markInboxStale } from '../../../events/stale-inbox';
+import { setActiveConversation } from '../../conversation-priority';
 import {
   addHiddenWords,
   getInboxSettings,
-  removeHiddenWords,
+  removeHiddenWord,
   resetInboxSettings,
   setHideRudeIntros,
 } from './conversations';
+import { refreshStaleInbox } from './inbox-refresh';
 
-type Response = { ok: boolean };
-
-type ServerSettings = { hide_rude_intros: boolean, hidden_words?: string[] };
-
-const mockJapi = jest.fn<(...args: unknown[]) => Promise<Response>>();
+const mockRequests: unknown[] = [];
 const mockToast = jest.fn();
 
+let mockIsSaved: boolean;
+let mockSettings: { hide_rude_intros: boolean, hidden_words: string[] };
+
+const mockReceiveInbox = () => notify('chat-ws-receive', {
+  duo_inbox: { conversations: [], settings: mockSettings },
+});
+
 jest.mock('../../../api/api', () => ({
-  japi: (...args: unknown[]) => mockJapi(...args),
+  japi: async (_method: string, _endpoint: string, body: unknown) => {
+    await new Promise((resolve) => setTimeout(resolve));
+    mockRequests.push(body);
+    return { ok: mockIsSaved };
+  },
 }));
 jest.mock('../../../components/toast', () => ({
   notifyErrorToast: (message: string) => mockToast(message),
@@ -29,156 +39,59 @@ jest.mock('../../websocket-layer', () => ({
   EV_CHAT_WS_OPEN: 'chat-ws-open',
   EV_CHAT_WS_RECEIVE: 'chat-ws-receive',
   EV_CHAT_WS_SEND_CLOSE: 'chat-ws-send-close',
-  send: jest.fn(),
+  send: async () => {
+    mockRequests.push('inbox');
+    mockReceiveInbox();
+    return [];
+  },
 }));
 
-const receiveInbox = (settings?: ServerSettings) =>
-  notify('chat-ws-receive', { duo_inbox: { conversations: [], settings } });
-
-const receiveSettings = (settings: ServerSettings) =>
-  notify('chat-ws-receive', { duo_inbox_settings: settings });
-
-const hidesRudeIntros = () => getInboxSettings().hideRudeIntros;
-
-const hiddenWords = () => getInboxSettings().hiddenWords;
-
-const holdResponse = () => {
-  let respond: (response: Response) => void = () => undefined;
-
-  mockJapi.mockReturnValueOnce(
-    new Promise((resolve) => { respond = resolve; }));
-
-  return (response: Response) => respond(response);
-};
-
 beforeEach(() => {
+  setActiveConversation(null);
+  notify('chat-is-online', true);
   resetInboxSettings();
-  mockJapi.mockReset();
-  mockJapi.mockResolvedValue({ ok: true });
-  mockToast.mockReset();
+  mockRequests.length = 0;
+  mockIsSaved = true;
+  mockSettings = { hide_rude_intros: true, hidden_words: ['telegram', 'crypto'] };
+  mockReceiveInbox();
 });
 
-describe('hiding rude intros', () => {
-  test('is on until the inbox says otherwise', () => {
-    expect(hidesRudeIntros()).toBe(true);
+test('an out-of-date inbox doesn’t change the settings', async () => {
+  mockSettings.hide_rude_intros = false;
+  markInboxStale();
+  mockReceiveInbox();
 
-    receiveInbox({ hide_rude_intros: false });
+  expect(getInboxSettings().hideRudeIntros).toBe(true);
 
-    expect(hidesRudeIntros()).toBe(false);
-  });
+  await refreshStaleInbox();
 
-  test('is on when the server doesn’t have the setting', () => {
-    receiveInbox({ hide_rude_intros: false });
-    receiveInbox();
-
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('follows changes made on another device', () => {
-    receiveSettings({ hide_rude_intros: false });
-    expect(hidesRudeIntros()).toBe(false);
-
-    receiveSettings({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('changes at once and is saved on the server', async () => {
-    const saving = setHideRudeIntros(false);
-
-    expect(hidesRudeIntros()).toBe(false);
-
-    await saving;
-
-    expect(hidesRudeIntros()).toBe(false);
-    expect(mockJapi.mock.calls).toEqual([
-      ['patch', '/profile-info', { hide_rude_intros: 'No' }],
-    ]);
-  });
-
-  test('keeps a change while it’s being saved', async () => {
-    const respond = holdResponse();
-    const saving = setHideRudeIntros(false);
-
-    receiveInbox({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(false);
-
-    respond({ ok: true });
-    await saving;
-    expect(hidesRudeIntros()).toBe(false);
-
-    receiveSettings({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('goes back to what the server last said when it can’t be saved', async () => {
-    receiveInbox({ hide_rude_intros: false });
-
-    const respond = holdResponse();
-    const saving = setHideRudeIntros(true);
-    expect(hidesRudeIntros()).toBe(true);
-
-    respond({ ok: false });
-    await saving;
-
-    expect(hidesRudeIntros()).toBe(false);
-    expect(mockToast.mock.calls).toEqual([
-      ['Couldn’t save your filters. Try again later.'],
-    ]);
-  });
+  expect(getInboxSettings().hideRudeIntros).toBe(false);
 });
 
-describe('hidden words', () => {
-  test('come with the inbox', () => {
-    expect(hiddenWords()).toEqual([]);
+test('hidden words change at once and are saved before the inbox reloads', async () => {
+  addHiddenWords(['forex', 'crypto']);
+  removeHiddenWord('telegram');
 
-    receiveInbox({ hide_rude_intros: true, hidden_words: ['telegram'] });
+  expect(getInboxSettings().hiddenWords).toEqual(['forex', 'crypto']);
 
-    expect(hiddenWords()).toEqual(['telegram']);
-  });
+  await refreshStaleInbox();
 
-  test('are saved one change at a time', async () => {
-    receiveInbox({
-      hide_rude_intros: true,
-      hidden_words: ['telegram', 'crypto'],
-    });
+  expect(mockRequests).toEqual([
+    { add_hidden_words: ['forex', 'crypto'] },
+    { remove_hidden_word: 'telegram' },
+    'inbox',
+  ]);
+});
 
-    const saving = [
-      addHiddenWords(['forex', 'crypto']),
-      removeHiddenWords(['telegram']),
-    ];
+test('a setting that can’t be saved goes back when the inbox reloads', async () => {
+  mockIsSaved = false;
+  setHideRudeIntros(false);
 
-    expect(hiddenWords()).toEqual(['forex', 'crypto']);
+  expect(getInboxSettings().hideRudeIntros).toBe(false);
 
-    await Promise.all(saving);
+  await refreshStaleInbox();
 
-    expect(hiddenWords()).toEqual(['forex', 'crypto']);
-    expect(mockJapi.mock.calls).toEqual([
-      ['patch', '/profile-info', { add_hidden_words: ['forex', 'crypto'] }],
-      ['patch', '/profile-info', { remove_hidden_words: ['telegram'] }],
-    ]);
-  });
-
-  test('keep what another device changes in the meantime', async () => {
-    const respond = holdResponse();
-    const saving = addHiddenWords(['crypto']);
-
-    receiveSettings({ hide_rude_intros: false, hidden_words: ['telegram'] });
-
-    expect(hiddenWords()).toEqual(['crypto', 'telegram']);
-    expect(hidesRudeIntros()).toBe(false);
-
-    respond({ ok: true });
-    await saving;
-
-    expect(hiddenWords()).toEqual(['crypto', 'telegram']);
-  });
-
-  test('lose only the change that can’t be saved', async () => {
-    mockJapi.mockResolvedValueOnce({ ok: false });
-
-    await Promise.all([addHiddenWords(['crypto']), addHiddenWords(['forex'])]);
-
-    expect(hiddenWords()).toEqual(['forex']);
-    expect(mockToast).toHaveBeenCalledTimes(1);
-  });
+  expect(getInboxSettings().hideRudeIntros).toBe(true);
+  expect(mockRequests).toEqual([{ hide_rude_intros: 'No' }, 'inbox']);
+  expect(mockToast).toHaveBeenCalledTimes(1);
 });

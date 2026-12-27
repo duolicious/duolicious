@@ -18,7 +18,6 @@ import {
   questionCardFromWire,
   questionCardToFields,
 } from './hooks/partner-answer';
-import { HidingSettings, isHiddenIntro } from './hidden-intros';
 import { QuoteCard } from '../../components/conversation-screen/quote';
 import {
   awaitFocusedConversationFetch,
@@ -170,7 +169,8 @@ type Conversation = {
   isAvailableUser: boolean
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
-  isRude: boolean
+  hidden: boolean
+  hiddenWord: string | null
   introScore: number | null
   matchesSearchFilters: boolean
 };
@@ -234,7 +234,7 @@ const latestOf = (a: Date | null, b: Date | null): Date | null => {
   return a > b ? a : b;
 };
 
-const inboxStats = (inbox: Inbox, settings: HidingSettings): {
+const inboxStats = (inbox: Inbox): {
   numChats: number
   numUnreadChats: number
   numIntros: number
@@ -256,8 +256,7 @@ const inboxStats = (inbox: Inbox, settings: HidingSettings): {
   const numChatsAndIntros = numChats + numIntros;
 
   const numUnreadChats = unreadSum(inbox.chats.conversations);
-  const numUnreadIntros = unreadSum(
-    inbox.intros.conversations.filter((c) => !isHiddenIntro(c, settings)));
+  const numUnreadIntros = unreadSum(inbox.intros.conversations);
   const numUnreadArchive = unreadSum(inbox.archive.conversations);
   const numUnreadChatsAndIntros = numUnreadChats + numUnreadIntros;
 
@@ -343,7 +342,8 @@ const conversationFromWire = (
     isAvailableUser: !!c.is_available,
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
-    isRude: !!c.hidden,
+    hidden: !!c.hidden,
+    hiddenWord: c.hidden_word ?? null,
     introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
@@ -381,7 +381,8 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     matchesSearchFilters: true,
     ...chatsConversation,
     ...introsConversation,
-    isRude: false,
+    hidden: false,
+    hiddenWord: null,
     lastMessage: message,
     lastMessageRead: true,
     lastMessageTimestamp: new Date(),
@@ -1133,7 +1134,7 @@ const fetchConversation = async (
   return response;
 };
 
-const refreshInbox = async (): Promise<boolean> => {
+const fetchInbox = async (): Promise<boolean> => {
   // An open conversation's history loads first (see
   // `frontend/chat/conversation-priority`); resolves immediately outside of
   // connect time.
@@ -1174,6 +1175,13 @@ const refreshInbox = async (): Promise<boolean> => {
   notify<Inbox>('inbox', conversationsToInbox(response));
   return true;
 };
+
+let latestInboxRefresh = Promise.resolve(true);
+
+const refreshInbox = (): Promise<boolean> =>
+  latestInboxRefresh = fetchInbox();
+
+const awaitEarlierInboxRefresh = (): Promise<boolean> => latestInboxRefresh;
 
 type WebsocketRegistration = Record<string, Record<string, string> | null>;
 
@@ -1232,6 +1240,7 @@ export {
   ChatMessage,
   TypingMessage,
   MessageStatus,
+  awaitEarlierInboxRefresh,
   fetchConversation,
   inboxStats,
   login,

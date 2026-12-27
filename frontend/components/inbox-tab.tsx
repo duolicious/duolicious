@@ -25,8 +25,9 @@ import { TopNavBar } from './top-nav-bar';
 import {
   ChatsItem,
   HiddenIntrosItem,
-  HiddenReasonTag,
+  HiddenWordTag,
   IntrosItem,
+  RudeTag,
 } from './inbox-item';
 import {
   HiddenWords,
@@ -82,6 +83,7 @@ const FadeWhileRefreshing = ({ style, children }: {
 
   return (
     <Animated.View
+      needsOffscreenAlphaCompositing={true}
       style={[
         style,
         {
@@ -116,10 +118,9 @@ const InboxDivider = ({ label }: { label: string }) => {
   );
 };
 
-const RenderItem = ({ item, isOpen, isHidden, onPressHiddenWord }: {
+const RenderItem = ({ item, isOpen, onPressHiddenWord }: {
   item: string
   isOpen: boolean
-  isHidden: boolean
   onPressHiddenWord: (word: string) => void
 }) => {
   const conversation = useConversation(item);
@@ -129,7 +130,7 @@ const RenderItem = ({ item, isOpen, isHidden, onPressHiddenWord }: {
   } else if (conversation.location === 'intros') {
     return <FadeWhileRefreshing>
       <IntrosItemMemo
-        wasRead={isHidden || conversation.lastMessageRead}
+        wasRead={conversation.lastMessageRead}
         name={conversation.name}
         personUuid={conversation.personUuid}
         urlSlug={conversation.urlSlug}
@@ -141,12 +142,13 @@ const RenderItem = ({ item, isOpen, isHidden, onPressHiddenWord }: {
         isAvailableUser={conversation.isAvailableUser}
         isVerified={conversation.isVerified}
         isOpen={isOpen}
-        tag={isHidden &&
-          <HiddenReasonTag
-            conversation={conversation}
-            onPressWord={onPressHiddenWord}
-          />
-        }
+        tag={conversation.hidden && (conversation.hiddenWord
+          ? <HiddenWordTag
+              word={conversation.hiddenWord}
+              onPress={onPressHiddenWord}
+            />
+          : <RudeTag />
+        )}
       />
     </FadeWhileRefreshing>
   } else {
@@ -186,7 +188,6 @@ const InboxList = ({ openPersonUuid, scrollbar, onEditHiddenWords }: {
     showArchive,
     showHidden,
     numHidden,
-    numHiddenAsRude,
   } = useConversations();
 
   const stats = useInboxStats();
@@ -314,11 +315,10 @@ const InboxList = ({ openPersonUuid, scrollbar, onEditHiddenWords }: {
         ? <RenderItem
             item={item}
             isOpen={item === openPersonUuid}
-            isHidden={showHidden}
             onPressHiddenWord={onEditHiddenWords}
           />
         : <InboxDivider label={item.label} />,
-    [openPersonUuid, showHidden, onEditHiddenWords],
+    [openPersonUuid, onEditHiddenWords],
   );
 
   if (listData === null) {
@@ -374,11 +374,7 @@ const InboxList = ({ openPersonUuid, scrollbar, onEditHiddenWords }: {
               <InboxDivider label={`Hidden (${numHidden})`} />
             }
             <FadeWhileRefreshing>
-              <HiddenIntrosItem
-                count={numHidden}
-                showCount={numIntrosWithinFilters === null}
-                countAsRude={numHiddenAsRude}
-              />
+              <HiddenIntrosItem count={numIntrosWithinFilters === null ? numHidden : null} />
             </FadeWhileRefreshing>
           </>}
           {listData.length > 0 &&

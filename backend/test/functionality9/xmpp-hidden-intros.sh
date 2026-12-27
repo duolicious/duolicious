@@ -43,12 +43,12 @@ crudeuuid=$(get_uuid 'crude@example.com')
 recipientuuid=$(get_uuid 'recipient@example.com')
 
 # The recipient's view of its conversation with the given person, from the
-# latest live inbox entry, as "location|hidden|last_message_read".
+# latest live inbox entry, as "location|hidden word, or hidden|last_message_read".
 entry_fields () {
   local received=$1
   jq -sr '
     [.[] | .duo_inbox_entry | select(. != null)][-1]
-    | "\(.location)|\(.hidden)|\(.last_message_read)"
+    | "\(.location)|\(.hidden_word // .hidden)|\(.last_message_read)"
   ' <<< "$received"
 }
 
@@ -65,7 +65,7 @@ snapshot_fields () {
     [.[] | .duo_inbox | select(. != null)][0]
     | .conversations[]
     | select(.person_uuid == "'"$personUuid"'")
-    | "\(.location)|\(.hidden)|\(.last_message_read)"
+    | "\(.location)|\(.hidden_word // .hidden)|\(.last_message_read)"
   '
 }
 
@@ -153,24 +153,23 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 
 
 
-echo "Turning the rude intro filter off reaches the clients that are open"
+echo "Turning the rude intro filter off brings rude intros back"
 
 inbox_settings () {
-  jq -sc '[.[] | .duo_inbox.settings, .duo_inbox_settings | select(. != null)]'
+  query_inbox_snapshot recipient | jq -c '.duo_inbox.settings | select(.)'
 }
 
-[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
-  == '[{"hide_rude_intros":true,"hidden_words":[]}]' ]]
+send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
+
+[[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|true|true" ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":true,"hidden_words":[]}' ]]
 
 assume_role recipient
 jc PATCH /profile-info -d '{ "hide_rude_intros": "Never" }' && exit 1
 jc PATCH /profile-info -d '{ "hide_rude_intros": "No" }'
-sleep 0.5
 
-[[ "$(curl -sX GET "http://localhost:3001/pop?id=recipient" | inbox_settings)" \
-  == '[{"hide_rude_intros":false,"hidden_words":[]}]' ]]
-[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
-  == '[{"hide_rude_intros":false,"hidden_words":[]}]' ]]
+[[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|false|true" ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":false,"hidden_words":[]}' ]]
 
 
 
@@ -178,18 +177,12 @@ echo "With the filter off, a rude intro is unread and sends a push"
 
 q "delete from notification_due"
 
-send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
+send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are so big"
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
-[[ "$(entry_fields "$received")" == "intros|true|false" ]]
+[[ "$(entry_fields "$received")" == "intros|false|false" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 1 ]]
-
-send_message_as crude "$crudeuuid" "$recipientuuid" "what are you up to this weekend then"
-
-received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
-[[ "$(entry_fields "$received")" == "intros|true|false" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
 
 
 
@@ -202,12 +195,12 @@ send_message_as crude "$crudeuuid" "$recipientuuid" "guess you do not want to ta
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "intros|true|true" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]
 
 
 
-echo "Hidden words reach the clients that are open"
+echo "Hidden words are saved with the newest first, up to a limit"
 
 too_long=$(printf 'a%.0s' {1..101})
 
@@ -215,71 +208,51 @@ jc PATCH /profile-info -d '{ "add_hidden_words": [] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": [" "] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long"'"] }' && exit 1
 
-jc PATCH /profile-info -d '{ "add_hidden_words": ["telegram", "sugar daddy"] }'
+jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(999) | "word \(.)"] }')"
+jc PATCH /profile-info -d '{ "add_hidden_words": ["telegram", "word 1"] }'
 jc PATCH /profile-info -d '{ "add_hidden_words": ["snapchat", " telegram "] }'
-jc PATCH /profile-info -d '{ "remove_hidden_words": ["sugar daddy", "forex"] }'
-sleep 0.5
+jc PATCH /profile-info -d '{ "remove_hidden_word": "word 1" }'
 
-[[ "$(curl -sX GET "http://localhost:3001/pop?id=recipient" | inbox_settings \
-    | jq -c 'map(.hidden_words)')" \
-  == '[["telegram","sugar daddy"],["snapchat","telegram","sugar daddy"],["snapchat","telegram"]]' ]]
-[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
-  == '[{"hide_rude_intros":true,"hidden_words":["snapchat","telegram"]}]' ]]
+[[ "$(q "select concat_ws(', ', cardinality(hidden_words), hidden_words[1],
+                          hidden_words[2], hidden_words[3], hidden_words[999])
+         from person where uuid = '${recipientuuid}'")" \
+  == "999, snapchat, telegram, word 0, word 997" ]]
 
 
 
-echo "An intro with a hidden word is unread but sends nothing"
+echo "An intro with a hidden word arrives hidden, with no push"
 
 send_message_as polite "$politeuuid" "$recipientuuid" "Are you on Telegram? I like it there"
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
-[[ "$(entry_fields "$received")" == "intros|false|false" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+[[ "$(entry_fields "$received")" == "intros|telegram|true" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]
 
 
 
-echo "A follow-up without a hidden word sends a push"
+echo "Once the word is removed, the intro is back and unread"
+
+jc PATCH /profile-info -d '{ "remove_hidden_word": "telegram" }'
+
+[[ "$(snapshot_fields recipient "$politeuuid")" == "intros|false|false" ]]
+
+
+
+echo "An intro without a hidden word sends a push"
 
 send_message_as polite "$politeuuid" "$recipientuuid" "Or we can keep talking here instead"
 
-[[ "$(count_pushes_to 'recipient-token')" -eq 6 ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 1 ]]
 
 
 
-echo "Hidden words can't grow without bound"
-
-jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(999) | "word \(.)"] }')"
-
-[[ "$(q "select concat_ws(
-           ', ', cardinality(hidden_words), hidden_words[1], hidden_words[1000])
-         from person where uuid = '${recipientuuid}'")" \
-  == "1000, word 0, snapchat" ]]
-
-
-
-echo "Once a word is removed, intros that contain it send a push again"
-
-send_message_as polite "$politeuuid" "$recipientuuid" "What do you think of snapchat"
-
-[[ "$(count_pushes_to 'recipient-token')" -eq 6 ]]
-
-jc PATCH /profile-info -d '{ "remove_hidden_words": ["snapchat"] }'
-
-send_message_as polite "$politeuuid" "$recipientuuid" "I only use snapchat with my sister"
-
-[[ "$(count_pushes_to 'recipient-token')" -eq 7 ]]
-
-
-
-echo "Hidden words don't silence chats"
-
-jc PATCH /profile-info -d '{ "add_hidden_words": ["snapchat"] }'
+echo "Hidden words don't hide or silence chats"
 
 send_message_as recipient "$recipientuuid" "$politeuuid" "same here actually"
 send_message_as polite "$politeuuid" "$recipientuuid" "so snapchat is out then"
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "chats|false|false" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 8 ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 6 ]]

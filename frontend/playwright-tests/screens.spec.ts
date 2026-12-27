@@ -97,6 +97,7 @@ for (const theme of ['light', 'dark']) {
     await snap(page, `${theme}-inbox-chats`);
 
     await visit(page, `/chat/${seed.uuids.emery}`, 'Definitely sourdough', `${theme}-conversation`);
+    await visit(page, `/chat/${blake}`, 'This is the start of your conversation', `${theme}-empty-conversation`);
 
     await visit(page, `/${blake}`, 'Engineer', `${theme}-prospect-profile`);
     await page.locator('a[href^="/gallery/"]').filter({ visible: true }).first().click();
@@ -260,6 +261,51 @@ test('back button anchored to the profile photo', async ({ page }, testInfo) => 
     await snap(page, `prospect-profile-${width}px`);
   }
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`filtering intros in the ${theme} theme`, async ({ page }, testInfo) => {
+    const seed = readSeed();
+    const session = await signInPage(page, seed, theme);
+    const riley = await createPerson({
+      ...emery,
+      email: `riley-${theme}-${Date.now()}@example.com`,
+      name: 'Riley',
+      answers: [],
+    });
+
+    const openFilterMenu = async () => {
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+      await shown(page, 'Use my search filters');
+    };
+    const editSearchFilters = async (name: string) => {
+      await openFilterMenu();
+      await tap(page, 'Edit search filters');
+      await shown(page, 'Gender');
+      await snap(page, name);
+    };
+
+    try {
+      await page.goto('/inbox');
+      await openFilterMenu();
+      await snap(page, `${theme}-inbox-filter-menu`);
+
+      await page.getByRole('switch', { name: 'Use my search filters' }).click();
+      await page.keyboard.press('Escape');
+      await sendMessage(riley, session, `Your sourdough looks amazing! I’ve only ever made croissants, and they always come out flat. Any tips for attempt number ${Date.now()}?`);
+      await shown(page, 'Outside your search filters');
+      await snap(page, `${theme}-inbox-intros-grouped`);
+
+      await editSearchFilters(`${theme}-inbox-search-filters`);
+
+      if (testInfo.project.name === 'desktop') {
+        await page.goto(`/chat/${seed.uuids.emery}`);
+        await editSearchFilters(`${theme}-conversation-search-filters`);
+      }
+    } finally {
+      await api('POST', `/delete-conversation/by-uuid/${riley.uuid}`, session);
+    }
+  });
+}
 
 for (const theme of ['light', 'dark']) {
   test(`skipping someone in the ${theme} theme`, async ({ page }, testInfo) => {

@@ -17,7 +17,7 @@ from service.api.chat.notifications import (
     send_notifications,
     send_reaction_notifications,
 )
-from service.api.chat.hiddenwords import has_hidden_word
+from service.api.chat.hiddenwords import find_hidden_word
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
     fetch_inbox_flag,
@@ -635,25 +635,24 @@ async def process_text(
     sent_at_microseconds = now_microseconds()
     sent_at_stamp = format_timestamp(sent_at_microseconds)
 
-    hidden = is_intro and (
-        await fetch_inbox_flag(
-            viewer_username=to_username,
-            prospect_username=from_username,
-            flag='hidden') or
-        await asyncio.to_thread(is_rude, maybe_message.body))
-
     inbox_settings = (
         await fetch_inbox_settings(to_username) if is_intro else None)
 
-    hide_rude_intros = (
-        inbox_settings is not None and inbox_settings['hide_rude_intros'])
+    hidden = (
+        inbox_settings is not None and
+        inbox_settings['hide_rude_intros'] and (
+            await fetch_inbox_flag(
+                viewer_username=to_username,
+                prospect_username=from_username,
+                flag='hidden') or
+            await asyncio.to_thread(is_rude, maybe_message.body)))
 
-    is_silent = inbox_settings is not None and (
-        (hidden and hide_rude_intros) or
+    is_silent = hidden or (
+        inbox_settings is not None and
         await asyncio.to_thread(
-            has_hidden_word,
+            find_hidden_word,
             gif_aware_body(maybe_message.body),
-            inbox_settings['hidden_words']))
+            inbox_settings['hidden_words']) is not None)
 
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)
@@ -772,7 +771,6 @@ async def process_text(
         is_intro=is_intro,
         deliver_to_recipient=not is_shadow_banned,
         hidden=hidden,
-        hide_rude_intros=hide_rude_intros,
         intro_score=intro_score,
         callback=store_audio_and_notify,
         timestamp_microseconds=sent_at_microseconds)

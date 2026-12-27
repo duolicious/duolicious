@@ -30,16 +30,12 @@ An intro that the rude message filter hides sends no notification of any kind,
 and it doesn't count as unread. Follow-ups to it are just as quiet, until the
 recipient replies or reacts.
 
-Turning off "Hide rude intros" in the inbox's filters turns this off as well:
-rude intros then count as unread and notify like any other. The setting is
-`person.hide_rude_intros`, and it's read as each intro arrives, so changing it
-doesn't touch intros that have already been delivered.
+Turning off "Hide rude intros" in the inbox's filters (`person.hide_rude_intros`)
+turns this off as well, for intros that arrive from then on.
 
 An intro containing one of the recipient's hidden words (`person.hidden_words`)
 sends no notification either. Only the message that has just arrived is checked,
-so a follow-up without a hidden word notifies as usual. These intros are stored
-as unread, because removing the word brings them back into the inbox. Until then
-the app leaves them out of its unread count.
+so a follow-up without a hidden word notifies as usual.
 
 ## Visitors
 

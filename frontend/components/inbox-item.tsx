@@ -22,11 +22,6 @@ import {
   setInboxSettings,
   useInboxSettings,
 } from '../chat/application-layer/hooks/conversations';
-import type { Conversation } from '../chat/application-layer';
-import {
-  findHiddenWord,
-  isHiddenAsRude,
-} from '../chat/application-layer/hidden-intros';
 import { useAppTheme } from '../app-theme/app-theme';
 import { HoverCircle, useHover } from './hover';
 import Animated from 'react-native-reanimated';
@@ -140,7 +135,7 @@ const RudeTag = () => {
 
 const HiddenWordTag = ({ word, onPress }: {
   word: string
-  onPress: () => void
+  onPress: (word: string) => void
 }) => {
   const { appTheme } = useAppTheme();
   const { hovered, hoverProps } = useHover();
@@ -148,7 +143,7 @@ const HiddenWordTag = ({ word, onPress }: {
   return (
     <Pressable
       role="button"
-      onPress={onPress}
+      onPress={() => onPress(word)}
       style={styles.tagTarget}
       {...hoverProps}
     >
@@ -168,23 +163,6 @@ const HiddenWordTag = ({ word, onPress }: {
       </View>
     </Pressable>
   );
-};
-
-const HiddenReasonTag = ({ conversation, onPressWord }: {
-  conversation: Conversation
-  onPressWord: (word: string) => void
-}) => {
-  const settings = useInboxSettings();
-
-  if (isHiddenAsRude(conversation, settings)) {
-    return <RudeTag />;
-  }
-
-  const word = findHiddenWord(conversation.lastMessage, settings.hiddenWords);
-
-  return word === null
-    ? null
-    : <HiddenWordTag word={word} onPress={() => onPressWord(word)} />;
 };
 
 const ChatsItem = ({
@@ -263,18 +241,9 @@ const ChatsItem = ({
 
 const showHiddenIntros = () => setInboxSettings({ showHidden: true });
 
-const HiddenIntrosItem = ({ count, showCount, countAsRude }: {
-  count: number
-  showCount: boolean
-  countAsRude: number
-}) => {
+const HiddenIntrosItem = ({ count }: { count: number | null }) => {
   const { appTheme } = useAppTheme();
-
-  const reason = (() => {
-    if (countAsRude === 0) return 'Has a word you hide';
-    if (countAsRude === count) return 'Might be rude';
-    return 'Might be rude, or has a word you hide';
-  })();
+  const { hiddenWords } = useInboxSettings();
 
   const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
@@ -307,7 +276,7 @@ const HiddenIntrosItem = ({ count, showCount, countAsRude }: {
               </DefaultText>
             </View>
             <View style={styles.countRow}>
-              {showCount &&
+              {count !== null &&
                 <DefaultText style={styles.grey}>
                   {count}
                 </DefaultText>
@@ -316,7 +285,7 @@ const HiddenIntrosItem = ({ count, showCount, countAsRude }: {
             </View>
           </View>
           <DefaultText style={styles.grey}>
-            {reason}
+            Might be rude{hiddenWords.length > 0 && ', or has a word you hide'}
           </DefaultText>
         </View>
       </Animated.View>
@@ -427,6 +396,7 @@ const styles = StyleSheet.create({
 export {
   ChatsItem,
   HiddenIntrosItem,
-  HiddenReasonTag,
+  HiddenWordTag,
   IntrosItem,
+  RudeTag,
 }

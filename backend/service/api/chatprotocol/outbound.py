@@ -507,6 +507,7 @@ class InboxConversation(TypedDict):
     is_available: bool
     location: str
     hidden: bool
+    hidden_word: str | None
     intro_score: float | None
     matches_search_filters: bool
     last_message: str
@@ -537,19 +538,6 @@ class InboxSnapshot(Outbound):
 
     def canonical(self) -> dict:
         return {'duo_inbox': self.payload}
-
-
-@_register
-@dataclass(frozen=True)
-class InboxSettingsUpdate(Outbound):
-    """
-    An `InboxSnapshot`'s settings, pushed to every client a user has open when
-    they change one.
-    """
-    payload: InboxSettings
-
-    def canonical(self) -> dict:
-        return {'duo_inbox_settings': self.payload}
 
 
 @_register

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { StyleSheet, Text, TextInput, TextStyle } from 'react-native';
 import { HiddenWords } from './hidden-words';
 import { notify } from '../events/events';
+import { consumeStaleInbox } from '../events/stale-inbox';
 import type { Inbox } from '../chat/application-layer';
 import {
   getInboxSettings,
@@ -11,12 +12,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
 
-type Response = { ok: boolean };
-
-const mockJapi = jest.fn(async (): Promise<Response> => ({ ok: true }));
-
-jest.mock('../api/api', () => ({ japi: () => mockJapi() }));
-jest.mock('./toast', () => ({ notifyErrorToast: jest.fn() }));
+jest.mock('../api/api', () => ({ japi: async () => ({ ok: true }) }));
 jest.mock('./top-nav-bar', () => ({ TopNavBar: () => null }));
 jest.mock('../chat/websocket-layer', () => ({
   EV_CHAT_WS_CLOSE: 'chat-ws-close',
@@ -36,9 +32,11 @@ const emptyInbox: Inbox = {
   endTimestamp: null,
 };
 
-const receiveInbox = (hiddenWords: string[]) => act(() => {
+const receiveInbox = (hiddenWords: string[]) => act(async () => {
   notify('chat-ws-receive', {
-    duo_inbox_settings: { hide_rude_intros: true, hidden_words: hiddenWords },
+    duo_inbox: {
+      settings: { hide_rude_intros: true, hidden_words: hiddenWords },
+    },
   });
   notify<Inbox>('inbox', emptyInbox);
 });
@@ -84,17 +82,18 @@ describe('HiddenWords', () => {
   afterEach(() => {
     act(() => {
       renderer.unmount();
+      consumeStaleInbox();
       resetInboxSettings();
       notify<Inbox | null>('inbox', null);
     });
   });
 
-  test('says so when there are none, once it knows', () => {
+  test('says so when there are none, once it knows', async () => {
     const { texts, type } = render();
 
     expect(texts()).toEqual([]);
 
-    receiveInbox([]);
+    await receiveInbox([]);
 
     expect(texts()).toEqual(['You haven’t hidden any words']);
 
@@ -104,7 +103,7 @@ describe('HiddenWords', () => {
   });
 
   test('adds a typed word to the top of the list', async () => {
-    receiveInbox(['telegram', 'crypto']);
+    await receiveInbox(['telegram', 'crypto']);
 
     const { texts, query, type, enter } = render();
 
@@ -120,11 +119,11 @@ describe('HiddenWords', () => {
   });
 
   test('adds several words at once', async () => {
-    receiveInbox(['telegram']);
+    await receiveInbox(['telegram']);
 
     const { texts, type, hide } = render();
 
-    type('Snapchat, telegram,, sugar  daddy,snapchat');
+    type('Snapchat, telegram,, sugar daddy,snapchat');
 
     expect(texts()).toEqual(['Hide 2 words', 'telegram']);
 
@@ -134,7 +133,7 @@ describe('HiddenWords', () => {
   });
 
   test('finds words while offering to add what’s typed', async () => {
-    receiveInbox(['telegram', 'crypto']);
+    await receiveInbox(['telegram', 'crypto']);
 
     const { texts, type, enter } = render();
 
@@ -152,7 +151,7 @@ describe('HiddenWords', () => {
   });
 
   test('opens on the word it’s asked to find', async () => {
-    receiveInbox(['telegram', 'crypto']);
+    await receiveInbox(['telegram', 'crypto']);
 
     const { texts, press } = render('crypto');
 
@@ -164,7 +163,7 @@ describe('HiddenWords', () => {
   });
 
   test('keeps a removed word in place until you leave, to undo it', async () => {
-    receiveInbox(['telegram', 'crypto', 'forex']);
+    await receiveInbox(['telegram', 'crypto', 'forex']);
 
     const { texts, press } = render();
 
@@ -181,7 +180,7 @@ describe('HiddenWords', () => {
   });
 
   test('offers to undo, not to add, a removed word', async () => {
-    receiveInbox(['telegram', 'crypto']);
+    await receiveInbox(['telegram', 'crypto']);
 
     const { texts, type, press, enter } = render();
 
@@ -193,31 +192,6 @@ describe('HiddenWords', () => {
     await enter();
 
     expect(texts()).toEqual(['telegram', 'crypto']);
-    expect(saved()).toEqual(['crypto', 'telegram']);
-  });
-
-  test('crosses out a word it couldn’t save, to try again', async () => {
-    receiveInbox(['telegram']);
-
-    const { texts, type, press, enter } = render();
-
-    let respond: (response: Response) => void = () => undefined;
-
-    mockJapi.mockReturnValueOnce(
-      new Promise((resolve) => { respond = resolve; }));
-    type('crypto');
-    await enter();
-
-    expect(texts()).toEqual(['crypto', 'telegram']);
-
-    await act(async () => respond({ ok: false }));
-
-    expect(texts()).toEqual(['-crypto', 'Undo', 'telegram']);
-    expect(saved()).toEqual(['telegram']);
-
-    await press('Undo removing crypto');
-
-    expect(texts()).toEqual(['crypto', 'telegram']);
     expect(saved()).toEqual(['crypto', 'telegram']);
   });
 });

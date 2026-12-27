@@ -49,6 +49,7 @@ jest.mock('../../api/api', () => ({
       person_uuid: endpoint.split('/').pop(),
       name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
       is_available: mockChat.isAvailable,
+      match_percentage: 80,
     },
   }),
   japi: async () => ({ ok: true }),
@@ -80,6 +81,7 @@ jest.mock('../prospect-profile-screen/prospect-profile-screen', () => ({
 }));
 jest.mock('../inbox-tab', () => ({ InboxPanel: () => null }));
 jest.mock('../logo', () => ({}));
+jest.mock('../avatar', () => ({ Avatar: () => null }));
 jest.mock('./input', () => ({
   Input: ({ initialValue }: { initialValue: string }) =>
     `composer: ${initialValue}`,

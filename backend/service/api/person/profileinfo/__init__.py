@@ -7,7 +7,6 @@ from dataclasses import dataclass
 
 import service.api.duotypes as t
 from service.api.chat.chatutil import REDIS_WORKER_CLIENT
-from service.api.chat.messagestorage.inbox import publish_inbox_settings
 from service.api.chat.online import redis_publish_online
 from service.api.duoaudio import (
     put_audio_in_object_store,
@@ -291,13 +290,9 @@ SET hidden_words = (
 WHERE id = %(person_id)s
 """
 
-Q_REMOVE_HIDDEN_WORDS = """
+Q_REMOVE_HIDDEN_WORD = """
 UPDATE person
-SET hidden_words = ARRAY(
-    SELECT word
-    FROM unnest(hidden_words) AS word
-    WHERE word <> ALL (%(field_value)s::TEXT[])
-)
+SET hidden_words = array_remove(hidden_words, %(field_value)s)
 WHERE id = %(person_id)s
 """
 
@@ -315,7 +310,6 @@ class _ProfileField:
     q1: str
     q2: str | None = None
     requires_gold: bool = False
-    is_inbox_setting: bool = False
 
 def _person_lookup_q(column: str, table: str) -> str:
     return f"""
@@ -401,12 +395,9 @@ _PROFILE_FIELDS = {
         q1=_person_lookup_q('visitors_notification', 'immediacy'),
         q2=reschedule_notification_sql('visitor', '%(person_id)s'),
     ),
-    'hide_rude_intros': _ProfileField(
-        q1=_person_yes_no_q('hide_rude_intros'), is_inbox_setting=True),
-    'add_hidden_words': _ProfileField(
-        q1=Q_ADD_HIDDEN_WORDS, is_inbox_setting=True),
-    'remove_hidden_words': _ProfileField(
-        q1=Q_REMOVE_HIDDEN_WORDS, is_inbox_setting=True),
+    'hide_rude_intros': _ProfileField(q1=_person_yes_no_q('hide_rude_intros')),
+    'add_hidden_words': _ProfileField(q1=Q_ADD_HIDDEN_WORDS),
+    'remove_hidden_word': _ProfileField(q1=Q_REMOVE_HIDDEN_WORD),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),
@@ -683,8 +674,5 @@ async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> objec
             username=s.person_uuid,
             visible=field_value == 'Yes',
         )
-
-    if field.is_inbox_setting and s.person_uuid is not None:
-        await publish_inbox_settings(s.person_uuid)
 
     return None
