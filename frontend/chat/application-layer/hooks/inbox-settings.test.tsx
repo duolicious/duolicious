@@ -3,7 +3,9 @@ import { notify } from '../../../events/events';
 import { markInboxStale } from '../../../events/stale-inbox';
 import { setActiveConversation } from '../../conversation-priority';
 import {
+  addHiddenWords,
   getInboxSettings,
+  removeHiddenWord,
   resetInboxSettings,
   setHideRudeIntros,
 } from './conversations';
@@ -13,7 +15,7 @@ const mockRequests: unknown[] = [];
 const mockToast = jest.fn();
 
 let mockIsSaved: boolean;
-let mockSettings: { hide_rude_intros: boolean };
+let mockSettings: { hide_rude_intros: boolean, hidden_words: string[] };
 
 const mockReceiveInbox = () => notify('chat-ws-receive', {
   duo_inbox: { conversations: [], settings: mockSettings },
@@ -50,7 +52,7 @@ beforeEach(() => {
   resetInboxSettings();
   mockRequests.length = 0;
   mockIsSaved = true;
-  mockSettings = { hide_rude_intros: true };
+  mockSettings = { hide_rude_intros: true, hidden_words: ['telegram', 'crypto'] };
   mockReceiveInbox();
 });
 
@@ -64,6 +66,21 @@ test('an out-of-date inbox doesn’t change the settings', async () => {
   await refreshStaleInbox();
 
   expect(getInboxSettings().hideRudeIntros).toBe(false);
+});
+
+test('hidden words change at once and are saved before the inbox reloads', async () => {
+  addHiddenWords(['forex', 'crypto']);
+  removeHiddenWord('telegram');
+
+  expect(getInboxSettings().hiddenWords).toEqual(['forex', 'crypto']);
+
+  await refreshStaleInbox();
+
+  expect(mockRequests).toEqual([
+    { add_hidden_words: ['forex', 'crypto'] },
+    { remove_hidden_word: 'telegram' },
+    'inbox',
+  ]);
 });
 
 test('a setting that can’t be saved goes back when the inbox reloads', async () => {

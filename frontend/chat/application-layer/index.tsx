@@ -170,6 +170,7 @@ type Conversation = {
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
   hidden: boolean
+  hiddenWord: string | null
   introScore: number | null
   matchesSearchFilters: boolean
 };
@@ -342,6 +343,7 @@ const conversationFromWire = (
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
     hidden: !!c.hidden,
+    hiddenWord: c.hidden_word ?? null,
     introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
@@ -380,6 +382,7 @@ const setInboxSent = (recipientPersonUuid: string, message: string) => {
     ...chatsConversation,
     ...introsConversation,
     hidden: false,
+    hiddenWord: null,
     lastMessage: message,
     lastMessageRead: true,
     lastMessageTimestamp: new Date(),

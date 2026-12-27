@@ -23,11 +23,12 @@ import { Pressable } from './pressable';
 import { Toggle } from './toggle';
 
 const ROW_HEIGHT = 52;
-const SHEET_HEIGHT = 76 + 3 * ROW_HEIGHT;
+const SHEET_HEIGHT = 76 + 4 * ROW_HEIGHT;
 
 type InboxFilterMenu = {
   anchor: Anchor
   onEditSearchFilters: () => void
+  onEditHiddenWords: () => void
 };
 
 const EV_INBOX_FILTER_MENU = 'inbox-filter-menu';
@@ -70,7 +71,10 @@ const SwitchRow = ({ value, onValueChange, ...props }: RowProps & {
     </RowContent>
   </View>;
 
-const LinkRow = ({ onPress, ...props }: RowProps & { onPress: () => void }) => {
+const LinkRow = ({ value, onPress, ...props }: RowProps & {
+  value?: string | number
+  onPress: () => void
+}) => {
   const { appTheme } = useAppTheme();
   const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
@@ -78,20 +82,28 @@ const LinkRow = ({ onPress, ...props }: RowProps & { onPress: () => void }) => {
     <Pressable role="button" onPress={onPress} {...pressProps} {...hoverProps}>
       <Animated.View style={[styles.row, backgroundStyle]}>
         <RowContent {...props}>
-          <Ionicons
-            name="chevron-forward"
-            style={[styles.chevron, { color: appTheme.secondaryColor }]}
-          />
+          <View style={styles.valueAndChevron}>
+            <DefaultText style={styles.value}>{value}</DefaultText>
+            <Ionicons
+              name="chevron-forward"
+              style={[styles.chevron, { color: appTheme.secondaryColor }]}
+            />
+          </View>
         </RowContent>
       </Animated.View>
     </Pressable>
   );
 };
 
-const MenuContent = ({ onEditSearchFilters }: {
-  onEditSearchFilters: () => void
-}) => {
-  const { applySearchFilters, hideRudeIntros } = useInboxSettings();
+const MenuContent = ({
+  onEditSearchFilters,
+  onEditHiddenWords,
+}: Omit<InboxFilterMenu, 'anchor'>) => {
+  const {
+    applySearchFilters,
+    hideRudeIntros,
+    hiddenWords,
+  } = useInboxSettings();
 
   return (
     <View style={styles.content}>
@@ -117,6 +129,15 @@ const MenuContent = ({ onEditSearchFilters }: {
         value={hideRudeIntros}
         onValueChange={setHideRudeIntros}
       />
+      <LinkRow
+        iconName="text-outline"
+        label="Hidden words"
+        value={hiddenWords.length || 'None'}
+        onPress={() => {
+          closeInboxFilterMenu();
+          onEditHiddenWords();
+        }}
+      />
     </View>
   );
 };
@@ -139,7 +160,7 @@ const InboxFilterMenuHost = () => {
     return null;
   }
 
-  const { anchor, onEditSearchFilters } = shown;
+  const { anchor, ...callbacks } = shown;
 
   if (isMobile()) {
     return (
@@ -150,7 +171,7 @@ const InboxFilterMenuHost = () => {
         top={height - SHEET_HEIGHT - insets.bottom}
       >
         <SheetScrollView>
-          <MenuContent onEditSearchFilters={onEditSearchFilters} />
+          <MenuContent {...callbacks} />
         </SheetScrollView>
       </ModalBottomSheet>
     );
@@ -165,7 +186,7 @@ const InboxFilterMenuHost = () => {
       left={rightAligned < POPOVER_EDGE ? anchor.x : rightAligned}
       top={anchor.y + anchor.height + 4}
     >
-      <MenuContent onEditSearchFilters={onEditSearchFilters} />
+      <MenuContent {...callbacks} />
     </Popover>
   );
 };
@@ -196,6 +217,14 @@ const styles = StyleSheet.create({
   label: {
     flex: 1,
     fontSize: 16,
+  },
+  valueAndChevron: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  value: {
+    color: 'grey',
   },
   chevron: {
     fontSize: 20,

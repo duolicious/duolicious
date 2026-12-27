@@ -245,6 +245,7 @@ type InboxSettings = {
   applySearchFilters: boolean
   showSearchFilters: boolean
   hideRudeIntros: boolean
+  hiddenWords: string[]
 };
 
 const EV_INBOX_SETTINGS = 'inbox-settings';
@@ -257,6 +258,7 @@ const defaultInboxSettings: InboxSettings = {
   applySearchFilters: false,
   showSearchFilters: false,
   hideRudeIntros: true,
+  hiddenWords: [],
 };
 
 const getInboxSettings = (): InboxSettings =>
@@ -269,13 +271,16 @@ listen(EV_CHAT_WS_RECEIVE, (doc: any) => { // eslint-disable-line @typescript-es
   const settings = doc?.duo_inbox?.settings;
 
   if (settings && !isInboxStale()) {
-    updateInboxSettings({ hideRudeIntros: settings.hide_rude_intros });
+    updateInboxSettings({
+      hideRudeIntros: settings.hide_rude_intros,
+      hiddenWords: settings.hidden_words,
+    });
   }
 });
 
 const saveInboxSetting = async (
   setting: Partial<InboxSettings>,
-  patch: Record<string, string>,
+  patch: Record<string, string | string[]>,
 ) => {
   updateInboxSettings(setting);
   markInboxStale();
@@ -292,6 +297,14 @@ const setHideRudeIntros = (hideRudeIntros: boolean) => {
     { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' });
   refreshStaleInbox();
 };
+
+const addHiddenWords = (words: string[]) => saveInboxSetting(
+  { hiddenWords: _.union(words, getInboxSettings().hiddenWords) },
+  { add_hidden_words: words });
+
+const removeHiddenWord = (word: string) => saveInboxSetting(
+  { hiddenWords: _.without(getInboxSettings().hiddenWords, word) },
+  { remove_hidden_word: word });
 
 let hasLoadedInboxSettings = false;
 
@@ -395,9 +408,11 @@ const useConversations = (): ConversationsState => {
 
 export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
+  addHiddenWords,
   computeConversationIds,
   getInboxSettings,
   getSortOptions,
+  removeHiddenWord,
   reportIntroTestExposure,
   resetInboxSettings,
   setHideRudeIntros,
