@@ -1,13 +1,6 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Platform,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { Pressable } from '../pressable';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { useAppTheme } from '../../app-theme/app-theme';
 import { isMobile } from '../../util/util';
 import {
   OpenClubCard,
@@ -18,83 +11,16 @@ import {
   useClubsSheet,
   useOpenClubCard,
 } from '../../club/club';
-import Animated, { FadeIn, FadeOut, runOnJS } from 'react-native-reanimated';
 import { ModalBottomSheet } from '../modal/modal-bottom-sheet';
 import { ClubsPanel } from './clubs-panel';
 import { ClubCardBody, ClubCardCache, ClubCardTitle } from './club-card';
 import { placePopover } from './place-popover';
+import { POPOVER_EDGE, POPOVER_WIDTH, Popover } from '../popover';
 import { useLatest } from '../../util/use-latest';
-import { POPOVER_FADE_MS } from '../../animation/animation';
-
-const POPOVER_WIDTH = 360;
-const EDGE = 8;
+import { useOnEscape } from '../../util/use-on-escape';
 
 const clubCardChain = (card: OpenClubCard): OpenClubCard[] =>
   card.previous ? [...clubCardChain(card.previous), card] : [card];
-
-const Popover = ({
-  visible,
-  onRequestClose,
-  onOpened,
-  onClosed,
-  left,
-  top,
-  height,
-  maxHeight,
-  children,
-}: {
-  visible: boolean,
-  onRequestClose: () => void,
-  onOpened?: () => void,
-  onClosed?: () => void,
-  left: number,
-  top: number,
-  height?: number,
-  maxHeight?: number,
-  children: ReactNode,
-}) => {
-  const { appTheme } = useAppTheme();
-  const { width, height: windowHeight } = useWindowDimensions();
-
-  return (
-    visible &&
-    <Animated.View
-      entering={FadeIn.duration(POPOVER_FADE_MS).withCallback((finished) => {
-        'worklet';
-        if (finished && onOpened) {
-          runOnJS(onOpened)();
-        }
-      })}
-      exiting={FadeOut.duration(POPOVER_FADE_MS).withCallback((finished) => {
-        'worklet';
-        if (finished && onClosed) {
-          runOnJS(onClosed)();
-        }
-      })}
-      style={StyleSheet.absoluteFill}
-    >
-      <Pressable onPress={onRequestClose} style={StyleSheet.absoluteFill} />
-      <View
-        style={{
-          position: 'absolute',
-          left: Math.max(EDGE, Math.min(left, width - POPOVER_WIDTH - EDGE)),
-          top: Math.max(EDGE, Math.min(top, windowHeight - (height ?? 0) - EDGE)),
-          height,
-          maxHeight,
-          width: POPOVER_WIDTH,
-          paddingTop: 16,
-          backgroundColor: appTheme.primaryColor,
-          borderRadius: 10,
-          borderWidth: 1,
-          borderColor: appTheme.reactionBarBorderColor,
-          overflow: 'hidden',
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  );
-};
 
 const ClubsSheetHost = () => {
   const { height } = useWindowDimensions();
@@ -126,7 +52,7 @@ const ClubsSheetHost = () => {
       onRequestClose={closeClubs}
       left={shown.x + 10}
       top={top}
-      maxHeight={height - top - 2 * EDGE}
+      maxHeight={height - top - 2 * POPOVER_EDGE}
     >
       <ClubsPanel />
     </Popover>
@@ -188,7 +114,7 @@ const ClubCardHost = () => {
     width: POPOVER_WIDTH,
     maxHeight: 620,
     minHeight: 360,
-    edge: EDGE,
+    edge: POPOVER_EDGE,
     gap: 8,
   });
 
@@ -219,16 +145,7 @@ const ClubHosts = () => {
 
   useEffect(() => navigation.addListener('state', closeClubs), [navigation]);
 
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') (card ? closeClubCard : closeClubs)();
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [card]);
+  useOnEscape(card ? closeClubCard : closeClubs);
 
   return (
     <>

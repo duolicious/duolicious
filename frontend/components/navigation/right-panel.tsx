@@ -7,6 +7,11 @@ import { PARTNER_URL } from '../../env/env';
 import { useIsWebLoggedOut } from '../../events/signed-in-user';
 import { SignedOutCard } from './signed-out-card';
 import { SearchFilterPanel } from '../search-filter-panel';
+import { InboxSearchFilterPanel } from '../inbox-search-filter-panel';
+import {
+  setInboxSettings,
+  useInboxSettings,
+} from '../../chat/application-layer/hooks/conversations';
 
 type Partner = {
   name: string
@@ -146,6 +151,16 @@ const RightPanelContent = () => {
   }
 };
 
+const hideSearchFilters = () => setInboxSettings({ showSearchFilters: false });
+
+const InboxRightPanelContent = () => {
+  const { showSearchFilters } = useInboxSettings();
+
+  return showSearchFilters
+    ? <InboxSearchFilterPanel onClose={hideSearchFilters}/>
+    : <RightPanelContent/>;
+};
+
 const RightPanel = ({ routeName }: { routeName?: string }) => {
   const isWebLoggedOut = useIsWebLoggedOut();
 
@@ -159,6 +174,7 @@ const RightPanel = ({ routeName }: { routeName?: string }) => {
     >
       {routeName === 'Search' ? <SearchFilterPanel/> :
         isWebLoggedOut ? <SignedOutCard/> :
+        routeName === 'Inbox' ? <InboxRightPanelContent/> :
         <RightPanelContent key={routeName}/>
       }
     </View>

@@ -49,6 +49,7 @@ import { NotificationOfferModal } from './components/modal/notification-offer-mo
 import { SatisfactionSurveyModal } from './components/modal/satisfaction-survey-modal';
 import { SignUpModal } from './components/modal/sign-up-modal';
 import { ClubHosts } from './components/clubs/hosts';
+import { InboxFilterMenuHost } from './components/inbox-filter-menu';
 import { SignUpBanner } from './components/sign-up-banner';
 import { useAppThemeLoader, useAppTheme } from './app-theme/app-theme';
 import { useAppStartup } from './app-startup/app-startup';
@@ -184,6 +185,7 @@ const App = () => {
                   options={{ title: 'Verification' }} />
               </Stack.Navigator>
               <ClubHosts/>
+              <InboxFilterMenuHost/>
             </NavigationContainer>
             <GlobalBackButton/>
             <SignUpBanner/>
