@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isMobile, longFriendlyTimestamp } from '../../util/util';
+
+const JUST_DELIVERED_MS = 2000;
 
 const newsKey = (deliveredAt: Date | null, readAt: Date | null): string =>
   `${deliveredAt?.getTime() ?? 0}-${readAt?.getTime() ?? 0}`;
@@ -78,6 +80,20 @@ const receiptContent = ({
   );
 };
 
+const useIsJustSent = (isDelivered: boolean): boolean => {
+  const [isJustSent, setIsJustSent] = useState(!isDelivered);
+
+  useEffect(() => {
+    if (!isDelivered) return;
+
+    const timeout = setTimeout(() => setIsJustSent(false), JUST_DELIVERED_MS);
+
+    return () => clearTimeout(timeout);
+  }, [isDelivered]);
+
+  return isJustSent;
+};
+
 // The slot settles on a side by itself, and each press pins it to the other
 // one. Delivery or an arriving receipt is news, which unpins the slot: it
 // settles afresh rather than staying on what the user last pressed to see.
@@ -95,7 +111,10 @@ const useReceiptSide = (
     pressToggle: boolean
   }>({ side: null, news, pressToggle });
 
-  const settled: Side = readAt || !hasGold ? 'status' : 'delivered';
+  const isJustSent = useIsJustSent(!!deliveredAt);
+
+  const settled: Side =
+    !readAt && (hasGold || isJustSent) ? 'delivered' : 'status';
 
   if (pin.news !== news) {
     setPin({ side: null, news, pressToggle });
@@ -117,6 +136,7 @@ const useReceiptSide = (
 
 export {
   Content,
+  JUST_DELIVERED_MS,
   ReceiptState,
   Side,
   contentKey,

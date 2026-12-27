@@ -28,8 +28,8 @@ const Avatar = ({
   disableProfileNavigation = false,
   size = 90,
 }: {
-  percentage: number
-  personUuid: string
+  percentage?: number
+  personUuid?: string
   urlSlug?: string | null
   photoUuid: string | null
   photoBlurhash: string | null

@@ -104,7 +104,6 @@ const reportMemberExposure = async (
 };
 
 export {
-  hash,
   webVisitorId,
   markWebVisitorAsMember,
   experimentVariant,

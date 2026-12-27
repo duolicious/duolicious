@@ -1,18 +1,42 @@
-import { refreshInbox } from '../index';
-import { notify, useDerivedEvent } from '../../../events/events';
+import { awaitEarlierInboxRefresh, refreshInbox } from '../index';
+import {
+  lastEvent,
+  nextEvent,
+  notify,
+  useDerivedEvent,
+} from '../../../events/events';
 import { flushSearchFilterWrites } from '../../../events/search-filters';
 import { consumeStaleInbox, markInboxStale } from '../../../events/stale-inbox';
 import { notifyErrorToast } from '../../../components/toast';
 
 const EV_IS_REFRESHING_INBOX = 'is-refreshing-inbox';
 
+const reconnectTimeout = 30000;
+
+const awaitChatOnline = async (): Promise<boolean> => {
+  const deadline = Date.now() + reconnectTimeout;
+
+  while (!lastEvent<boolean>('chat-is-online')) {
+    const timeLeft = deadline - Date.now();
+
+    if (timeLeft <= 0) {
+      return false;
+    }
+
+    await nextEvent<boolean>('chat-is-online', timeLeft);
+  }
+
+  return true;
+};
+
 const refreshUntilFresh = async (): Promise<boolean> => {
   while (consumeStaleInbox()) {
     notify<boolean>(EV_IS_REFRESHING_INBOX, true);
 
     await flushSearchFilterWrites();
+    await awaitEarlierInboxRefresh();
 
-    if (!await refreshInbox()) {
+    if (!await awaitChatOnline() || !await refreshInbox()) {
       markInboxStale();
       notifyErrorToast('Couldn’t update your inbox. Try again later.');
       return false;

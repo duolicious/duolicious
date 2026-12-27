@@ -82,6 +82,7 @@ const FadeWhileRefreshing = ({ style, children }: {
 
   return (
     <Animated.View
+      needsOffscreenAlphaCompositing={true}
       style={[
         style,
         {
