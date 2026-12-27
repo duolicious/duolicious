@@ -791,7 +791,7 @@ async def get_export_data_token(
     return await person.get_export_data_token(s=s)
 
 @app.get('/export-data/{token}', response_model=r.ExportedData)
-async def get_export_data(token: str) -> object:
+async def get_export_data(token: UUID) -> object:
     """Download a member's data."""
     return await person.get_export_data(token=token)
 

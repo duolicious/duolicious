@@ -115,6 +115,7 @@ class SearchFilters(SearchFilterAnswers):
 
 class _SearchResult(TypedDict):
     name: str
+    age: int | None
     verified: bool
     match_percentage: int
     person_messaged_prospect: bool
@@ -128,14 +129,12 @@ class SearchResult(_SearchResult):
     prospect_person_id: int | None
     prospect_uuid: UUID | None
     url_slug: str | None
-    age: int | None
 
 
 class PublicSearchResult(_SearchResult):
     prospect_person_id: int
     prospect_uuid: UUID
     url_slug: str
-    age: str | None
 
 
 class PhotoGeometry(TypedDict):
@@ -348,7 +347,7 @@ class ClubMember(TypedDict):
     person_uuid: UUID
     url_slug: str
     name: str
-    age: str | None
+    age: int | None
     gender: str
     location: str | None
     is_verified: bool

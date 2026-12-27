@@ -1593,7 +1593,7 @@ async def get_export_data_token(s: t.SessionInfo) -> object:
         row_tx = await tx.execute(Q_INSERT_EXPORT_DATA_TOKEN, params)
         return await row_tx.fetchone()
 
-async def get_export_data(token: str) -> object:
+async def get_export_data(token: UUID) -> object:
     token_params = dict(token=token)
 
     # Fetch data from database
