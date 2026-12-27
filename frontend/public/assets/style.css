@@ -86,7 +86,12 @@
   font-display: block;
 }
 
+html {
+  background-color: white;
+}
+
 body {
+  background-color: #70f;
   font-size: 16px;
   margin: 0;
   font-family: Montserrat, Arial, sans-serif;
@@ -349,7 +354,6 @@ a:hover {
   justify-content: center;
   border-top: 20px solid black;
 
-  margin-top: 50px;
   padding-left: 15px;
   padding-right: 15px;
   padding-bottom: 30px;
@@ -487,6 +491,9 @@ a:hover {
 }
 
 #content {
+  background-color: white;
+  padding-bottom: 50px;
+
   display: flex;
   align-items: center;
   justify-content: center;
