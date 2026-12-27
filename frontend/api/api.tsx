@@ -10,6 +10,8 @@ import { SOMETHING_WENT_WRONG, notifyErrorToast } from '../components/toast';
 
 const CLIENT_VERSION = 11;
 
+const DEFAULT_SERVER_ERROR_RETRIES = 2;
+
 type ApiResponse<T = unknown> = {
   ok: boolean
   clientError: boolean
@@ -92,10 +94,12 @@ const api = async <T = unknown>(
     try {
       response = await fetch(url, init_);
       if (
-        retryOnTransientError &&
-        (response.status === 429 ||
-          (response.status >= 500 &&
-           response.status <  600))
+        (response.status === 500 &&
+          numRetries < (maxRetries ?? DEFAULT_SERVER_ERROR_RETRIES)) ||
+        (retryOnTransientError &&
+          (response.status === 429 ||
+            (response.status >= 500 &&
+             response.status <  600)))
       ) {
         throw new Error();
       } else {

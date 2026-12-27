@@ -5,7 +5,7 @@ import {
   View,
   StyleSheet,
 } from 'react-native';
-import { LogoActivityIndicator } from './logo/logo-activity-indicator';
+import { LoadingOrError } from './loading-or-error';
 import {
   useCallback,
   useEffect,
@@ -247,12 +247,12 @@ type ProfileTabScreenProps = CompositeScreenProps<
 >;
 
 const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
-  const { appTheme } = useAppTheme();
   const hasGold = useHasGold();
   const data = useProfileInfo();
+  const [isError, setIsError] = useState(false);
 
   useEffect(() => {
-    refreshProfileInfo();
+    refreshProfileInfo().then((ok) => setIsError(!ok));
   }, [hasGold]);
 
   const {
@@ -289,17 +289,7 @@ const ProfileTab_ = ({navigation}: ProfileTabScreenProps) => {
           <AboutDuolicious/>
         </ScrollView>
       }
-      {!data &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {!data && <LoadingOrError isError={isError} />}
     </View>
   );
 };

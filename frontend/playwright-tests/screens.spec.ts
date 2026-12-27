@@ -156,7 +156,7 @@ for (const theme of ['light', 'dark']) {
   faceCheckTest(`face check without a camera in the ${theme} theme`, async ({ page }) => {
     await page.route(
       (url) => url.pathname === '/liveness-session',
-      (route) => route.fulfill({ status: 500 }),
+      (route) => route.fulfill({ status: 502 }),
       { times: 1 },
     );
 

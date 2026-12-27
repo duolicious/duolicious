@@ -4,7 +4,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { IconButton } from './button/icon-button';
-import { LogoActivityIndicator } from './logo/logo-activity-indicator';
+import { LoadingOrError } from './loading-or-error';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   FC,
@@ -43,6 +43,7 @@ import { sliderLabel } from './slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { DefaultTextInput } from './default-text-input';
 import { SearchQuizCard } from './quiz-card';
+import { SOMETHING_WENT_WRONG } from './toast';
 import { api } from '../api/api';
 import * as _ from "lodash";
 import {
@@ -241,7 +242,9 @@ const withCurrentValue = (
   return _.merge({}, og, { input: { [inputKey]: { currentValue: value } } });
 };
 
-const fetchQuestionSearch = async (q: string): Promise<SearchFilterAnswer[]> => {
+const fetchQuestionSearch = async (
+  q: string,
+): Promise<SearchFilterAnswer[] | null> => {
   const resultsPerPage = 25;
   const offset = 0;
 
@@ -251,13 +254,14 @@ const fetchQuestionSearch = async (q: string): Promise<SearchFilterAnswer[]> => 
     `?q=${encodeURIComponent(q)}&n=${resultsPerPage}&o=${offset}`,
   );
 
-  return response.ok && response.json ? response.json : [];
+  return response.ok && response.json ? response.json : null;
 };
 
 // Cold-start cases (direct deep link / page refresh) bypass the parent
 // `Search Filter Tab`, which normally populates the search filter store.
 const useColdStartSearchFilters = () => {
   const isLocked = useIsWebLoggedOut();
+  const [isError, setIsError] = useState(false);
 
   useEffect(() => {
     if (getSearchFilters()) return;
@@ -268,14 +272,16 @@ const useColdStartSearchFilters = () => {
     let cancelled = false;
     (async () => {
       const response = await api<SearchFilters>('get', '/search-filters');
-      if (!cancelled && response.json) {
+      if (cancelled) return;
+      if (response.json) {
         setSearchFilters(response.json);
       }
+      setIsError(!response.ok);
     })();
     return () => { cancelled = true; };
   }, [isLocked]);
 
-  return useSearchFilters();
+  return { data: useSearchFilters(), isError };
 };
 
 const Stack = createNativeStackNavigator();
@@ -461,9 +467,9 @@ const SearchFilterList = ({
 };
 
 const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterParamList, 'Search Filter Tab'>) => {
-  const { appTheme } = useAppTheme();
   const isLocked = useIsWebLoggedOut();
   const insets = useSafeAreaInsets();
+  const [isError, setIsError] = useState(false);
 
   const data = useSearchFilters();
 
@@ -514,6 +520,7 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
       if (response.json) {
         setSearchFilters(response.json);
       }
+      setIsError(!response.ok);
     })();
   }, [isLocked]);
 
@@ -565,23 +572,13 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
           />
         </ScrollView>
       }
-      {!data &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {!data && <LoadingOrError isError={isError} />}
     </View>
   );
 };
 
 const useQAndAFilters = () => {
-  const data = useColdStartSearchFilters();
+  const { data, isError } = useColdStartSearchFilters();
   const answers = data?.answer ?? [];
 
   const [searchText, setSearchText] = useState("");
@@ -606,6 +603,7 @@ const useQAndAFilters = () => {
 
   return {
     data,
+    isError,
     answers,
     searchText,
     searchResults,
@@ -643,7 +641,10 @@ const QAndAFilterResults = ({
             textAlign: 'center'
           }}
         >
-          Your search didn't match any Q&A questions
+          {searchResults
+            ? "Your search didn't match any Q&A questions"
+            : SOMETHING_WENT_WRONG
+          }
         </DefaultText>
       }
       {searchText === "" && !_.isEmpty(answers) &&
@@ -698,6 +699,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
   const qAndAFilters = useQAndAFilters();
   const {
     data,
+    isError,
     searchText,
     isLoading,
     clearSearchText,
@@ -767,17 +769,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
           </IconButton>
         }
       </TopNavBar>
-      {(isLoading || !data) &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {(isLoading || !data) && <LoadingOrError isError={isError} />}
       {!isLoading && data &&
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -846,7 +838,7 @@ const TwoWayFilterToggles = () => {
 const TwoWayFilterScreen = () => {
   const { appTheme } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const data = useColdStartSearchFilters();
+  const { data, isError } = useColdStartSearchFilters();
 
   return (
     <View style={styles.safeAreaView}>
@@ -871,17 +863,7 @@ const TwoWayFilterScreen = () => {
           <TwoWayFilterToggles />
         </ScrollView>
       }
-      {!data &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {!data && <LoadingOrError isError={isError} />}
     </View>
   );
 };

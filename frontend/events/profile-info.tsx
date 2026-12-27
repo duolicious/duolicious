@@ -93,10 +93,10 @@ const resetProfileInfo = () => {
   notify<ProfileInfo | undefined>(EVENT_KEY, undefined);
 };
 
-const refreshProfileInfo = async () => {
+const refreshProfileInfo = async (): Promise<boolean> => {
   const response = await api<ProfileInfoResponse>('get', '/profile-info');
   if (!response.json) {
-    return;
+    return false;
   }
 
   setProfileInfo(response.json);
@@ -105,6 +105,8 @@ const refreshProfileInfo = async () => {
 
   notify<string>('updated-name', response.json.name);
   notify<string>('updated-flair', response.json.flair);
+
+  return true;
 };
 
 const useProfileInfo = () => {

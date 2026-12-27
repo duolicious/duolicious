@@ -24,6 +24,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TOP_NAV_BAR_HEIGHT, TopNavBar } from '../top-nav-bar';
 import { STATUS_BAR_SPACER_EXTRA_HEIGHT } from '../status-bar-spacer';
+import { LoadingOrError } from '../loading-or-error';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
 import {
@@ -565,6 +566,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [urlSlug, setUrlSlug] = useState<string | null>(null);
   const [prospect, setProspect] =
     useState<ConversationProspectResponse | null>(null);
+  const [isError, setIsError] = useState(false);
   const [justSkipped, setJustSkipped] =
     useState<'skipped' | 'reported' | null>(null);
   const [isDeleted, setIsDeleted] = useState(false);
@@ -630,17 +632,22 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     setIsAvailableUser(hint.isAvailableUser ?? true);
     setUrlSlug(null);
     setProspect(null);
+    setIsError(false);
 
     let cancelled = false;
     (async () => {
       const response = await api<ConversationProspectResponse>('get', `/conversation-prospect/${handle}`);
       if (cancelled) return;
-      if (!response.ok) {
+      if (response.clientError) {
         // Hard-deleted prospects 404 here. Mark them unavailable so the
         // "this user is no longer reachable" UI renders on a cold-start
         // deep-link to `/chat/<handle>` (where there's no inbox-item
         // hint to seed `isAvailableUser` from).
         markUnavailable();
+        return;
+      }
+      if (!response.ok) {
+        setIsError(true);
         return;
       }
       applyProspect(response.json ?? {});
@@ -1076,7 +1083,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <InboxPanel openPersonUuid={personUuid} />
         </SidePanelCard>
       }
-      right={showProfilePanel && !profile.notFound && !closedOutcome &&
+      right={showProfilePanel && !profile.notFound && !profile.isError && !closedOutcome &&
         <ProspectProfilePanel
           handle={handle}
           data={profile.data}
@@ -1103,11 +1110,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           isOnline={isOnline}
           onPressDelete={onPressDelete}
         />
-        {isLoading &&
-          <View style={{flexGrow: 1, justifyContent: 'center', alignItems: 'center'}}>
-            <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-          </View>
-        }
+        {isLoading && <LoadingOrError isError={isError} />}
         {!isLoading && personUuid &&
           <ScrollView
             ref={listRef}

@@ -16,6 +16,7 @@ import {
 } from './slider';
 import { Toggle } from './toggle';
 import { VerticalButtonGroup } from './vertical-button-group';
+import { LoadingOrError } from './loading-or-error';
 import { LogoActivityIndicator } from './logo/logo-activity-indicator';
 import { ButtonWithCenteredText } from './button/centered-text';
 import { ButtonForOption } from './button/option';
@@ -435,7 +436,7 @@ const SearchFilterPanel = () => {
   const { appTheme } = useAppTheme();
   const [signedInUser] = useSignedInUser();
   const isSignedOut = useIsWebLoggedOut();
-  const data = useColdStartSearchFilters();
+  const { data, isError } = useColdStartSearchFilters();
   const hasUnsearchedChanges = useHasUnsearchedChanges();
   const isSearching = useIsSearching();
   const [path, setPath] = useState<string[]>([]);
@@ -491,13 +492,7 @@ const SearchFilterPanel = () => {
               ]
           }
         >
-          {!data &&
-            <LogoActivityIndicator
-              style={styles.loading}
-              size="large"
-              color={appTheme.brandColor}
-            />
-          }
+          {!data && <LoadingOrError isError={isError} />}
           {data &&
             <PanelBody
               title={levelTitle}
@@ -581,9 +576,6 @@ const styles = StyleSheet.create({
   },
   hidden: {
     display: 'none',
-  },
-  loading: {
-    margin: 20,
   },
   basicsHeading: {
     paddingBottom: 6,
