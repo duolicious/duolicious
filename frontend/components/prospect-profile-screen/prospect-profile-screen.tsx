@@ -1153,7 +1153,7 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
   useBackButtonClaim(
     !isAnonymousViewer || Platform.OS === 'web'
       ? {
-        layout: columnLeft ?? 'pending',
+        layout: isError ? 'column' : columnLeft ?? 'pending',
         transition: Platform.OS === 'web' ? 'instant' : 'fade',
         onPress: () => navigation.goBack(),
       }
