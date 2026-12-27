@@ -7,7 +7,6 @@ import {
   View,
 } from 'react-native';
 import { Pressable } from '../pressable';
-import { IconButton } from '../button/icon-button';
 import Animated, {
   FadeIn,
   LayoutAnimationConfig,
@@ -29,8 +28,8 @@ import {
 import { Club, ClubFilter } from '../club';
 import { DefaultText } from '../default-text';
 import { SheetScrollView } from '../modal/modal-bottom-sheet';
-import { DefaultTextInput } from '../default-text-input';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
+import { SearchField } from '../search-field';
 import { useIsScrolled } from './use-is-scrolled';
 import { isMobile } from '../../util/util';
 import { moveTransition, popIn, popOut } from './club-row';
@@ -163,53 +162,12 @@ const ClubsPanel = () => {
     color: appTheme.brandColor,
   };
 
-  const searchBox = (
-    <View style={{ justifyContent: 'center' }}>
-      <Ionicons
-        name="search"
-        style={{
-          position: 'absolute',
-          left: 14,
-          fontSize: 18,
-          color: appTheme.hintColor,
-          zIndex: 1,
-        }}
-      />
-      <DefaultTextInput
-        placeholder="Find clubs"
-        value={query}
-        onChangeText={setQuery}
-        style={{
-          marginLeft: 0,
-          marginRight: 0,
-          height: 44,
-          paddingLeft: 42,
-          paddingRight: 40,
-        }}
-      />
-      {query !== '' &&
-        <IconButton
-          label="Clear search"
-          onPress={() => setQuery('')}
-          padding={8}
-          style={{
-            position: 'absolute',
-            right: 4,
-            top: 5,
-          }}
-        >
-          <Ionicons
-            name="close"
-            style={{
-              fontSize: 20,
-              lineHeight: 20,
-              color: appTheme.secondaryColor,
-            }}
-          />
-        </IconButton>
-      }
-    </View>
-  );
+  const searchBox =
+    <SearchField
+      placeholder="Find clubs"
+      value={query}
+      onChangeText={setQuery}
+    />;
 
   return (
     <View style={{ flexGrow: isSearchAtBottom ? 1 : 0, flexShrink: 1 }}>

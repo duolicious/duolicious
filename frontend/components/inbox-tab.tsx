@@ -22,7 +22,18 @@ import {
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useConversation } from '../chat/application-layer/hooks/conversation';
 import { TopNavBar } from './top-nav-bar';
-import { IntrosItem, ChatsItem, HiddenIntrosItem } from './inbox-item';
+import {
+  ChatsItem,
+  HiddenIntrosItem,
+  HiddenWordTag,
+  IntrosItem,
+  RudeTag,
+} from './inbox-item';
+import {
+  HiddenWords,
+  HiddenWordsScreen,
+  HiddenWordsTitle,
+} from './hidden-words';
 import { DefaultText } from './default-text';
 import { ButtonGroup } from './button-group';
 import { useInboxStats } from '../chat/application-layer/hooks/inbox-stats';
@@ -36,7 +47,7 @@ import {
   refreshStaleInbox,
   useIsRefreshingInbox,
 } from '../chat/application-layer/hooks/inbox-refresh';
-import { TopNavBarButton } from './top-nav-bar-button';
+import { BackButton, TopNavBarButton } from './top-nav-bar-button';
 import { listen } from '../events/events';
 import { seenInboxFilterHint } from '../kv-storage/seen-hints/seen-inbox-filter-hint';
 import { InboxFilterHint } from './hints/inbox-filter-hint';
@@ -61,16 +72,6 @@ const IntrosItemMemo = memo(IntrosItem);
 const ChatsItemMemo = memo(ChatsItem);
 
 const hideHiddenIntros = () => setInboxSettings({ showHidden: false });
-
-const HiddenIntrosBackButton = ({ position }: { position: 'left' | null }) => (
-  <TopNavBarButton
-    onPress={hideHiddenIntros}
-    iconName="arrow-back"
-    accessibilityLabel="Back"
-    position={position}
-    secondary={true}
-  />
-);
 
 type InboxListItem = string | { dividerKey: string, label: string };
 
@@ -117,7 +118,11 @@ const InboxDivider = ({ label }: { label: string }) => {
   );
 };
 
-const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
+const RenderItem = ({ item, isOpen, onPressHiddenWord }: {
+  item: string
+  isOpen: boolean
+  onPressHiddenWord: (word: string) => void
+}) => {
   const conversation = useConversation(item);
 
   if (!conversation) {
@@ -137,6 +142,13 @@ const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
         isAvailableUser={conversation.isAvailableUser}
         isVerified={conversation.isVerified}
         isOpen={isOpen}
+        tag={conversation.hidden && (conversation.hiddenWord
+          ? <HiddenWordTag
+              word={conversation.hiddenWord}
+              onPress={onPressHiddenWord}
+            />
+          : <RudeTag />
+        )}
       />
     </FadeWhileRefreshing>
   } else {
@@ -160,9 +172,10 @@ const RenderItem = ({ item, isOpen }: { item: string, isOpen: boolean }) => {
 const keyExtractor = (item: InboxListItem) =>
   typeof item === 'string' ? item : item.dividerKey;
 
-const InboxList = ({ openPersonUuid, scrollbar }: {
+const InboxList = ({ openPersonUuid, scrollbar, onEditHiddenWords }: {
   openPersonUuid?: string
   scrollbar?: ReturnType<typeof useScrollbar>
+  onEditHiddenWords: (wordToFind: string) => void
 }) => {
   const { appTheme } = useAppTheme();
 
@@ -299,9 +312,13 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<InboxListItem>) =>
       typeof item === 'string'
-        ? <RenderItem item={item} isOpen={item === openPersonUuid} />
+        ? <RenderItem
+            item={item}
+            isOpen={item === openPersonUuid}
+            onPressHiddenWord={onEditHiddenWords}
+          />
         : <InboxDivider label={item.label} />,
-    [openPersonUuid],
+    [openPersonUuid, onEditHiddenWords],
   );
 
   if (listData === null) {
@@ -318,11 +335,6 @@ const InboxList = ({ openPersonUuid, scrollbar }: {
         ref={setListRef}
         data={listData}
         ListHeaderComponent={<>{
-          showHidden &&
-            <DefaultText style={styles.hiddenSubtitle}>
-              These intros might be rude
-            </DefaultText>
-        }{
           !showArchive && !showHidden && <>
             <ButtonGroup
               buttons={[
@@ -423,11 +435,13 @@ const InboxNavBarButtons = ({
   filterHintShift = 0,
   isEditingSearchFilters = false,
   onEditSearchFilters,
+  onEditHiddenWords,
 }: {
   style: ViewStyle,
   filterHintShift?: number,
   isEditingSearchFilters?: boolean,
   onEditSearchFilters: () => void,
+  onEditHiddenWords: (wordToFind: string) => void,
 }) => {
   const { sectionIndex, showArchive, showHidden } = useInboxSettings();
 
@@ -462,6 +476,7 @@ const InboxNavBarButtons = ({
       openInboxFilterMenu({
         anchor: { x, y, width, height },
         onEditSearchFilters,
+        onEditHiddenWords: () => onEditHiddenWords(''),
       }));
   };
 
@@ -533,18 +548,22 @@ const InboxScreen = ({
       screen: 'Search Filter Tab',
     });
 
+  const onEditHiddenWords = useCallback((word: string) =>
+    navigation.navigate('Hidden Words Screen', { word }), [navigation]);
+
   return (
     <View style={styles.safeAreaView}>
       <TopNavBar>
-        {showHidden && <HiddenIntrosBackButton position="left" />}
+        {showHidden && <BackButton onPress={hideHiddenIntros} position="left" />}
         <InboxTitle showConnecting={true} />
         <InboxNavBarButtons
           style={styles.navBarButtons}
           isEditingSearchFilters={hasRightPane && showSearchFilters}
           onEditSearchFilters={onEditSearchFilters}
+          onEditHiddenWords={onEditHiddenWords}
         />
       </TopNavBar>
-      <InboxList scrollbar={scrollbar} />
+      <InboxList scrollbar={scrollbar} onEditHiddenWords={onEditHiddenWords} />
     </View>
   );
 };
@@ -564,11 +583,17 @@ const InboxTab = () =>
       options={{ title: 'Inbox' }}
     />
     <Stack.Screen name="Search Filter Screen" component={SearchFilterScreen} />
+    <Stack.Screen
+      name="Hidden Words Screen"
+      component={HiddenWordsScreen}
+      options={{ title: 'Hidden words' }}
+    />
   </Stack.Navigator>;
 
 const InboxPanel = memo(({ openPersonUuid }: { openPersonUuid?: string }) => {
   const { showHidden } = useInboxSettings();
   const [isEditingSearchFilters, setIsEditingSearchFilters] = useState(false);
+  const [wordToFind, setWordToFind] = useState<string | null>(null);
 
   if (isEditingSearchFilters) {
     return (
@@ -579,20 +604,38 @@ const InboxPanel = memo(({ openPersonUuid }: { openPersonUuid?: string }) => {
     );
   }
 
+  if (wordToFind !== null) {
+    return (
+      <SidePanelCard style={styles.panel}>
+        <View style={styles.panelHeader}>
+          <View style={styles.panelTitle}>
+            <BackButton onPress={() => setWordToFind(null)} position={null} />
+            <HiddenWordsTitle />
+          </View>
+        </View>
+        <HiddenWords wordToFind={wordToFind} />
+      </SidePanelCard>
+    );
+  }
+
   return (
     <SidePanelCard style={styles.panel}>
       <View style={styles.panelHeader}>
         <View style={styles.panelTitle}>
-          {showHidden && <HiddenIntrosBackButton position={null} />}
+          {showHidden && <BackButton onPress={hideHiddenIntros} position={null} />}
           <InboxTitle showConnecting={false} />
         </View>
         <InboxNavBarButtons
           style={styles.panelButtons}
           filterHintShift={116}
           onEditSearchFilters={() => setIsEditingSearchFilters(true)}
+          onEditHiddenWords={setWordToFind}
         />
       </View>
-      <InboxList openPersonUuid={openPersonUuid} />
+      <InboxList
+        openPersonUuid={openPersonUuid}
+        onEditHiddenWords={setWordToFind}
+      />
     </SidePanelCard>
   );
 });
@@ -672,11 +715,6 @@ const styles = StyleSheet.create({
   // the row had no gap, making it jump flush against this button.
   archiveButton: {
     marginLeft: 14,
-  },
-  hiddenSubtitle: {
-    color: 'grey',
-    textAlign: 'center',
-    marginBottom: 10,
   },
   endText: {
     fontFamily: 'TruenoBold',

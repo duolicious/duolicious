@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
+import { japi } from '../../../api/api';
 import { reportMemberExposure } from '../../../api/experiments';
+import { inboxSettingsQueue } from '../../../api/queue';
+import { notifyErrorToast } from '../../../components/toast';
+import { isInboxStale, markInboxStale } from '../../../events/stale-inbox';
+import { EV_CHAT_WS_RECEIVE } from '../../websocket-layer';
 import { Inbox, Conversation, getInbox } from '../index';
+import { refreshStaleInbox } from './inbox-refresh';
 import {
   lastEvent,
   listen,
@@ -238,6 +244,8 @@ type InboxSettings = {
   showHidden: boolean
   applySearchFilters: boolean
   showSearchFilters: boolean
+  hideRudeIntros: boolean
+  hiddenWords: string[]
 };
 
 const EV_INBOX_SETTINGS = 'inbox-settings';
@@ -249,6 +257,8 @@ const defaultInboxSettings: InboxSettings = {
   showHidden: false,
   applySearchFilters: false,
   showSearchFilters: false,
+  hideRudeIntros: true,
+  hiddenWords: [],
 };
 
 const getInboxSettings = (): InboxSettings =>
@@ -256,6 +266,45 @@ const getInboxSettings = (): InboxSettings =>
 
 const updateInboxSettings = (patch: Partial<InboxSettings>) =>
   notify<InboxSettings>(EV_INBOX_SETTINGS, { ...getInboxSettings(), ...patch });
+
+listen(EV_CHAT_WS_RECEIVE, (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const settings = doc?.duo_inbox?.settings;
+
+  if (settings && !isInboxStale()) {
+    updateInboxSettings({
+      hideRudeIntros: settings.hide_rude_intros,
+      hiddenWords: settings.hidden_words,
+    });
+  }
+});
+
+const saveInboxSetting = async (
+  setting: Partial<InboxSettings>,
+  patch: Record<string, string | string[]>,
+) => {
+  updateInboxSettings(setting);
+  markInboxStale();
+
+  const { ok } = await inboxSettingsQueue.addTask(
+    () => japi('patch', '/profile-info', patch));
+
+  if (!ok) notifyErrorToast('Couldn’t save your filters. Try again later.');
+};
+
+const setHideRudeIntros = (hideRudeIntros: boolean) => {
+  saveInboxSetting(
+    { hideRudeIntros },
+    { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' });
+  refreshStaleInbox();
+};
+
+const addHiddenWords = (words: string[]) => saveInboxSetting(
+  { hiddenWords: _.union(words, getInboxSettings().hiddenWords) },
+  { add_hidden_words: words });
+
+const removeHiddenWord = (word: string) => saveInboxSetting(
+  { hiddenWords: _.without(getInboxSettings().hiddenWords, word) },
+  { remove_hidden_word: word });
 
 let hasLoadedInboxSettings = false;
 
@@ -359,10 +408,14 @@ const useConversations = (): ConversationsState => {
 
 export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
+  addHiddenWords,
   computeConversationIds,
+  getInboxSettings,
   getSortOptions,
+  removeHiddenWord,
   reportIntroTestExposure,
   resetInboxSettings,
+  setHideRudeIntros,
   setInboxSettings,
   sortConversations,
   useConversations,
