@@ -28,6 +28,7 @@ from service.api.chatprotocol.outbound import (
     InboxEntry,
     InboxSettings,
     InboxSnapshot,
+    InboxSnapshotPayload,
     Outbound,
     ReadReceipt,
 )
@@ -524,14 +525,17 @@ async def fetch_inbox_flag(
         return bool(row and row[flag])
 
 
-async def fetch_inbox_settings(username: str) -> InboxSettings:
-    async with api_tx('read committed') as tx:
-        row = await tx.require_one(Q_INBOX_SETTINGS, dict(username=username))
-
+def _settings_from_row(row: Row) -> InboxSettings:
     return InboxSettings(
         hide_rude_intros=row['hide_rude_intros'],
         hidden_words=row['hidden_words'],
     )
+
+
+async def fetch_inbox_settings(username: str) -> InboxSettings:
+    async with api_tx('read committed') as tx:
+        return _settings_from_row(
+            await tx.require_one(Q_INBOX_SETTINGS, dict(username=username)))
 
 
 # The wire shape itself is defined beside the stanzas that carry it
@@ -608,11 +612,10 @@ def build_inbox_snapshot_query(
     return query, params
 
 
-async def _fetch_inbox_conversations(
+async def _fetch_inbox(
     username: str,
-    settings: InboxSettings,
     prospect_username: str | None = None,
-) -> list[InboxConversation]:
+) -> InboxSnapshotPayload:
     async with api_tx('read committed') as tx:
         # The whole-inbox query's estimated cost crosses the default jit
         # thresholds for users with large inboxes, so JIT spends ~1s compiling
@@ -634,8 +637,13 @@ async def _fetch_inbox_conversations(
         await tx.execute(query, params)
         rows = await tx.fetchall()
 
-    return await asyncio.to_thread(
-        lambda: [_conversation_from_row(row, settings) for row in rows])
+    settings = _settings_from_row(prefs)
+
+    return InboxSnapshotPayload(
+        conversations=await asyncio.to_thread(
+            lambda: [_conversation_from_row(row, settings) for row in rows]),
+        settings=settings,
+    )
 
 
 async def get_inbox_snapshot(username: str) -> list[Outbound]:
@@ -644,12 +652,7 @@ async def get_inbox_snapshot(username: str) -> list[Outbound]:
     single `InboxSnapshot`.
     """
     try:
-        settings = await fetch_inbox_settings(username)
-
-        return [InboxSnapshot(payload={
-            'conversations': await _fetch_inbox_conversations(username, settings),
-            'settings': settings,
-        })]
+        return [InboxSnapshot(payload=await _fetch_inbox(username))]
     except Exception:
         logger.exception('Fetching inbox snapshot failed')
         return []
@@ -666,16 +669,9 @@ async def get_inbox_entry(
     callers can publish the result unconditionally.
     """
     try:
-        conversations = await _fetch_inbox_conversations(
-            viewer_username,
-            await fetch_inbox_settings(viewer_username),
-            prospect_username,
-        )
+        inbox = await _fetch_inbox(viewer_username, prospect_username)
 
-        if not conversations:
-            return []
-
-        return [InboxEntry(payload=conversations[0])]
+        return [InboxEntry(payload=entry) for entry in inbox['conversations']]
     except Exception:
         logger.exception('Fetching inbox entry failed')
         return []
