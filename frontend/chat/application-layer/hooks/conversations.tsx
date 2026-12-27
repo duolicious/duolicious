@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
-import { japi } from '../../../api/api';
 import { reportMemberExposure } from '../../../api/experiments';
-import { inboxSettingsQueue } from '../../../api/queue';
-import { notifyErrorToast } from '../../../components/toast';
-import { isInboxStale, markInboxStale } from '../../../events/stale-inbox';
-import { EV_CHAT_WS_RECEIVE } from '../../websocket-layer';
 import { Inbox, Conversation, getInbox } from '../index';
-import { refreshStaleInbox } from './inbox-refresh';
 import {
   lastEvent,
   listen,
@@ -244,7 +238,6 @@ type InboxSettings = {
   showHidden: boolean
   applySearchFilters: boolean
   showSearchFilters: boolean
-  hideRudeIntros: boolean
 };
 
 const EV_INBOX_SETTINGS = 'inbox-settings';
@@ -256,7 +249,6 @@ const defaultInboxSettings: InboxSettings = {
   showHidden: false,
   applySearchFilters: false,
   showSearchFilters: false,
-  hideRudeIntros: true,
 };
 
 const getInboxSettings = (): InboxSettings =>
@@ -264,34 +256,6 @@ const getInboxSettings = (): InboxSettings =>
 
 const updateInboxSettings = (patch: Partial<InboxSettings>) =>
   notify<InboxSettings>(EV_INBOX_SETTINGS, { ...getInboxSettings(), ...patch });
-
-listen(EV_CHAT_WS_RECEIVE, (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const settings = doc?.duo_inbox?.settings;
-
-  if (settings && !isInboxStale()) {
-    updateInboxSettings({ hideRudeIntros: settings.hide_rude_intros });
-  }
-});
-
-const saveInboxSetting = async (
-  setting: Partial<InboxSettings>,
-  patch: Record<string, string>,
-) => {
-  updateInboxSettings(setting);
-  markInboxStale();
-
-  const { ok } = await inboxSettingsQueue.addTask(
-    () => japi('patch', '/profile-info', patch));
-
-  if (!ok) notifyErrorToast('Couldn’t save your filters. Try again later.');
-};
-
-const setHideRudeIntros = (hideRudeIntros: boolean) => {
-  saveInboxSetting(
-    { hideRudeIntros },
-    { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' });
-  refreshStaleInbox();
-};
 
 let hasLoadedInboxSettings = false;
 
@@ -396,11 +360,9 @@ const useConversations = (): ConversationsState => {
 export {
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
   computeConversationIds,
-  getInboxSettings,
   getSortOptions,
   reportIntroTestExposure,
   resetInboxSettings,
-  setHideRudeIntros,
   setInboxSettings,
   sortConversations,
   useConversations,

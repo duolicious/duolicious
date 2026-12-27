@@ -8,7 +8,6 @@ import { useAppTheme } from '../app-theme/app-theme';
 import { usePressableAnimation } from '../animation/animation';
 import type { Anchor } from '../club/club';
 import {
-  setHideRudeIntros,
   setInboxSettings,
   useInboxSettings,
 } from '../chat/application-layer/hooks/conversations';
@@ -23,7 +22,7 @@ import { Pressable } from './pressable';
 import { Toggle } from './toggle';
 
 const ROW_HEIGHT = 52;
-const SHEET_HEIGHT = 76 + 3 * ROW_HEIGHT;
+const SHEET_HEIGHT = 76 + 2 * ROW_HEIGHT;
 
 type InboxFilterMenu = {
   anchor: Anchor
@@ -91,7 +90,7 @@ const LinkRow = ({ onPress, ...props }: RowProps & { onPress: () => void }) => {
 const MenuContent = ({ onEditSearchFilters }: {
   onEditSearchFilters: () => void
 }) => {
-  const { applySearchFilters, hideRudeIntros } = useInboxSettings();
+  const { applySearchFilters } = useInboxSettings();
 
   return (
     <View style={styles.content}>
@@ -110,12 +109,6 @@ const MenuContent = ({ onEditSearchFilters }: {
           closeInboxFilterMenu();
           onEditSearchFilters();
         }}
-      />
-      <SwitchRow
-        iconName="eye-off-outline"
-        label="Hide rude intros"
-        value={hideRudeIntros}
-        onValueChange={setHideRudeIntros}
       />
     </View>
   );
