@@ -1131,7 +1131,7 @@ const fetchConversation = async (
   return response;
 };
 
-const refreshInbox = async (): Promise<boolean> => {
+const fetchInbox = async (): Promise<boolean> => {
   // An open conversation's history loads first (see
   // `frontend/chat/conversation-priority`); resolves immediately outside of
   // connect time.
@@ -1172,6 +1172,13 @@ const refreshInbox = async (): Promise<boolean> => {
   notify<Inbox>('inbox', conversationsToInbox(response));
   return true;
 };
+
+let latestInboxRefresh = Promise.resolve(true);
+
+const refreshInbox = (): Promise<boolean> =>
+  latestInboxRefresh = fetchInbox();
+
+const awaitEarlierInboxRefresh = (): Promise<boolean> => latestInboxRefresh;
 
 type WebsocketRegistration = Record<string, Record<string, string> | null>;
 
@@ -1230,6 +1237,7 @@ export {
   ChatMessage,
   TypingMessage,
   MessageStatus,
+  awaitEarlierInboxRefresh,
   fetchConversation,
   inboxStats,
   login,
