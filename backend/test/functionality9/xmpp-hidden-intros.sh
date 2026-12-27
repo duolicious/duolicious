@@ -203,20 +203,23 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 echo "Hidden words are saved with the newest first, up to a limit"
 
 too_long=$(printf 'a%.0s' {1..101})
+too_long_normalized=$(printf 'ﷺ%.0s' {1..6})
 
 jc PATCH /profile-info -d '{ "add_hidden_words": [] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": [" "] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long"'"] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long_normalized"'"] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["tele\u0000gram"] }' && exit 1
 
-jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(999) | "word \(.)"] }')"
+jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(199) | "word \(.)"] }')"
 jc PATCH /profile-info -d '{ "add_hidden_words": ["telegram", "word 1"] }'
 jc PATCH /profile-info -d '{ "add_hidden_words": ["snapchat", " telegram "] }'
 jc PATCH /profile-info -d '{ "remove_hidden_word": "word 1" }'
 
 [[ "$(q "select concat_ws(', ', cardinality(hidden_words), hidden_words[1],
-                          hidden_words[2], hidden_words[3], hidden_words[999])
+                          hidden_words[2], hidden_words[3], hidden_words[199])
          from person where uuid = '${recipientuuid}'")" \
-  == "999, snapchat, telegram, word 0, word 997" ]]
+  == "199, snapchat, telegram, word 0, word 197" ]]
 
 
 
