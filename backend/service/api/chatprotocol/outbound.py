@@ -514,9 +514,14 @@ class InboxConversation(TypedDict):
     last_message_timestamp: str
 
 
+class InboxSettings(TypedDict):
+    hide_rude_intros: bool
+
+
 @dataclass(frozen=True)
 class InboxSnapshotPayload(TypedDict):
     conversations: list[InboxConversation]
+    settings: InboxSettings
 
 
 @_register
@@ -524,8 +529,8 @@ class InboxSnapshotPayload(TypedDict):
 class InboxSnapshot(Outbound):
     """
     The response to `duo_query_inbox`: a JSON object of the form
-    `{"conversations": [...]}` where each conversation is complete (last
-    message, unread state and person info).
+    `{"conversations": [...], "settings": {...}}` where each conversation is
+    complete (last message, unread state and person info).
     """
     payload: InboxSnapshotPayload
 

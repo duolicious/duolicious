@@ -2219,6 +2219,7 @@
         "background_color": "#ffffff",
         "browse_invisibly": false,
         "came_online_time": "2026-09-22T04:23:46.51833",
+        "hide_rude_intros": true,
         "last_online_time": "2026-09-22T04:23:46.51833",
         "location_country": "United States",
         "long_distance_id": 1,

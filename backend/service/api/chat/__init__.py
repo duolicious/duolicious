@@ -20,6 +20,7 @@ from service.api.chat.notifications import (
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
     fetch_inbox_flag,
+    fetch_inbox_settings,
     get_inbox_entry,
     get_inbox_snapshot,
     mark_displayed,
@@ -632,12 +633,14 @@ async def process_text(
     sent_at_microseconds = now_microseconds()
     sent_at_stamp = format_timestamp(sent_at_microseconds)
 
-    hidden = is_intro and (
-        await fetch_inbox_flag(
-            viewer_username=to_username,
-            prospect_username=from_username,
-            flag='hidden') or
-        await asyncio.to_thread(is_rude, maybe_message.body))
+    hidden = (
+        is_intro and
+        (await fetch_inbox_settings(to_username))['hide_rude_intros'] and (
+            await fetch_inbox_flag(
+                viewer_username=to_username,
+                prospect_username=from_username,
+                flag='hidden') or
+            await asyncio.to_thread(is_rude, maybe_message.body)))
 
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)

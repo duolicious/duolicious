@@ -24,7 +24,9 @@ from service.api.chatprotocol.message import (
 from service.api.chatprotocol.outbound import (
     InboxConversation,
     InboxEntry,
+    InboxSettings,
     InboxSnapshot,
+    InboxSnapshotPayload,
     Outbound,
     ReadReceipt,
 )
@@ -350,7 +352,7 @@ WITH upsert_sender AS (
         direction = EXCLUDED.direction,
         timestamp = EXCLUDED.timestamp,
         unread_count = CASE
-            WHEN inbox.hidden OR EXCLUDED.hidden
+            WHEN EXCLUDED.hidden
             THEN 0
             ELSE COALESCE(inbox.unread_count, 0) + 1
         END,
@@ -440,6 +442,16 @@ AND
 """
 
 
+Q_INBOX_SETTINGS = """
+SELECT
+    hide_rude_intros
+FROM
+    person
+WHERE
+    uuid = %(username)s::UUID
+"""
+
+
 Q_MARK_DISPLAYED = """
 UPDATE
     inbox
@@ -510,10 +522,25 @@ async def fetch_inbox_flag(
         return bool(row and row[flag])
 
 
+def _settings_from_row(row: Row) -> InboxSettings:
+    return InboxSettings(hide_rude_intros=row['hide_rude_intros'])
+
+
+async def fetch_inbox_settings(username: str) -> InboxSettings:
+    async with api_tx('read committed') as tx:
+        return _settings_from_row(
+            await tx.require_one(Q_INBOX_SETTINGS, dict(username=username)))
+
+
 # The wire shape itself is defined beside the stanzas that carry it
 # (`chatprotocol.outbound.InboxConversation`); `_q_inbox_snapshot` returns the
 # underlying columns, but the payload is assembled here.
-def _conversation_from_row(row: Row) -> InboxConversation:
+def _conversation_from_row(
+    row: Row,
+    settings: InboxSettings,
+) -> InboxConversation:
+    hidden = row['hidden'] and settings['hide_rude_intros']
+
     return InboxConversation(
         person_uuid=row['person_uuid'],
         url_slug=row['url_slug'],
@@ -525,12 +552,12 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         is_verified=row['is_verified'],
         is_available=row['is_available'],
         location=row['location'],
-        hidden=row['hidden'],
+        hidden=hidden,
         intro_score=row['intro_score'],
         matches_search_filters=row['matches_search_filters'],
         last_message=_composed_body(
             row['last_message'], row['reaction'], row['reaction_body']),
-        last_message_read=row['last_message_read'],
+        last_message_read=hidden or row['last_message_read'],
         # The query returns raw microseconds; formatting here (rather than via
         # `to_char` in SQL) keeps the per-row timestamp work off the shared DB.
         last_message_timestamp=format_timestamp(row['last_message_timestamp']),
@@ -569,10 +596,10 @@ def build_inbox_snapshot_query(
     return query, params
 
 
-async def _fetch_inbox_conversations(
+async def _fetch_inbox(
     username: str,
     prospect_username: str | None = None,
-) -> list[InboxConversation]:
+) -> InboxSnapshotPayload:
     async with api_tx('read committed') as tx:
         # The whole-inbox query's estimated cost crosses the default jit
         # thresholds for users with large inboxes, so JIT spends ~1s compiling
@@ -594,7 +621,12 @@ async def _fetch_inbox_conversations(
         await tx.execute(query, params)
         rows = await tx.fetchall()
 
-    return [_conversation_from_row(row) for row in rows]
+    settings = _settings_from_row(prefs)
+
+    return InboxSnapshotPayload(
+        conversations=[_conversation_from_row(row, settings) for row in rows],
+        settings=settings,
+    )
 
 
 async def get_inbox_snapshot(username: str) -> list[Outbound]:
@@ -603,9 +635,7 @@ async def get_inbox_snapshot(username: str) -> list[Outbound]:
     single `InboxSnapshot`.
     """
     try:
-        conversations = await _fetch_inbox_conversations(username)
-
-        return [InboxSnapshot(payload={'conversations': conversations})]
+        return [InboxSnapshot(payload=await _fetch_inbox(username))]
     except Exception:
         logger.exception('Fetching inbox snapshot failed')
         return []
@@ -622,15 +652,9 @@ async def get_inbox_entry(
     callers can publish the result unconditionally.
     """
     try:
-        conversations = await _fetch_inbox_conversations(
-            viewer_username,
-            prospect_username,
-        )
+        inbox = await _fetch_inbox(viewer_username, prospect_username)
 
-        if not conversations:
-            return []
-
-        return [InboxEntry(payload=conversations[0])]
+        return [InboxEntry(payload=entry) for entry in inbox['conversations']]
     except Exception:
         logger.exception('Fetching inbox entry failed')
         return []

@@ -93,6 +93,7 @@ _INBOX_CONVERSATION: InboxConversation = {
 }
 _INBOX_PAYLOAD: InboxSnapshotPayload = {
     'conversations': [_INBOX_CONVERSATION],
+    'settings': {'hide_rude_intros': True},
 }
 
 # One representative instance of every outbound stanza.
