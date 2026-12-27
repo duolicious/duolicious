@@ -118,6 +118,15 @@ WITH q1 AS (
         expires_at < NOW()
     RETURNING
         person_id
+), q13 AS (
+    DELETE FROM
+        duo_session
+    WHERE
+        person_id IS NULL
+    AND
+        last_online_time < NOW() - INTERVAL '30 days'
+    RETURNING
+        1
 )
 SELECT
     SUM(n) AS count,
@@ -133,6 +142,7 @@ FROM (
     SELECT 1 AS n FROM q7 UNION ALL
     SELECT 1 AS n FROM q8 UNION ALL
     SELECT 1 AS n FROM q11 UNION ALL
-    SELECT 1 AS n FROM q12
+    SELECT 1 AS n FROM q12 UNION ALL
+    SELECT 1 AS n FROM q13
 ) AS t(n)
 """

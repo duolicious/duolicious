@@ -393,6 +393,7 @@ const ConversationScreenNavBar = ({
             source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
             placeholder={photoBlurhash && { blurhash: photoBlurhash }}
             transition={150}
+            recyclingKey={photoUuid}
             style={{
               width: 30,
               height: 30,
@@ -538,6 +539,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const scrollOffsetRef = useRef(0);
   const layoutMeasurementRef = useRef({ height: 0 });
+  const contentHeightRef = useRef(0);
 
   // Descriptive details (name, photo, availability, skipped state) are not
   // passed through route params (URL-safe). They are populated from an
@@ -994,15 +996,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [personUuid, isActive]);
 
-  // Scroll to end when last message changes
+  const hasLoadedMessages = messageIds !== null;
+  const openedAtMessageId = useRef<string>(undefined);
+
+  useLayoutEffect(() => {
+    openedAtMessageId.current = lastMessageId;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, [hasLoadedMessages]);
+
+  // Scroll to end when a new message is added
   useEffect(() => {
+    if (lastMessageId === openedAtMessageId.current) return;
+
     (async () => {
       await delay(500);
       if (listRef.current) {
         listRef.current.scrollToEnd({ animated: true });
       }
     })();
-  }, [_.last(messageIds)]);
+  }, [lastMessageId]);
 
 
   // Listen for new messages
@@ -1021,6 +1033,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [personUuid, isFocused]);
 
   const hasMessages = !!messageIds?.length;
+
+  const isLoading =
+    messageIds === null ||
+    messageIds.length === 0 && !prospect && isAvailableUser;
 
   const isAtStart =
     messageIds !== null &&
@@ -1082,21 +1098,23 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           isOnline={isOnline}
           onPressDelete={onPressDelete}
         />
-        {messageIds === null &&
+        {isLoading &&
           <View style={{flexGrow: 1, justifyContent: 'center', alignItems: 'center'}}>
             <LogoActivityIndicator size="large" color={appTheme.brandColor} />
           </View>
         }
-        {messageIds !== null && personUuid &&
+        {!isLoading && personUuid &&
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
             onContentSizeChange={(_, contentHeight) => {
               const distanceToBottom = (
-                contentHeight - (
+                contentHeightRef.current - (
                   scrollOffsetRef.current + layoutMeasurementRef.current.height
                 )
               );
+
+              contentHeightRef.current = contentHeight;
 
               if (listRef.current && distanceToBottom < 100) {
                 listRef.current.scrollToEnd({ animated: true });
@@ -1122,15 +1140,21 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             {isAtStart && (prospect || isAvailableUser) &&
               <View style={hasMessages ? styles.smallStart : styles.start}>
                 {name && prospect &&
-                  <ConversationStart
-                    name={name}
-                    photoUuid={photoUuid ?? null}
-                    photoBlurhash={photoBlurhash ?? null}
-                    viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
-                    viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
-                    matchPercentage={prospect.match_percentage ?? null}
-                    hasMessages={hasMessages}
-                  />
+                  <Animated.View
+                    entering={FadeIn.duration(220)}
+                    needsOffscreenAlphaCompositing={true}
+                    style={styles.start}
+                  >
+                    <ConversationStart
+                      name={name}
+                      photoUuid={photoUuid ?? null}
+                      photoBlurhash={photoBlurhash ?? null}
+                      viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                      viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                      matchPercentage={prospect.match_percentage ?? null}
+                      hasMessages={hasMessages}
+                    />
+                  </Animated.View>
                 }
               </View>
             }

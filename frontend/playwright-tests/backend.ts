@@ -153,6 +153,28 @@ const bmp = ([r, g, b]: [number, number, number]): string => {
   return Buffer.concat([header, pixels]).toString('base64');
 };
 
+const wav = (seconds: number): string => {
+  const rate = 8000;
+  const samples = Buffer.from(
+    Array.from({ length: rate * seconds }, (_, i) => i % 20 < 10 ? 96 : 160));
+
+  const header = Buffer.alloc(44);
+  header.write('RIFF');
+  header.writeUInt32LE(36 + samples.length, 4);
+  header.write('WAVEfmt ', 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(samples.length, 40);
+
+  return Buffer.concat([header, samples]).toString('base64');
+};
+
 const createPerson = async (person: Person): Promise<Session> => {
   const { session_token } = await api<{ session_token: string }>(
     'POST', '/request-otp', undefined, { email: person.email, pending_club_name: CLUB });
@@ -243,7 +265,14 @@ const chat = async (
   return last;
 };
 
-const sendMessage = async (from: Session, to: Session, body: string) => {
+const recipientMamId = (senderMamId: string): string =>
+  senderMamId.slice(0, -1) + (parseInt(senderMamId.slice(-1), 32) ^ 1).toString(32).toUpperCase();
+
+const send = async (
+  from: Session,
+  to: Session,
+  content: { [key: string]: Json },
+): Promise<string> => {
   const id = crypto.randomUUID();
 
   const result = await chat(from, [{
@@ -253,12 +282,34 @@ const sendMessage = async (from: Session, to: Session, body: string) => {
       '@from': `${from.uuid}@duolicious.app`,
       '@to': `${to.uuid}@duolicious.app`,
       '@id': id,
-      body,
+      ...content,
     },
   }], (reply) => reply.includes(id));
 
-  if (!result.includes('duo_message_delivered')) {
+  const mamId = JSON.parse(result).duo_message_delivered?.['@mam_id'];
+
+  if (!mamId) {
     throw new Error(`Message from ${from.uuid} wasn't delivered: ${result}`);
+  }
+
+  return recipientMamId(mamId);
+};
+
+const sendMessage = (from: Session, to: Session, body: string) =>
+  send(from, to, { body });
+
+const sendVoiceMessage = (from: Session, to: Session) =>
+  send(from, to, { '@audio_base64': wav(1) });
+
+const sendReaction = async (from: Session, mamId: string, emoji: string) => {
+  const id = crypto.randomUUID();
+
+  const result = await chat(from, [{
+    duo_reaction: { '@id': id, '@mam_id': mamId, '@emoji': emoji },
+  }], (reply) => reply.includes(id));
+
+  if (!result.includes('duo_reaction_delivered')) {
+    throw new Error(`Reaction from ${from.uuid} wasn't delivered: ${result}`);
   }
 };
 
@@ -267,7 +318,7 @@ const markVisitorsChecked = (session: Session) => chat(session, [
   { duo_ping: null },
 ], (reply) => reply.includes('duo_pong'));
 
-export type { Seed };
+export type { Seed, Session };
 
 export {
   SEED_FILE,
@@ -282,6 +333,8 @@ export {
   markVisitorsChecked,
   readSeed,
   sendMessage,
+  sendReaction,
+  sendVoiceMessage,
   signIn,
   steadyTimeZone,
   viewer,

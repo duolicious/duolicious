@@ -1,4 +1,5 @@
 import {
+  ReactNode,
   useCallback,
   useEffect,
   useState,
@@ -6,8 +7,10 @@ import {
 import {
   Linking,
   Platform,
+  StyleProp,
   StyleSheet,
   View,
+  ViewStyle,
 } from 'react-native';
 import { DefaultText } from '../default-text';
 import { Image } from 'expo-image';
@@ -60,6 +63,7 @@ import { openVerification } from '../../navigation/open-verification';
 import { assertNever, formatCount } from '../../util/util';
 import { isGifUrl } from '../../util/gif';
 import { useAppTheme } from '../../app-theme/app-theme';
+import { noSelect } from '../../styles';
 import {
   ReactionChip,
   ReactionMenu,
@@ -78,8 +82,6 @@ const defaultTextColor = 'black';
 const defaultFontSize = 15;
 
 const avatarSize = 24;
-
-const avatarGap = 5;
 
 const isEmojiOnly = (str: string): boolean => {
   const emojiRegex = /^\p{Emoji_Presentation}+$/u;
@@ -105,6 +107,21 @@ const Avatar = ({ avatarUuid }: { avatarUuid: string }) => {
     />
   );
 };
+
+const UnderBubble = ({
+  hasAvatar,
+  style,
+  children,
+}: {
+  hasAvatar: boolean,
+  style?: StyleProp<ViewStyle>,
+  children: ReactNode,
+}) => (
+  <View style={[styles.avatarRow, styles.underBubble, style]}>
+    {hasAvatar && <View style={{ width: avatarSize }} />}
+    {children}
+  </View>
+);
 
 const FormattedQuoteBlock = ({
   block,
@@ -636,10 +653,11 @@ const ChatMessage = ({
           width: '100%',
           alignItems: fromCurrentUser ? 'flex-end' : 'flex-start',
           zIndex: isHovering ? 1 : 0,
+          ...(canLongPress ? noSelect : {}),
         }}
         /* @ts-ignore */
         onContextMenu={
-          canReact && isMobile() && Platform.OS === 'web'
+          canLongPress && Platform.OS === 'web'
             ? (e: any) => e.preventDefault() // eslint-disable-line @typescript-eslint/no-explicit-any
             : undefined
         }
@@ -661,16 +679,8 @@ const ChatMessage = ({
           <Animated.View
             ref={reactionAnchorRef}
             style={[
-              {
-                flexDirection: 'row',
-                gap: avatarGap,
-                alignItems: 'flex-end',
-                ...(doRenderUrlAsImage ? {
-                  width: '66%',
-                }: {
-                  maxWidth: '80%',
-                })
-              },
+              styles.avatarRow,
+              doRenderUrlAsImage ? { width: '66%' } : { maxWidth: '80%' },
               animatedContainerStyle,
               gestureStyle
             ]}
@@ -715,32 +725,31 @@ const ChatMessage = ({
                   />
                 }
                 {!doRenderUrlAsImage && !isMobile() &&
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      right: 0,
-                      height: 32,
-                      width: 32,
-                      opacity: isHovering ? 1 : 0,
-                      borderBottomLeftRadius: 10,
-                      backgroundColor,
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                    }}
-                    /* @ts-ignore */
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setQuoteToThisSpeechBubble();
-                    }}
-                  >
-                    <FontAwesomeIcon
-                      icon={faReply}
-                      size={20}
-                      color={textColor}
-                    />
-                  </View>
+                  <GestureDetector gesture={Gesture.Tap()}>
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        right: 0,
+                        height: 32,
+                        width: 32,
+                        opacity: isHovering ? 1 : 0,
+                        borderBottomLeftRadius: 10,
+                        backgroundColor,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                      }}
+                      /* @ts-ignore */
+                      onClick={setQuoteToThisSpeechBubble}
+                    >
+                      <FontAwesomeIcon
+                        icon={faReply}
+                        size={20}
+                        color={textColor}
+                      />
+                    </View>
+                  </GestureDetector>
                 }
               </View>
             }
@@ -756,17 +765,16 @@ const ChatMessage = ({
         </GestureDetector>
       </View>
       {reaction &&
-        <ReactionChip
-          emoji={reaction.emoji}
-          onPress={reaction.reactionFrom === 'self' ? clearOwnReaction : undefined}
-          style={{
-            // Tuck the chip into the bubble’s bottom edge, clear of the avatar
-            alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
-            marginTop: -8,
-            marginLeft: shownAvatarUuid ? avatarSize + avatarGap : 0,
-            zIndex: 2,
-          }}
-        />
+        <UnderBubble
+          hasAvatar={!!shownAvatarUuid}
+          // Tuck the chip into the bubble’s bottom edge
+          style={{ marginTop: -8, zIndex: 2 }}
+        >
+          <ReactionChip
+            emoji={reaction.emoji}
+            onPress={reaction.reactionFrom === 'self' ? clearOwnReaction : undefined}
+          />
+        </UnderBubble>
       }
       {hasReceipt &&
         <MessageReceipt
@@ -777,21 +785,23 @@ const ChatMessage = ({
         />
       }
       {!hasReceipt && isTimestampShown && isDelivered &&
-        <DefaultText
-          selectable={true}
-          style={{
-            fontSize: appTheme.timestampFontSize,
-            alignSelf: fromCurrentUser ? 'flex-end' : 'flex-start',
-            color: appTheme.hintColor,
-          }}
-        >
-          <ReceiptText
-            content={{
-              kind: 'delivered',
-              timestamp: message.message.timestamp,
+        <UnderBubble hasAvatar={!!shownAvatarUuid}>
+          <DefaultText
+            selectable={true}
+            style={{
+              fontSize: appTheme.timestampFontSize,
+              color: appTheme.hintColor,
+              flexShrink: 1,
             }}
-          />
-        </DefaultText>
+          >
+            <ReceiptText
+              content={{
+                kind: 'delivered',
+                timestamp: message.message.timestamp,
+              }}
+            />
+          </DefaultText>
+        </UnderBubble>
       }
       <MessageStatusComponent
         name={name}
@@ -881,14 +891,7 @@ const TypingIndicator = ({
 
   return (
     <Animated.View style={[styles.typingIndicatorContainer, animatedContainerStyle]}>
-      <View
-        style={{
-          flexDirection: 'row',
-          gap: avatarGap,
-          alignItems: 'flex-end',
-          maxWidth: '80%',
-        }}
-      >
+      <View style={[styles.avatarRow, { maxWidth: '80%' }]}>
         {avatarUuid &&
           <Avatar avatarUuid={avatarUuid} />
         }
@@ -926,6 +929,14 @@ const TypingIndicator = ({
 };
 
 const styles = StyleSheet.create({
+  avatarRow: {
+    flexDirection: 'row',
+    gap: 5,
+    alignItems: 'flex-end',
+  },
+  underBubble: {
+    pointerEvents: 'box-none',
+  },
   typingIndicatorContainer: {
     paddingLeft: 10,
     paddingRight: 10,

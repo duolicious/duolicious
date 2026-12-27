@@ -16,5 +16,6 @@ export default defineConfig({
   projects: [
     { name: 'clock', testMatch: 'emulator-clock.setup.ts' },
     { name: 'screenshots', testMatch: 'compare-screenshots.ts' },
+    { name: 'gesture-chat', testMatch: 'gesture-chat.setup.ts' },
   ],
 });

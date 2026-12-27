@@ -1,19 +1,48 @@
 import {
   act,
+  delayProspect,
   messages,
   mockChat,
   open,
   receive,
+  root,
   scrollToTop,
   setUpEachTest,
   text,
 } from './test-harness';
+import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 
 setUpEachTest();
 
 const hasSmallStart = () => /You and Kai.*80% match/.test(text());
 
 const hasLargeStart = () => text().includes('This is the start');
+
+const hasSpinner = () => root().findAllByType(LogoActivityIndicator).length > 0;
+
+test('an empty chat has a spinner until its start loads', async () => {
+  mockChat.history.kai = [];
+  const respond = delayProspect();
+  await open();
+
+  expect([hasSpinner(), hasLargeStart()]).toEqual([true, false]);
+
+  await act(async () => respond());
+
+  expect([hasSpinner(), hasLargeStart()]).toEqual([false, true]);
+});
+
+test('messages show before the start loads', async () => {
+  const respond = delayProspect();
+  await open();
+
+  expect(messages()).toEqual(['m1', 'm2']);
+  expect([hasSpinner(), hasSmallStart()]).toEqual([false, false]);
+
+  await act(async () => respond());
+
+  expect(hasSmallStart()).toBe(true);
+});
 
 test('an empty chat has the large start until the first message', async () => {
   mockChat.history.kai = [];
