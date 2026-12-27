@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from service.api.chat.chatutil import REDIS_WORKER_CLIENT
 from service.api.chat.online import redis_publish_online
 from service.api.duoaudio import (
@@ -431,11 +432,12 @@ def _str_value(value: object, field_name: str) -> str:
     return value
 
 
-async def get_profile_info(s: t.SessionInfo) -> object:
+async def get_profile_info(s: t.SessionInfo) -> r.ProfileInfo:
     params = dict(person_id=s.person_id)
 
     async with api_tx('READ COMMITTED') as tx:
-        return (await tx.require_one(Q_GET_PROFILE_INFO, params))['j']
+        row = await tx.require_one(Q_GET_PROFILE_INFO, params)
+        return r.ProfileInfo(**row['j'])
 
 async def delete_profile_info(req: t.DeleteProfileInfo, s: t.SessionInfo) -> None:
     files_params = [
@@ -482,7 +484,9 @@ async def _patch_profile_info_about(
         await tx.execute(Q_PATCH_ABOUT, update_params)
 
 
-async def _patch_photo(person_id: int, base64_file: t.Base64File) -> object:
+async def _patch_photo(
+        person_id: int,
+        base64_file: t.Base64File) -> tuple[str, int] | None:
     await load_image(base64_file)
 
     crop_size = CropSize(
@@ -526,7 +530,8 @@ async def _patch_photo(person_id: int, base64_file: t.Base64File) -> object:
 
 
 async def _patch_audio(
-        person_id: int, base64_audio_file: t.Base64AudioFile) -> object:
+        person_id: int,
+        base64_audio_file: t.Base64AudioFile) -> tuple[str, int] | None:
     transcoded = await asyncio.to_thread(
         transcode_and_trim_audio_from_bytes, base64_audio_file.bytes)
 
@@ -589,7 +594,9 @@ async def _patch_photo_assignments(
         await tx.execute(q2, params)
 
 
-async def _patch_name(person_id: int, field_value: object) -> object:
+async def _patch_name(
+        person_id: int,
+        field_value: object) -> r.UrlSlug | tuple[str, int]:
     if not await _has_gold(person_id=person_id):
         return 'Requires gold', 403
 
@@ -603,7 +610,10 @@ async def _patch_name(person_id: int, field_value: object) -> object:
         return await assign_url_slug(tx, person_id)
 
 
-async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> object:
+async def patch_profile_info(
+    req: t.PatchProfileInfo,
+    s: t.SessionInfo,
+) -> r.UrlSlug | tuple[str, int] | None:
     if not s.person_id:
         return 'Not authorized', 400
 

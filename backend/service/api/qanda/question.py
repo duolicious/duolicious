@@ -1,6 +1,7 @@
 import os
 from serviceshared.database import api_tx
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from questions.archetypeise_questions import load_questions
 from typing import List
 import json
@@ -206,40 +207,46 @@ async def init_db() -> None:
                 """
             )
 
-async def get_next_questions(s: t.SessionInfo, n: str, o: str) -> object:
+async def get_next_questions(
+    s: t.SessionInfo,
+    n: int,
+    o: int,
+) -> list[r.Question]:
     params = dict(
         person_id=s.person_id,
-        n=int(n),
-        o=int(o),
+        n=n,
+        o=o,
     )
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_GET_NEXT_QUESTIONS, params)
-        return await row_tx.fetchall()
+        return [r.Question(**row) for row in await row_tx.fetchall()]
 
-async def get_public_next_questions(n: str, o: str) -> object:
+async def get_public_next_questions(n: int, o: int) -> list[r.Question]:
     params = dict(
-        n=int(n),
-        o=int(o),
+        n=n,
+        o=o,
     )
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_GET_PUBLIC_NEXT_QUESTIONS, params)
-        return await row_tx.fetchall()
+        return [r.Question(**row) for row in await row_tx.fetchall()]
 
 async def get_search_filter_questions(
     s: t.SessionInfo,
     q: str,
-    n: str,
-    o: str,
-) -> object:
+    n: int,
+    o: int,
+) -> list[r.SearchFilterQuestion]:
     params = dict(
         person_id=s.person_id,
         q=q,
-        n=int(n),
-        o=int(o),
+        n=n,
+        o=o,
     )
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_GET_SEARCH_FILTER_QUESTIONS, params)
-        return await row_tx.fetchall()
+        return [
+            r.SearchFilterQuestion(**row)
+            for row in await row_tx.fetchall()]
