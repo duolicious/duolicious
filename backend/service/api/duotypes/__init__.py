@@ -10,6 +10,7 @@ from typing import (
 )
 from collections.abc import MutableMapping
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -36,6 +37,7 @@ import io
 import base64
 import binascii
 import hashlib
+import unicodedata
 from service.api.duoaudio import decode_base64_audio
 import traceback
 from serviceshared.antiabuse.antirude import profile
@@ -72,6 +74,25 @@ LookingFor: TypeAlias = Literal[
     'Long-term dating',
     'Marriage',
     'Something casual',
+]
+
+MAX_HIDDEN_WORDS = 200
+MAX_HIDDEN_WORD_LEN = 100
+
+
+def _validate_hidden_word(word: str) -> str:
+    if '\0' in word:
+        raise ValueError('Hidden word must not contain null characters')
+    if len(unicodedata.normalize('NFKC', word)) > MAX_HIDDEN_WORD_LEN:
+        raise ValueError('Hidden word is too long')
+    return word
+
+
+HiddenWord = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=MAX_HIDDEN_WORD_LEN),
+    AfterValidator(_validate_hidden_word),
 ]
 
 CLUB_PATTERN = r"""^[a-zA-Z0-9/#'":_-]+( [a-zA-Z0-9/#'":_-]+)*$"""
@@ -638,6 +659,9 @@ class PatchProfileInfo(BaseModel):
     intros: str | None = None
     visitors: str | None = None
     hide_rude_intros: Literal['Yes', 'No'] | None = None
+    add_hidden_words: List[HiddenWord] | None = Field(
+        default=None, min_length=1, max_length=MAX_HIDDEN_WORDS)
+    remove_hidden_word: HiddenWord | None = None
     verification_level: str | None = None
     show_my_location: Literal[
         'Yes',

@@ -43,12 +43,12 @@ crudeuuid=$(get_uuid 'crude@example.com')
 recipientuuid=$(get_uuid 'recipient@example.com')
 
 # The recipient's view of its conversation with the given person, from the
-# latest live inbox entry, as "location|hidden|last_message_read".
+# latest live inbox entry, as "location|hidden word, or hidden|last_message_read".
 entry_fields () {
   local received=$1
   jq -sr '
     [.[] | .duo_inbox_entry | select(. != null)][-1]
-    | "\(.location)|\(.hidden)|\(.last_message_read)"
+    | "\(.location)|\(.hidden_word // .hidden)|\(.last_message_read)"
   ' <<< "$received"
 }
 
@@ -65,7 +65,7 @@ snapshot_fields () {
     [.[] | .duo_inbox | select(. != null)][0]
     | .conversations[]
     | select(.person_uuid == "'"$personUuid"'")
-    | "\(.location)|\(.hidden)|\(.last_message_read)"
+    | "\(.location)|\(.hidden_word // .hidden)|\(.last_message_read)"
   '
 }
 
@@ -162,14 +162,14 @@ inbox_settings () {
 send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
 
 [[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|true|true" ]]
-[[ "$(inbox_settings)" == '{"hide_rude_intros":true}' ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":true,"hidden_words":[]}' ]]
 
 assume_role recipient
 jc PATCH /profile-info -d '{ "hide_rude_intros": "Never" }' && exit 1
 jc PATCH /profile-info -d '{ "hide_rude_intros": "No" }'
 
 [[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|false|true" ]]
-[[ "$(inbox_settings)" == '{"hide_rude_intros":false}' ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":false,"hidden_words":[]}' ]]
 
 
 
@@ -197,3 +197,65 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "intros|true|true" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]
+
+
+
+echo "Hidden words are saved with the newest first, up to a limit"
+
+too_long=$(printf 'a%.0s' {1..101})
+too_long_normalized=$(printf 'ﷺ%.0s' {1..6})
+
+jc PATCH /profile-info -d '{ "add_hidden_words": [] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": [" "] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long"'"] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long_normalized"'"] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["tele\u0000gram"] }' && exit 1
+
+jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(199) | "word \(.)"] }')"
+jc PATCH /profile-info -d '{ "add_hidden_words": ["telegram", "word 1"] }'
+jc PATCH /profile-info -d '{ "add_hidden_words": ["snapchat", " telegram "] }'
+jc PATCH /profile-info -d '{ "remove_hidden_word": "word 1" }'
+
+[[ "$(q "select concat_ws(', ', cardinality(hidden_words), hidden_words[1],
+                          hidden_words[2], hidden_words[3], hidden_words[199])
+         from person where uuid = '${recipientuuid}'")" \
+  == "199, snapchat, telegram, word 0, word 197" ]]
+
+
+
+echo "An intro with a hidden word arrives hidden, with no push"
+
+send_message_as polite "$politeuuid" "$recipientuuid" "Are you on Telegram? I like it there"
+
+received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
+[[ "$(entry_fields "$received")" == "intros|telegram|true" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
+[[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]
+
+
+
+echo "Once the word is removed, the intro is back and unread"
+
+jc PATCH /profile-info -d '{ "remove_hidden_word": "telegram" }'
+
+[[ "$(snapshot_fields recipient "$politeuuid")" == "intros|false|false" ]]
+
+
+
+echo "An intro without a hidden word sends a push"
+
+send_message_as polite "$politeuuid" "$recipientuuid" "Or we can keep talking here instead"
+
+[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+[[ "$(message_checks_for "$recipientuuid")" -eq 1 ]]
+
+
+
+echo "Hidden words don't hide or silence chats"
+
+send_message_as recipient "$recipientuuid" "$politeuuid" "same here actually"
+send_message_as polite "$politeuuid" "$recipientuuid" "so snapchat is out then"
+
+received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
+[[ "$(entry_fields "$received")" == "chats|false|false" ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 6 ]]

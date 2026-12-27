@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from serviceshared.batcher import Batcher
@@ -18,6 +19,7 @@ from service.api.chat.chatutil import (
     format_timestamp,
     redis_publish_many,
 )
+from service.api.chat.hiddenwords import find_hidden_word
 from service.api.chatprotocol.message import (
     gif_aware_body,
 )
@@ -444,7 +446,8 @@ AND
 
 Q_INBOX_SETTINGS = """
 SELECT
-    hide_rude_intros
+    hide_rude_intros,
+    hidden_words
 FROM
     person
 WHERE
@@ -523,7 +526,10 @@ async def fetch_inbox_flag(
 
 
 def _settings_from_row(row: Row) -> InboxSettings:
-    return InboxSettings(hide_rude_intros=row['hide_rude_intros'])
+    return InboxSettings(
+        hide_rude_intros=row['hide_rude_intros'],
+        hidden_words=row['hidden_words'],
+    )
 
 
 async def fetch_inbox_settings(username: str) -> InboxSettings:
@@ -539,7 +545,17 @@ def _conversation_from_row(
     row: Row,
     settings: InboxSettings,
 ) -> InboxConversation:
-    hidden = row['hidden'] and settings['hide_rude_intros']
+    last_message = _composed_body(
+        row['last_message'], row['reaction'], row['reaction_body'])
+
+    is_hidden_as_rude = row['hidden'] and settings['hide_rude_intros']
+
+    hidden_word = (
+        find_hidden_word(last_message, settings['hidden_words'])
+        if row['location'] == 'intros' and not is_hidden_as_rude
+        else None)
+
+    hidden = is_hidden_as_rude or hidden_word is not None
 
     return InboxConversation(
         person_uuid=row['person_uuid'],
@@ -553,10 +569,10 @@ def _conversation_from_row(
         is_available=row['is_available'],
         location=row['location'],
         hidden=hidden,
+        hidden_word=hidden_word,
         intro_score=row['intro_score'],
         matches_search_filters=row['matches_search_filters'],
-        last_message=_composed_body(
-            row['last_message'], row['reaction'], row['reaction_body']),
+        last_message=last_message,
         last_message_read=hidden or row['last_message_read'],
         # The query returns raw microseconds; formatting here (rather than via
         # `to_char` in SQL) keeps the per-row timestamp work off the shared DB.
@@ -624,7 +640,8 @@ async def _fetch_inbox(
     settings = _settings_from_row(prefs)
 
     return InboxSnapshotPayload(
-        conversations=[_conversation_from_row(row, settings) for row in rows],
+        conversations=await asyncio.to_thread(
+            lambda: [_conversation_from_row(row, settings) for row in rows]),
         settings=settings,
     )
 

@@ -13,4 +13,5 @@
 -- from this file: init-api.sql already carries the change for fresh databases.
 
 ALTER TABLE person
-    ADD COLUMN IF NOT EXISTS hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE;
+    ADD COLUMN IF NOT EXISTS hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS hidden_words TEXT[] NOT NULL DEFAULT '{}';
