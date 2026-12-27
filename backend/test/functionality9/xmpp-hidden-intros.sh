@@ -153,24 +153,23 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 
 
 
-echo "Turning the rude intro filter off reaches the clients that are open"
+echo "Turning the rude intro filter off brings rude intros back"
 
 inbox_settings () {
-  jq -sc '[.[] | .duo_inbox.settings, .duo_inbox_settings | select(. != null)]'
+  query_inbox_snapshot recipient | jq -c '.duo_inbox.settings | select(.)'
 }
 
-[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
-  == '[{"hide_rude_intros":true}]' ]]
+send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
+
+[[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|true|true" ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":true}' ]]
 
 assume_role recipient
 jc PATCH /profile-info -d '{ "hide_rude_intros": "Never" }' && exit 1
 jc PATCH /profile-info -d '{ "hide_rude_intros": "No" }'
-sleep 0.5
 
-[[ "$(curl -sX GET "http://localhost:3001/pop?id=recipient" | inbox_settings)" \
-  == '[{"hide_rude_intros":false}]' ]]
-[[ "$(query_inbox_snapshot recipient | inbox_settings)" \
-  == '[{"hide_rude_intros":false}]' ]]
+[[ "$(snapshot_fields recipient "$crudeuuid")" == "intros|false|true" ]]
+[[ "$(inbox_settings)" == '{"hide_rude_intros":false}' ]]
 
 
 
@@ -178,18 +177,12 @@ echo "With the filter off, a rude intro is unread and sends a push"
 
 q "delete from notification_due"
 
-send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are perfect"
+send_message_as crude "$crudeuuid" "$recipientuuid" "ur tiddies are so big"
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
-[[ "$(entry_fields "$received")" == "intros|true|false" ]]
+[[ "$(entry_fields "$received")" == "intros|false|false" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 1 ]]
-
-send_message_as crude "$crudeuuid" "$recipientuuid" "what are you up to this weekend then"
-
-received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
-[[ "$(entry_fields "$received")" == "intros|true|false" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
 
 
 
@@ -202,5 +195,5 @@ send_message_as crude "$crudeuuid" "$recipientuuid" "guess you do not want to ta
 
 received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "intros|true|true" ]]
-[[ "$(count_pushes_to 'recipient-token')" -eq 5 ]]
+[[ "$(count_pushes_to 'recipient-token')" -eq 4 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]

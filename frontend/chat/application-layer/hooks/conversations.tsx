@@ -5,8 +5,10 @@ import { japi } from '../../../api/api';
 import { reportMemberExposure } from '../../../api/experiments';
 import { inboxSettingsQueue } from '../../../api/queue';
 import { notifyErrorToast } from '../../../components/toast';
+import { isInboxStale, markInboxStale } from '../../../events/stale-inbox';
 import { EV_CHAT_WS_RECEIVE } from '../../websocket-layer';
 import { Inbox, Conversation, getInbox } from '../index';
+import { refreshStaleInbox } from './inbox-refresh';
 import {
   lastEvent,
   listen,
@@ -20,11 +22,6 @@ import {
   inboxOrder,
   inboxSection,
 } from '../../../kv-storage/inbox';
-import {
-  HidingSettings,
-  defaultHidingSettings,
-  isHiddenIntro,
-} from '../hidden-intros';
 import * as _ from 'lodash';
 
 
@@ -152,17 +149,14 @@ const reportIntroTestExposure = (
 const getSectionConversations = (
   inbox: Inbox | null,
   section: Section,
-  settings: HidingSettings,
 ): Conversation[] => {
   if (!inbox) return [];
 
-  const isHidden = (c: Conversation) => isHiddenIntro(c, settings);
-
   switch (section) {
-    case 'intros':  return inbox.intros.conversations.filter((c) => !isHidden(c));
+    case 'intros':  return inbox.intros.conversations.filter((c) => !c.hidden);
     case 'chats':   return inbox.chats.conversations;
     case 'archive': return inbox.archive.conversations;
-    case 'hidden':  return inbox.intros.conversations.filter(isHidden);
+    case 'hidden':  return inbox.intros.conversations.filter((c) => c.hidden);
     default:        return [];
   }
 };
@@ -221,13 +215,12 @@ const computeConversationIds = (
   section: Section,
   sortBy: InboxOrder,
   applySearchFilters: boolean,
-  settings: HidingSettings,
 ): ConversationIds | null => {
   if (inbox === null) {
     return null;
   }
 
-  const conversations = getSectionConversations(inbox, section, settings);
+  const conversations = getSectionConversations(inbox, section);
   const sorted = sortConversations(
     conversations, section, sortBy, applySearchFilters);
 
@@ -244,16 +237,15 @@ const computeConversationIds = (
   };
 };
 
-type DeviceSettings = {
+type InboxSettings = {
   sectionIndex: number
   sortBy: InboxOrder | null
   showArchive: boolean
   showHidden: boolean
   applySearchFilters: boolean
   showSearchFilters: boolean
+  hideRudeIntros: boolean
 };
-
-type InboxSettings = DeviceSettings & HidingSettings;
 
 const EV_INBOX_SETTINGS = 'inbox-settings';
 
@@ -264,62 +256,42 @@ const defaultInboxSettings: InboxSettings = {
   showHidden: false,
   applySearchFilters: false,
   showSearchFilters: false,
-  ...defaultHidingSettings,
+  hideRudeIntros: true,
 };
 
 const getInboxSettings = (): InboxSettings =>
   lastEvent<InboxSettings>(EV_INBOX_SETTINGS) ?? defaultInboxSettings;
 
-const updateInboxSettings = (patch: Partial<InboxSettings>) => {
-  const settings = { ...getInboxSettings(), ...patch };
+const updateInboxSettings = (patch: Partial<InboxSettings>) =>
+  notify<InboxSettings>(EV_INBOX_SETTINGS, { ...getInboxSettings(), ...patch });
 
-  if (!_.isEqual(settings, getInboxSettings())) {
-    notify<InboxSettings>(EV_INBOX_SETTINGS, settings);
+listen(EV_CHAT_WS_RECEIVE, (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const settings = doc?.duo_inbox?.settings;
+
+  if (settings && !isInboxStale()) {
+    updateInboxSettings({ hideRudeIntros: settings.hide_rude_intros });
   }
-};
+});
 
-type Change = (settings: HidingSettings) => HidingSettings;
-
-let savedSettings = defaultHidingSettings;
-let unsavedChanges: Change[] = [];
-
-const applyUnsavedChanges = () => updateInboxSettings(
-  unsavedChanges.reduce((settings, change) => change(settings), savedSettings));
-
-const onReceiveInboxSettings = (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-  if (!doc?.duo_inbox && !doc?.duo_inbox_settings) return;
-
-  const settings = doc.duo_inbox_settings ?? doc.duo_inbox.settings;
-
-  savedSettings = {
-    hideRudeIntros: settings?.hide_rude_intros ?? true,
-  };
-  applyUnsavedChanges();
-};
-
-listen(EV_CHAT_WS_RECEIVE, onReceiveInboxSettings);
-
-const saveChange = async (change: Change, patch: Record<string, string>) => {
-  unsavedChanges = [...unsavedChanges, change];
-  applyUnsavedChanges();
+const saveInboxSetting = async (
+  setting: Partial<InboxSettings>,
+  patch: Record<string, string>,
+) => {
+  updateInboxSettings(setting);
+  markInboxStale();
 
   const { ok } = await inboxSettingsQueue.addTask(
     () => japi('patch', '/profile-info', patch));
 
-  if (ok) {
-    savedSettings = change(savedSettings);
-  } else {
-    notifyErrorToast('Couldn’t save your filters. Try again later.');
-  }
-
-  unsavedChanges = _.without(unsavedChanges, change);
-  applyUnsavedChanges();
+  if (!ok) notifyErrorToast('Couldn’t save your filters. Try again later.');
 };
 
-const setHideRudeIntros = (hideRudeIntros: boolean) => saveChange(
-  (settings) => ({ ...settings, hideRudeIntros }),
-  { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' },
-);
+const setHideRudeIntros = (hideRudeIntros: boolean) => {
+  saveInboxSetting(
+    { hideRudeIntros },
+    { hide_rude_intros: hideRudeIntros ? 'Yes' : 'No' });
+  refreshStaleInbox();
+};
 
 let hasLoadedInboxSettings = false;
 
@@ -342,12 +314,10 @@ const loadInboxSettings = async () => {
 
 const resetInboxSettings = () => {
   hasLoadedInboxSettings = false;
-  savedSettings = defaultHidingSettings;
-  unsavedChanges = [];
   notify<InboxSettings>(EV_INBOX_SETTINGS, defaultInboxSettings);
 };
 
-const setInboxSettings = (patch: Partial<DeviceSettings>) => {
+const setInboxSettings = (patch: Partial<InboxSettings>) => {
   updateInboxSettings(patch);
   if (patch.sectionIndex !== undefined) inboxSection(patch.sectionIndex);
   if (patch.sortBy) inboxOrder(patch.sortBy);
@@ -361,13 +331,6 @@ const useInboxSettings = (): InboxSettings => {
 
   return useDerivedEvent(EV_INBOX_SETTINGS, getInboxSettings, []);
 };
-
-const useIsHiddenIntro = (conversation: Conversation | null): boolean =>
-  useDerivedEvent(
-    EV_INBOX_SETTINGS,
-    () => !!conversation && isHiddenIntro(conversation, getInboxSettings()),
-    [conversation],
-  );
 
 type ConversationsState = InboxSettings & {
   sortOptions: SortOption[]
@@ -391,8 +354,7 @@ const withComputedConversations = (
     inbox,
     section,
     sortOptions[sortByIndex].order,
-    settings.applySearchFilters,
-    settings);
+    settings.applySearchFilters);
 
   return {
     ...settings,
@@ -400,7 +362,7 @@ const withComputedConversations = (
     sortByIndex,
     conversations: computed?.ids ?? null,
     numIntrosWithinFilters: computed?.numIntrosWithinFilters ?? null,
-    numHidden: getSectionConversations(inbox, 'hidden', settings).length,
+    numHidden: getSectionConversations(inbox, 'hidden').length,
   };
 };
 
@@ -432,7 +394,6 @@ const useConversations = (): ConversationsState => {
 };
 
 export {
-  EV_INBOX_SETTINGS,
   MIN_INTROS_TO_APPLY_SEARCH_FILTERS,
   computeConversationIds,
   getInboxSettings,
@@ -444,5 +405,4 @@ export {
   sortConversations,
   useConversations,
   useInboxSettings,
-  useIsHiddenIntro,
 };

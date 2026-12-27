@@ -46,7 +46,6 @@ import {
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message'
 import { useConversation } from '../../chat/application-layer/hooks/conversation';
-import { useIsHiddenIntro } from '../../chat/application-layer/hooks/conversations';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
 import {
   IMAGES_URL,
@@ -486,8 +485,7 @@ const useOfferNotificationsOnReceivedMessage = (
 ) => {
   const isFocused = useIsFocused();
   const conversation = useConversation(personUuid ?? '');
-  const isHidden = useIsHiddenIntro(conversation);
-  const name = conversation && !isHidden ? conversation.name : null;
+  const name = conversation && !conversation.hidden ? conversation.name : null;
 
   const hasReceivedMessage = (messageIds ?? []).some((id) => {
     const message = getMessage(id)?.message;

@@ -1,18 +1,30 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { beforeEach, expect, jest, test } from '@jest/globals';
 import { notify } from '../../../events/events';
+import { markInboxStale } from '../../../events/stale-inbox';
+import { setActiveConversation } from '../../conversation-priority';
 import {
   getInboxSettings,
   resetInboxSettings,
   setHideRudeIntros,
 } from './conversations';
+import { refreshStaleInbox } from './inbox-refresh';
 
-type Response = { ok: boolean };
-
-const mockJapi = jest.fn<(...args: unknown[]) => Promise<Response>>();
+const mockRequests: unknown[] = [];
 const mockToast = jest.fn();
 
+let mockIsSaved: boolean;
+let mockSettings: { hide_rude_intros: boolean };
+
+const mockReceiveInbox = () => notify('chat-ws-receive', {
+  duo_inbox: { conversations: [], settings: mockSettings },
+});
+
 jest.mock('../../../api/api', () => ({
-  japi: (...args: unknown[]) => mockJapi(...args),
+  japi: async (_method: string, _endpoint: string, body: unknown) => {
+    await new Promise((resolve) => setTimeout(resolve));
+    mockRequests.push(body);
+    return { ok: mockIsSaved };
+  },
 }));
 jest.mock('../../../components/toast', () => ({
   notifyErrorToast: (message: string) => mockToast(message),
@@ -25,98 +37,44 @@ jest.mock('../../websocket-layer', () => ({
   EV_CHAT_WS_OPEN: 'chat-ws-open',
   EV_CHAT_WS_RECEIVE: 'chat-ws-receive',
   EV_CHAT_WS_SEND_CLOSE: 'chat-ws-send-close',
-  send: jest.fn(),
+  send: async () => {
+    mockRequests.push('inbox');
+    mockReceiveInbox();
+    return [];
+  },
 }));
 
-const receiveInbox = (settings?: { hide_rude_intros: boolean }) =>
-  notify('chat-ws-receive', { duo_inbox: { conversations: [], settings } });
+beforeEach(() => {
+  setActiveConversation(null);
+  notify('chat-is-online', true);
+  resetInboxSettings();
+  mockRequests.length = 0;
+  mockIsSaved = true;
+  mockSettings = { hide_rude_intros: true };
+  mockReceiveInbox();
+});
 
-const receiveSettings = (settings: { hide_rude_intros: boolean }) =>
-  notify('chat-ws-receive', { duo_inbox_settings: settings });
+test('an out-of-date inbox doesn’t change the settings', async () => {
+  mockSettings.hide_rude_intros = false;
+  markInboxStale();
+  mockReceiveInbox();
 
-const hidesRudeIntros = () => getInboxSettings().hideRudeIntros;
+  expect(getInboxSettings().hideRudeIntros).toBe(true);
 
-const holdResponse = () => {
-  let respond: (response: Response) => void = () => undefined;
+  await refreshStaleInbox();
 
-  mockJapi.mockReturnValueOnce(
-    new Promise((resolve) => { respond = resolve; }));
+  expect(getInboxSettings().hideRudeIntros).toBe(false);
+});
 
-  return (response: Response) => respond(response);
-};
+test('a setting that can’t be saved goes back when the inbox reloads', async () => {
+  mockIsSaved = false;
+  setHideRudeIntros(false);
 
-describe('hiding rude intros', () => {
-  beforeEach(() => {
-    resetInboxSettings();
-    mockJapi.mockReset();
-    mockJapi.mockResolvedValue({ ok: true });
-    mockToast.mockReset();
-  });
+  expect(getInboxSettings().hideRudeIntros).toBe(false);
 
-  test('is on until the inbox says otherwise', () => {
-    expect(hidesRudeIntros()).toBe(true);
+  await refreshStaleInbox();
 
-    receiveInbox({ hide_rude_intros: false });
-
-    expect(hidesRudeIntros()).toBe(false);
-  });
-
-  test('is on when the server doesn’t have the setting', () => {
-    receiveInbox({ hide_rude_intros: false });
-    receiveInbox();
-
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('follows changes made on another device', () => {
-    receiveSettings({ hide_rude_intros: false });
-    expect(hidesRudeIntros()).toBe(false);
-
-    receiveSettings({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('changes at once and is saved on the server', async () => {
-    const saving = setHideRudeIntros(false);
-
-    expect(hidesRudeIntros()).toBe(false);
-
-    await saving;
-
-    expect(hidesRudeIntros()).toBe(false);
-    expect(mockJapi.mock.calls).toEqual([
-      ['patch', '/profile-info', { hide_rude_intros: 'No' }],
-    ]);
-  });
-
-  test('keeps a change while it’s being saved', async () => {
-    const respond = holdResponse();
-    const saving = setHideRudeIntros(false);
-
-    receiveInbox({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(false);
-
-    respond({ ok: true });
-    await saving;
-    expect(hidesRudeIntros()).toBe(false);
-
-    receiveSettings({ hide_rude_intros: true });
-    expect(hidesRudeIntros()).toBe(true);
-  });
-
-  test('goes back to what the server last said when it can’t be saved', async () => {
-    receiveInbox({ hide_rude_intros: false });
-
-    const respond = holdResponse();
-    const saving = setHideRudeIntros(true);
-    expect(hidesRudeIntros()).toBe(true);
-
-    respond({ ok: false });
-    await saving;
-
-    expect(hidesRudeIntros()).toBe(false);
-    expect(mockToast.mock.calls).toEqual([
-      ['Couldn’t save your filters. Try again later.'],
-    ]);
-  });
+  expect(getInboxSettings().hideRudeIntros).toBe(true);
+  expect(mockRequests).toEqual([{ hide_rude_intros: 'No' }, 'inbox']);
+  expect(mockToast).toHaveBeenCalledTimes(1);
 });

@@ -29,8 +29,6 @@ from service.api.chatprotocol.outbound import (
     AuthSuccess,
     InboxConversation,
     InboxEntry,
-    InboxSettings,
-    InboxSettingsUpdate,
     InboxSnapshot,
     InboxSnapshotPayload,
     IncomingChat,
@@ -93,12 +91,9 @@ _INBOX_CONVERSATION: InboxConversation = {
     'last_message_read': False,
     'last_message_timestamp': '2020-01-01T00:00:00.000000Z',
 }
-_INBOX_SETTINGS: InboxSettings = {
-    'hide_rude_intros': True,
-}
 _INBOX_PAYLOAD: InboxSnapshotPayload = {
     'conversations': [_INBOX_CONVERSATION],
-    'settings': _INBOX_SETTINGS,
+    'settings': {'hide_rude_intros': True},
 }
 
 # One representative instance of every outbound stanza.
@@ -156,7 +151,6 @@ OUTBOUND_SAMPLES = [
         reaction='\U0001f44d', reaction_from='self'),
     MamFin(viewer_username=U1, query_id='7'),
     InboxSnapshot(payload=_INBOX_PAYLOAD),
-    InboxSettingsUpdate(payload=_INBOX_SETTINGS),
     InboxEntry(payload=_INBOX_CONVERSATION),
     AuthSuccess(),
     AuthFailure(),

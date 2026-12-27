@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { Text } from 'react-native';
-import { HiddenIntrosItem, IntrosItem } from './inbox-item';
+import { HiddenIntrosItem } from './inbox-item';
 import { InboxList } from './inbox-tab';
 import { notify } from '../events/events';
 import { Conversation, Inbox } from '../chat/application-layer';
@@ -37,8 +37,7 @@ jest.mock('./inbox-filter-menu', () => ({ openInboxFilterMenu: jest.fn() }));
 const intro = (
   personUuid: string,
   lastMessage: string,
-  isRude: boolean,
-  lastMessageRead = isRude,
+  hidden: boolean,
 ): Conversation => ({
   personUuid,
   urlSlug: null,
@@ -48,12 +47,12 @@ const intro = (
   photoUuid: null,
   photoBlurhash: null,
   lastMessage,
-  lastMessageRead,
+  lastMessageRead: hidden,
   lastMessageTimestamp: new Date(),
   isAvailableUser: true,
   isVerified: false,
   location: 'intros',
-  isRude,
+  hidden,
   introScore: null,
   matchesSearchFilters: true,
 });
@@ -75,11 +74,11 @@ const textOf = (renderer: ReturnType<typeof create>): string =>
     .filter((child: unknown) => typeof child === 'string' || typeof child === 'number')
     .join('\n');
 
-let renderer: ReturnType<typeof create>;
-
 const renderInbox = async (
   intros: Conversation[],
 ): Promise<ReturnType<typeof create>> => {
+  let renderer: ReturnType<typeof create>;
+
   await act(async () => {
     notify<Inbox>('inbox', inboxOf(intros));
     renderer = create(<InboxList />);
@@ -91,7 +90,6 @@ const renderInbox = async (
 describe('hidden intros', () => {
   afterEach(() => {
     act(() => {
-      renderer.unmount();
       setInboxSettings({ sectionIndex: 0, applySearchFilters: false });
       resetInboxSettings();
       notify<Inbox | null>('inbox', null);
@@ -129,38 +127,6 @@ describe('hidden intros', () => {
 
   test('leave no row when there are none', async () => {
     expect(textOf(await renderInbox([polite]))).not.toContain('Hidden intros');
-  });
-
-  test('join the rest when rude intros aren’t hidden', async () => {
-    const renderer = await renderInbox([polite, rude1, rude2]);
-
-    act(() => notify(
-      'chat-ws-receive',
-      { duo_inbox_settings: { hide_rude_intros: false } },
-    ));
-
-    const text = textOf(renderer);
-
-    expect(text).toContain('first rude message');
-    expect(text).toContain('second rude message');
-    expect(text).not.toContain('Hidden intros');
-  });
-
-  test('never look unread', async () => {
-    const renderer = await renderInbox([
-      intro('unreadPolite', 'How was your weekend?', false, false),
-      intro('unreadRude', 'first rude message', true, false),
-    ]);
-
-    const wasRead = () => renderer.root
-      .findAllByType(IntrosItem)
-      .map((item: { props: { wasRead: boolean } }) => item.props.wasRead);
-
-    expect(wasRead()).toEqual([false]);
-
-    act(() => { setInboxSettings({ showHidden: true }); });
-
-    expect(wasRead()).toEqual([true]);
   });
 
   test('stay out of Chats', async () => {

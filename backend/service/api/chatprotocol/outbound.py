@@ -540,19 +540,6 @@ class InboxSnapshot(Outbound):
 
 @_register
 @dataclass(frozen=True)
-class InboxSettingsUpdate(Outbound):
-    """
-    An `InboxSnapshot`'s settings, pushed to every client a user has open when
-    they change one.
-    """
-    payload: InboxSettings
-
-    def canonical(self) -> dict:
-        return {'duo_inbox_settings': self.payload}
-
-
-@_register
-@dataclass(frozen=True)
 class InboxEntry(Outbound):
     """
     A single conversation in the same shape as `InboxSnapshot`'s entries,

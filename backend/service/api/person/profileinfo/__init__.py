@@ -7,7 +7,6 @@ from dataclasses import dataclass
 
 import service.api.duotypes as t
 from service.api.chat.chatutil import REDIS_WORKER_CLIENT
-from service.api.chat.messagestorage.inbox import publish_inbox_settings
 from service.api.chat.online import redis_publish_online
 from service.api.duoaudio import (
     put_audio_in_object_store,
@@ -655,8 +654,5 @@ async def patch_profile_info(req: t.PatchProfileInfo, s: t.SessionInfo) -> objec
             username=s.person_uuid,
             visible=field_value == 'Yes',
         )
-
-    if field_name == 'hide_rude_intros' and s.person_uuid is not None:
-        await publish_inbox_settings(s.person_uuid)
 
     return None

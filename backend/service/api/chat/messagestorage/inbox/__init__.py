@@ -25,7 +25,6 @@ from service.api.chatprotocol.outbound import (
     InboxConversation,
     InboxEntry,
     InboxSettings,
-    InboxSettingsUpdate,
     InboxSnapshot,
     Outbound,
     ReadReceipt,
@@ -340,11 +339,7 @@ WITH upsert_sender AS (
         -- the message is incoming.
         'I'::mam_direction,
         %(timestamp)s,
-        CASE
-            WHEN %(hidden)s::BOOLEAN AND %(hide_rude_intros)s::BOOLEAN
-            THEN 0
-            ELSE 1
-        END,
+        CASE WHEN %(hidden)s::BOOLEAN THEN 0 ELSE 1 END,
         %(hidden)s::BOOLEAN,
         %(intro_score)s::REAL
     WHERE
@@ -356,10 +351,7 @@ WITH upsert_sender AS (
         direction = EXCLUDED.direction,
         timestamp = EXCLUDED.timestamp,
         unread_count = CASE
-            WHEN
-                    (inbox.hidden OR EXCLUDED.hidden)
-                AND
-                    %(hide_rude_intros)s::BOOLEAN
+            WHEN EXCLUDED.hidden
             THEN 0
             ELSE COALESCE(inbox.unread_count, 0) + 1
         END,
@@ -493,7 +485,6 @@ class UpsertConversationJob:
     timestamp: int
     deliver_to_recipient: bool = True
     hidden: bool = False
-    hide_rude_intros: bool = True
     intro_score: float | None = None
 
 
@@ -537,16 +528,15 @@ async def fetch_inbox_settings(username: str) -> InboxSettings:
     return InboxSettings(hide_rude_intros=row['hide_rude_intros'])
 
 
-async def publish_inbox_settings(username: str) -> None:
-    await redis_publish_many(username, [
-        InboxSettingsUpdate(payload=await fetch_inbox_settings(username))
-    ])
-
-
 # The wire shape itself is defined beside the stanzas that carry it
 # (`chatprotocol.outbound.InboxConversation`); `_q_inbox_snapshot` returns the
 # underlying columns, but the payload is assembled here.
-def _conversation_from_row(row: Row) -> InboxConversation:
+def _conversation_from_row(
+    row: Row,
+    settings: InboxSettings,
+) -> InboxConversation:
+    hidden = row['hidden'] and settings['hide_rude_intros']
+
     return InboxConversation(
         person_uuid=row['person_uuid'],
         url_slug=row['url_slug'],
@@ -558,12 +548,12 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         is_verified=row['is_verified'],
         is_available=row['is_available'],
         location=row['location'],
-        hidden=row['hidden'],
+        hidden=hidden,
         intro_score=row['intro_score'],
         matches_search_filters=row['matches_search_filters'],
         last_message=_composed_body(
             row['last_message'], row['reaction'], row['reaction_body']),
-        last_message_read=row['last_message_read'],
+        last_message_read=hidden or row['last_message_read'],
         # The query returns raw microseconds; formatting here (rather than via
         # `to_char` in SQL) keeps the per-row timestamp work off the shared DB.
         last_message_timestamp=format_timestamp(row['last_message_timestamp']),
@@ -604,6 +594,7 @@ def build_inbox_snapshot_query(
 
 async def _fetch_inbox_conversations(
     username: str,
+    settings: InboxSettings,
     prospect_username: str | None = None,
 ) -> list[InboxConversation]:
     async with api_tx('read committed') as tx:
@@ -627,7 +618,7 @@ async def _fetch_inbox_conversations(
         await tx.execute(query, params)
         rows = await tx.fetchall()
 
-    return [_conversation_from_row(row) for row in rows]
+    return [_conversation_from_row(row, settings) for row in rows]
 
 
 async def get_inbox_snapshot(username: str) -> list[Outbound]:
@@ -636,9 +627,11 @@ async def get_inbox_snapshot(username: str) -> list[Outbound]:
     single `InboxSnapshot`.
     """
     try:
+        settings = await fetch_inbox_settings(username)
+
         return [InboxSnapshot(payload={
-            'conversations': await _fetch_inbox_conversations(username),
-            'settings': await fetch_inbox_settings(username),
+            'conversations': await _fetch_inbox_conversations(username, settings),
+            'settings': settings,
         })]
     except Exception:
         logger.exception('Fetching inbox snapshot failed')
@@ -658,6 +651,7 @@ async def get_inbox_entry(
     try:
         conversations = await _fetch_inbox_conversations(
             viewer_username,
+            await fetch_inbox_settings(viewer_username),
             prospect_username,
         )
 
@@ -736,7 +730,6 @@ async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversati
             timestamp=job.timestamp,
             deliver_to_recipient=job.deliver_to_recipient,
             hidden=job.hidden,
-            hide_rude_intros=job.hide_rude_intros,
             intro_score=job.intro_score,
         )
         for job in batch
