@@ -33,6 +33,10 @@ recipient replies or reacts.
 Turning off "Hide rude intros" in the inbox's filters (`person.hide_rude_intros`)
 turns this off as well, for intros that arrive from then on.
 
+An intro containing one of the recipient's hidden words (`person.hidden_words`)
+sends no notification either. Only the message that has just arrived is checked,
+so a follow-up without a hidden word notifies as usual.
+
 ## Visitors
 
 Visits are notified about under exactly the rules above, reading the newest

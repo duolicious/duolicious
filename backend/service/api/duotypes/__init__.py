@@ -73,6 +73,13 @@ LookingFor: TypeAlias = Literal[
     'Something casual',
 ]
 
+MAX_HIDDEN_WORDS = 1000
+
+HiddenWord = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+]
+
 CLUB_PATTERN = r"""^[a-zA-Z0-9/#'":_-]+( [a-zA-Z0-9/#'":_-]+)*$"""
 CLUB_MAX_LEN = 42
 PATCH_PROFILE_INFO_LOOKUP_BASICS = frozenset({
@@ -635,6 +642,9 @@ class PatchProfileInfo(BaseModel):
     intros: str | None = None
     visitors: str | None = None
     hide_rude_intros: Literal['Yes', 'No'] | None = None
+    add_hidden_words: List[HiddenWord] | None = Field(
+        default=None, min_length=1, max_length=MAX_HIDDEN_WORDS)
+    remove_hidden_word: HiddenWord | None = None
     verification_level: str | None = None
     show_my_location: Literal[
         'Yes',

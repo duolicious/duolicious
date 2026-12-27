@@ -278,6 +278,24 @@ SET looking_for_ids = COALESCE(
 WHERE id = %(person_id)s
 """
 
+Q_ADD_HIDDEN_WORDS = f"""
+UPDATE person
+SET hidden_words = (
+    %(field_value)s::TEXT[] || ARRAY(
+        SELECT word
+        FROM unnest(hidden_words) AS word
+        WHERE word <> ALL (%(field_value)s::TEXT[])
+    )
+)[:{t.MAX_HIDDEN_WORDS}]
+WHERE id = %(person_id)s
+"""
+
+Q_REMOVE_HIDDEN_WORD = """
+UPDATE person
+SET hidden_words = array_remove(hidden_words, %(field_value)s)
+WHERE id = %(person_id)s
+"""
+
 Q_PATCH_THEME = """
 UPDATE person
 SET
@@ -378,6 +396,8 @@ _PROFILE_FIELDS = {
         q2=reschedule_notification_sql('visitor', '%(person_id)s'),
     ),
     'hide_rude_intros': _ProfileField(q1=_person_yes_no_q('hide_rude_intros')),
+    'add_hidden_words': _ProfileField(q1=Q_ADD_HIDDEN_WORDS),
+    'remove_hidden_word': _ProfileField(q1=Q_REMOVE_HIDDEN_WORD),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),

@@ -507,6 +507,7 @@ class InboxConversation(TypedDict):
     is_available: bool
     location: str
     hidden: bool
+    hidden_word: str | None
     intro_score: float | None
     matches_search_filters: bool
     last_message: str
@@ -516,6 +517,7 @@ class InboxConversation(TypedDict):
 
 class InboxSettings(TypedDict):
     hide_rude_intros: bool
+    hidden_words: list[str]
 
 
 @dataclass(frozen=True)
