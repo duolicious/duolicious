@@ -81,6 +81,8 @@ MAX_HIDDEN_WORD_LEN = 100
 
 
 def _validate_hidden_word(word: str) -> str:
+    if '\0' in word:
+        raise ValueError('Hidden word must not contain null characters')
     if len(unicodedata.normalize('NFKC', word)) > MAX_HIDDEN_WORD_LEN:
         raise ValueError('Hidden word is too long')
     return word

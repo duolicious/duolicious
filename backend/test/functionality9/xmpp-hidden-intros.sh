@@ -209,6 +209,7 @@ jc PATCH /profile-info -d '{ "add_hidden_words": [] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": [" "] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long"'"] }' && exit 1
 jc PATCH /profile-info -d '{ "add_hidden_words": ["'"$too_long_normalized"'"] }' && exit 1
+jc PATCH /profile-info -d '{ "add_hidden_words": ["tele\u0000gram"] }' && exit 1
 
 jc PATCH /profile-info -d "$(jq -nc '{ add_hidden_words: [range(199) | "word \(.)"] }')"
 jc PATCH /profile-info -d '{ "add_hidden_words": ["telegram", "word 1"] }'
