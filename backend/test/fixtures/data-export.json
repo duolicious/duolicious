@@ -2087,6 +2087,7 @@
         "body_type_id": 1,
         "chat_seconds": 0,
         "ethnicity_id": 1,
+        "hidden_words": [],
         "sign_in_time": "2026-09-22T04:23:46.51833",
         "sign_up_time": "2026-09-22T04:23:46.51833",
         "smoking_name": "Unanswered",

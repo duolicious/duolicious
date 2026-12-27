@@ -302,6 +302,7 @@ SELECT
     EXTRACT(YEAR FROM AGE(person.date_of_birth))::INT AS searcher_age,
     person.height_cm AS searcher_height_cm,
     person.hide_rude_intros,
+    person.hidden_words,
 {_SEARCHER_ATTR_SELECTS},
 {_TWO_WAY_FLAG_SELECTS},
     person.count_answers AS searcher_count_answers
