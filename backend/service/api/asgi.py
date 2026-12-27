@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from pydantic import TypeAdapter
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -67,6 +68,7 @@ app.router.redirect_slashes = False
 # Give every route the plain-value return convention + opt-out default limit.
 app.router.route_class = DuoRoute
 
+app.add_middleware(ServerErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS.split(','),

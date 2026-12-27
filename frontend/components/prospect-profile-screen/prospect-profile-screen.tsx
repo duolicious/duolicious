@@ -31,6 +31,7 @@ import {
   useNavigation,
 } from '@react-navigation/native';
 import type { ProspectParamList, RootParamList } from '../../navigation/linking';
+import { LoadingOrError } from '../loading-or-error';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { DefaultText } from '../default-text';
 import { DonutChart } from '../donut-chart';
@@ -966,6 +967,10 @@ const useProspectProfile = (
       const response = await api<UserData>(
         'get', prospectProfilePath(handle, !signedInUser));
       if (cancelled) return;
+      if (cached && response.status >= 500) {
+        setSkipped(cached.person_uuid, { networkState: 'settled' });
+        return;
+      }
       const profile =
         response?.json && { ...response.json, fetchedAt: Date.now() };
       setResult({ handle, data: profile, notFound: response.clientError });
@@ -995,6 +1000,7 @@ const useProspectProfile = (
   return {
     data: current?.data,
     notFound: current?.notFound ?? false,
+    isError: !!current && !current.data && !current.notFound,
     personUuid: current?.data?.person_uuid,
   };
 };
@@ -1130,7 +1136,7 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
 
   const [signedInUser] = useSignedInUser();
 
-  const { data, notFound, personUuid } =
+  const { data, notFound, isError, personUuid } =
     useProspectProfile(handle);
 
   // `showBottomButtons` and `photoBlurhash` are intentionally NOT route params:
@@ -1147,7 +1153,7 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
   useBackButtonClaim(
     !isAnonymousViewer || Platform.OS === 'web'
       ? {
-        layout: columnLeft ?? 'pending',
+        layout: isError ? 'column' : columnLeft ?? 'pending',
         transition: Platform.OS === 'web' ? 'instant' : 'fade',
         onPress: () => navigation.goBack(),
       }
@@ -1242,7 +1248,8 @@ const Content = ({navigation, route}: ProspectScreenProps) => {
           }
         </View>
       }
-      {!notFound && <>
+      {isError && <LoadingOrError isError />}
+      {!notFound && !isError && <>
         <ProspectProfile
           handle={handle}
           data={data}

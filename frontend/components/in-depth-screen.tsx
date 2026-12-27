@@ -206,7 +206,7 @@ const fetchAnswersPage = (
   topic: string,
 ) => async (
   pageNumber: number,
-): Promise<InDepthListItem[]> => {
+): Promise<InDepthListItem[] | null> => {
   const resultsPerPage = 10;
   const offset = resultsPerPage * (pageNumber - 1);
 
@@ -219,31 +219,31 @@ const fetchAnswersPage = (
     `&o=${offset}`
   );
 
-  const responseList = response.ok && response.json ? response.json : [];
+  if (!response.ok || !response.json) return null;
 
   // The store is the live source of truth for the viewer's own answers; the
   // fetched `person_answer`/`person_public_` only seed it
-  for (const item of responseList) {
+  for (const item of response.json) {
     seedViewerAnswer(item.question_id, {
       answer: item.person_answer,
       public_: item.person_public_ ?? true,
     });
   }
 
-  return responseList.map((item) => ({
+  return response.json.map((item) => ({
     kind: 'answer',
     item: item,
   }));
 };
 
-const fetchPersonalityPage = (personId: number, m: number) => async (n: number): Promise<InDepthListItem[]> => {
+const fetchPersonalityPage = (personId: number, m: number) => async (n: number): Promise<InDepthListItem[] | null> => {
   const topics = ['mbti', 'big5', 'attachment', 'politics', 'other'] as const;
   const topic = topics[m];
 
   if (n === 1) {
     const response = await api<TraitData[]>('get', `/compare-personalities/${personId}/${topic}`);
 
-    if (response.json === undefined) return [];
+    if (response.json === undefined) return null;
 
     return [{
       kind: topic,

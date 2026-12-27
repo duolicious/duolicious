@@ -156,7 +156,7 @@ for (const theme of ['light', 'dark']) {
   faceCheckTest(`face check without a camera in the ${theme} theme`, async ({ page }) => {
     await page.route(
       (url) => url.pathname === '/liveness-session',
-      (route) => route.fulfill({ status: 500 }),
+      (route) => route.fulfill({ status: 502 }),
       { times: 1 },
     );
 
@@ -192,6 +192,67 @@ faceCheckTest.describe(() => {
     });
   }
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`screens that fail to load in the ${theme} theme`, async ({ page }) => {
+    test.setTimeout(240_000);
+
+    const seed = readSeed();
+    const blake = seed.uuids.blake;
+    let failingPaths: string[] = [];
+
+    const visitFailing = async (path: string, ...apiPaths: string[]) => {
+      failingPaths = apiPaths;
+      await page.goto(path);
+    };
+    const snapError = async (name: string) => {
+      await shown(page, 'Something went wrong');
+      await snap(page, `${theme}-${name}-error`);
+    };
+
+    await signInPage(page, seed, theme);
+    await page.route(
+      (url) => failingPaths.some((path) => url.pathname.startsWith(path)),
+      (route) => route.fulfill({ status: 502 }),
+    );
+
+    await visitFailing('/qa', '/next-questions');
+    await snapError('qa');
+
+    await visitFailing('/search/filters', '/search-filters');
+    await snapError('search-filters');
+
+    await visitFailing('/search/filters/two-way', '/search-filters');
+    await snapError('two-way-filters');
+
+    await visitFailing('/search/filters/qa', '/search-filters');
+    await snapError('qa-filters');
+
+    await visitFailing('/search/filters/qa', '/search-filter-questions');
+    await page.getByPlaceholder('Search questions...').filter({ visible: true }).fill('music');
+    await snapError('qa-filters-search');
+
+    await visitFailing(`/chat/${blake}`, '/conversation-prospect', '/prospect-profile');
+    await snapError('empty-conversation');
+
+    await visitFailing(`/${blake}`, '/prospect-profile');
+    await snapError('prospect-profile');
+
+    await visitFailing(`/in-depth/${blake}`, '/compare-');
+    await snapError('in-depth');
+    await tap(page, 'Personality');
+    await snapError('in-depth-personality');
+
+    await visitFailing('/profile', '/profile-info');
+    await snapError('profile');
+
+    await visitFailing('/profile', '/search-locations');
+    await tap(page, 'Location');
+    await tap(page, 'Manually enter my location');
+    await page.getByPlaceholder('Type a location...').fill('New York');
+    await snapError('location');
+  });
+}
 
 const PAYWALL_ARMS = [
   'carousel',
