@@ -26,6 +26,8 @@ class TestFindHiddenWord(unittest.TestCase):
             ('텔레그램으로 와', ['텔레그램'], '텔레그램'),
             ('Join my 𝓽𝓮𝓵𝓮𝓰𝓻𝓪𝓶', ['telegram'], 'telegram'),
             ('Crypto on telegram', ['forex', 'telegram', 'crypto'], 'telegram'),
+            ('ﷺ' * 4_990 + ' telegram', ['telegram'], 'telegram'),
+            ('Hi ﷺ', ['ﷺ'], 'ﷺ'),
             ('Hello', [], None),
         ]:
             with self.subTest(message=message):
