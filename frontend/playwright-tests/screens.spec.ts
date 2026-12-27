@@ -455,6 +455,20 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
+for (const theme of ['light', 'dark']) {
+  test(`picking an emoji in the ${theme} theme`, async ({ page }) => {
+    const seed = readSeed();
+    await signInPage(page, seed, theme);
+    await page.goto(`/chat/${seed.uuids.emery}`);
+    await shown(page, 'favourite thing to bake');
+
+    await page.getByText('favourite thing to bake').filter({ visible: true }).last().click({ delay: 600 });
+    await page.getByRole('button', { name: 'More reactions' }).click();
+    await expect(page.getByPlaceholder('Search emojis')).toBeVisible();
+    await snap(page, `${theme}-emoji-picker`);
+  });
+}
+
 const SEEDED_INTRO = 'Hey Avery! What’s your favourite thing to bake?';
 
 const composer = (page: Page) =>
