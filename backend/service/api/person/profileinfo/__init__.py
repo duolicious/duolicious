@@ -378,6 +378,7 @@ _PROFILE_FIELDS = {
         q1=_person_lookup_q('visitors_notification', 'immediacy'),
         q2=reschedule_notification_sql('visitor', '%(person_id)s'),
     ),
+    'hide_rude_intros': _ProfileField(q1=_person_yes_no_q('hide_rude_intros')),
     'verification_level': _ProfileField(
         q1=_person_lookup_q(
             'privacy_verification_level_id', 'verification_level')),
