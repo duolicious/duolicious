@@ -97,7 +97,7 @@ import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import { showFeedbackModal } from './modal/feedback-modal';
 import { useAppTheme, useAppThemePreference } from '../app-theme/app-theme';
-import { LEGAL_LINKS, RED } from '../constants/constants';
+import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment'
@@ -402,7 +402,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(nameState) ? '700' : '400'),
               color: (
-                errorStates.includes(nameState) ? RED : '#777'),
+                errorStates.includes(nameState) ? appTheme.errorColor : '#777'),
             }}
           >
             ({nameState})
@@ -450,7 +450,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(aboutState) ? '700' : '400'),
               color: (
-                errorStates.includes(aboutState) ? RED : '#777'),
+                errorStates.includes(aboutState) ? appTheme.errorColor : '#777'),
             }}
           >
             ({aboutState})

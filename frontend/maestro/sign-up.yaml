@@ -38,6 +38,11 @@ appId: app.duolicious
 - waitForAnimationToEnd
 - takeScreenshot: partners-gender
 
+- tapOn: Continue
+- assertVisible: You need to select at least one option
+- waitForAnimationToEnd
+- takeScreenshot: partners-gender-error
+
 - tapOn: Man
 - tapOn: Continue
 - assertNotVisible: 'Step 3 of 5: Your Partner’s Gender'

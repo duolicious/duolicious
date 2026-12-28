@@ -135,6 +135,7 @@ type InputProps<T extends OptionGroupInputs> = {
   title: string,
   showSkipButton: boolean
   color: string
+  errorColor: string
 };
 
 type SubmitHandle = { submit: () => void; skip?: () => void };
@@ -565,7 +566,7 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
           zIndex: -1,
           elevation: -1,
           textAlign: 'center',
-          color: props.color,
+          color: props.errorColor,
           marginTop: 5,
           opacity: invalidMsg === null ? 0 : 1,
         }}
@@ -650,7 +651,7 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
           style={{
             marginTop: 5,
             textAlign: 'center',
-            color: RED,
+            color: props.errorColor,
             opacity: isInvalid ? 1 : 0,
           }}
         >
@@ -724,7 +725,7 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
         aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
-          color: RED,
+          color: props.errorColor,
           opacity: isInvalid ? 1 : 0,
         }}
       >
@@ -1583,6 +1584,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
 
   const backgroundColor = payload?.backgroundColor ?? appTheme.primaryColor;
   const color = payload?.color ?? appTheme.secondaryColor;
+  const errorColor = payload?.color ?? appTheme.errorColor;
 
   const transparentBackgroundColor = `${backgroundColor}00`;
 
@@ -1771,6 +1773,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
               title={title}
               showSkipButton={showSkipButton}
               color={color}
+              errorColor={errorColor}
             />
           }
           {scrollView !== false && <>
@@ -1796,6 +1799,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
                   title={title}
                   showSkipButton={showSkipButton}
                   color={color}
+                  errorColor={errorColor}
                 />
                 <View style={{height: 20}}/>
               </ScrollView>

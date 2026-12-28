@@ -17,7 +17,7 @@ import { DefaultText } from './default-text';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
 import { useAppTheme } from '../app-theme/app-theme';
-import { RED, SHEET_Z_INDEX } from '../constants/constants';
+import { SHEET_Z_INDEX } from '../constants/constants';
 
 const SOMETHING_WENT_WRONG = "Something went wrong";
 
@@ -193,11 +193,13 @@ const SomethingWentWrongToast = () => {
 };
 
 const ValidationErrorToast = ({error}: {error: string}) => {
+  const { appTheme } = useAppTheme();
+
   return (
     <ToastContainer>
       <DefaultText
         style={{
-          color: RED,
+          color: appTheme.errorColor,
           fontWeight: '700',
           textAlign: 'center',
         }}
