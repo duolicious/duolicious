@@ -5,6 +5,7 @@ import { IconButton } from './button/icon-button';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as _ from 'lodash';
 import { DefaultText } from './default-text';
+import { ErrorText } from './error-text';
 import { SearchField } from './search-field';
 import { CheckChip, CheckChips } from './check-chip';
 import {
@@ -22,7 +23,6 @@ import { ButtonWithCenteredText } from './button/centered-text';
 import { ButtonForOption } from './button/option';
 import { SidePanelCard, SidePanelHeading } from './navigation/side-panel';
 import { useAppTheme } from '../app-theme/app-theme';
-import { RED } from '../constants/constants';
 import { useIsWebLoggedOut, useSignedInUser } from '../events/signed-in-user';
 import {
   SearchFilters,
@@ -85,6 +85,7 @@ const PanelHeading = ({ og, children }: {
 };
 
 const PanelCheckChips = ({ input }: { input: OptionGroupCheckChips }) => {
+  const { appTheme } = useAppTheme();
   const [isInvalid, setIsInvalid] = useState(false);
   const checked = useRef(new Set(
     input.checkChips.values.flatMap((v) => v.checked ? [v.label] : [])));
@@ -112,9 +113,9 @@ const PanelCheckChips = ({ input }: { input: OptionGroupCheckChips }) => {
         )}
       </CheckChips>
       {isInvalid &&
-        <DefaultText role="alert" style={styles.invalid}>
+        <ErrorText backgroundColor={appTheme.primaryColor}>
           You need to select at least one option
-        </DefaultText>
+        </ErrorText>
       }
     </>
   );
@@ -656,10 +657,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 4,
     marginHorizontal: 10,
-  },
-  invalid: {
-    textAlign: 'center',
-    color: RED,
   },
   editor: {
     gap: 14,

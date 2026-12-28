@@ -20,8 +20,10 @@ type Surface = {
   borderColor: string
 };
 
+type BackgroundColor = '#ffffff' | '#1a1a1e' | '#7700ff';
+
 type AppTheme = {
-  primaryColor: string
+  primaryColor: BackgroundColor
   secondaryColor: string
   hintColor: string
   inputColor: string
@@ -208,6 +210,7 @@ export {
   AppThemeName,
   AppThemePreference,
   AppThemes,
+  BackgroundColor,
   Surface,
   setAppThemePreference,
   useAppTheme,

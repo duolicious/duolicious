@@ -24,6 +24,7 @@ import type { RootParamList, WelcomeParamList } from '../navigation/linking';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { DefaultText } from './default-text';
+import { ErrorText } from './error-text';
 import { LinkText } from './link-text';
 import { DefaultTextInput } from './default-text-input';
 import { ButtonWithCenteredText } from './button/centered-text';
@@ -886,18 +887,13 @@ const WelcomeScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParam
           >
             Use email
           </PrimaryAuthButton>
-          <DefaultText
-            role="alert"
-            aria-hidden={loginStatus === ""}
-            style={{
-              alignSelf: 'center',
-              marginTop: 5,
-              color: 'white',
-              opacity: loginStatus !== "" ? 1 : 0,
-            }}
+          <ErrorText
+            backgroundColor="#7700ff"
+            visible={loginStatus !== ""}
+            style={{ alignSelf: 'center', marginTop: 5 }}
           >
             {loginStatus || '\xa0'}
-          </DefaultText>
+          </ErrorText>
         </View>
         <View
           style={{
@@ -1060,18 +1056,13 @@ const EmailScreen_ = ({navigation, route}: NativeStackScreenProps<WelcomeParamLi
             onSubmitEditing={isMobile() ? undefined : () => submit()}
             autoFocus={Platform.OS !== 'ios'}
           />
-          <DefaultText
-            role="alert"
-            aria-hidden={loginStatus === ""}
-            style={{
-              alignSelf: 'center',
-              marginTop: 5,
-              color: 'white',
-              opacity: loginStatus !== "" ? 1 : 0,
-            }}
+          <ErrorText
+            backgroundColor="#7700ff"
+            visible={loginStatus !== ""}
+            style={{ alignSelf: 'center', marginTop: 5 }}
           >
             {loginStatus || '\xa0'}
-          </DefaultText>
+          </ErrorText>
           {windowHeight > 500 &&
             <View
               style={{

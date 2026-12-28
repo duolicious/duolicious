@@ -14,10 +14,11 @@ import { listen, notify } from '../events/events';
 import { RenderedHoc } from './rendered-hoc';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DefaultText } from './default-text';
+import { ErrorText } from './error-text';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
 import { useAppTheme } from '../app-theme/app-theme';
-import { RED, SHEET_Z_INDEX } from '../constants/constants';
+import { SHEET_Z_INDEX } from '../constants/constants';
 
 const SOMETHING_WENT_WRONG = "Something went wrong";
 
@@ -193,17 +194,16 @@ const SomethingWentWrongToast = () => {
 };
 
 const ValidationErrorToast = ({error}: {error: string}) => {
+  const { appTheme } = useAppTheme();
+
   return (
     <ToastContainer>
-      <DefaultText
-        style={{
-          color: RED,
-          fontWeight: '700',
-          textAlign: 'center',
-        }}
+      <ErrorText
+        backgroundColor={appTheme.primaryColor}
+        style={{ fontWeight: '700' }}
       >
         {error}
-      </DefaultText>
+      </ErrorText>
     </ToastContainer>
   );
 };

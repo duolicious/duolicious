@@ -64,6 +64,7 @@ import {
 } from '../data/option-groups';
 import { Images } from './images/images';
 import { DefaultText } from './default-text';
+import { ERROR_COLOR } from './error-text';
 import { LinkText } from './link-text';
 import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
@@ -97,7 +98,7 @@ import { photoQueue } from '../api/queue';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import { showFeedbackModal } from './modal/feedback-modal';
 import { useAppTheme, useAppThemePreference } from '../app-theme/app-theme';
-import { LEGAL_LINKS, RED } from '../constants/constants';
+import { LEGAL_LINKS } from '../constants/constants';
 import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons/faRightFromBracket'
 import { faDownload } from '@fortawesome/free-solid-svg-icons/faDownload'
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment'
@@ -402,7 +403,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(nameState) ? '700' : '400'),
               color: (
-                errorStates.includes(nameState) ? RED : '#777'),
+                errorStates.includes(nameState) ? ERROR_COLOR[appTheme.primaryColor] : '#777'),
             }}
           >
             ({nameState})
@@ -450,7 +451,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(aboutState) ? '700' : '400'),
               color: (
-                errorStates.includes(aboutState) ? RED : '#777'),
+                errorStates.includes(aboutState) ? ERROR_COLOR[appTheme.primaryColor] : '#777'),
             }}
           >
             ({aboutState})

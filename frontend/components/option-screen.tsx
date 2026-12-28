@@ -115,7 +115,7 @@ import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
-import { useAppTheme } from '../app-theme/app-theme';
+import { BackgroundColor, useAppTheme } from '../app-theme/app-theme';
 import { getSignedInUser } from '../events/signed-in-user';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import {
@@ -126,6 +126,7 @@ import {
 } from '../navigation/option-screen-store';
 import { INVITE_URL } from '../env/env';
 import { RED } from '../constants/constants';
+import { ErrorText } from './error-text';
 
 type InputProps<T extends OptionGroupInputs> = {
   input: T,
@@ -135,6 +136,7 @@ type InputProps<T extends OptionGroupInputs> = {
   title: string,
   showSkipButton: boolean
   color: string
+  backgroundColor: BackgroundColor
 };
 
 type SubmitHandle = { submit: () => void; skip?: () => void };
@@ -409,6 +411,13 @@ const GivenName = forwardRef((props: InputProps<OptionGroupGivenName>, ref) => {
                 Generating username…
               </DefaultText>
             </View>
+          : isInvalid
+          ? <ErrorText
+              backgroundColor={props.backgroundColor}
+              style={{ lineHeight: 18, marginHorizontal: 20 }}
+            >
+              That doesn’t look like a real name 🤨
+            </ErrorText>
           : <DefaultText
               numberOfLines={3}
               style={{
@@ -417,20 +426,18 @@ const GivenName = forwardRef((props: InputProps<OptionGroupGivenName>, ref) => {
                 color: 'white',
                 lineHeight: 18,
                 marginHorizontal: 20,
-                opacity: (isInvalid || !!slugPreview) ? 1 : 0,
+                opacity: slugPreview ? 1 : 0,
               }}
             >
-              {isInvalid
-                ? 'That doesn’t look like a real name 🤨'
-                : slugPreview
-                  ? <>
-                      Your profile will be at {}
-                      <DefaultText style={{ fontWeight: 700 }} disableTheme={true}>
-                        {INVITE_URL}/p/{slugPreview}
-                      </DefaultText>
-                      {takenName && ` (${takenName} is taken)`}
-                    </>
-                  : null}
+              {slugPreview
+                ? <>
+                    Your profile will be at {}
+                    <DefaultText style={{ fontWeight: 700 }} disableTheme={true}>
+                      {INVITE_URL}/p/{slugPreview}
+                    </DefaultText>
+                    {takenName && ` (${takenName} is taken)`}
+                  </>
+                : null}
             </DefaultText>}
       </View>
     </>
@@ -494,17 +501,9 @@ const Otp = forwardRef((props: InputProps<OptionGroupOtp>, ref) => {
     <>
       <OtpInput key={numRejections} codeLength={6} submit={submit}
         onChangeOtp={onChangeInputValue}/>
-      <DefaultText
-        role="alert"
-        aria-hidden={!isInvalid}
-        style={{
-          textAlign: 'center',
-          color: 'white',
-          opacity: isInvalid ? 1 : 0,
-        }}
-      >
+      <ErrorText backgroundColor={props.backgroundColor} visible={isInvalid}>
         Incorrect code. Try Again.
-      </DefaultText>
+      </ErrorText>
       <ButtonWithCenteredText
         containerStyle={{
           marginTop: 10,
@@ -558,20 +557,13 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
         currentValue={inputValue}
         color={props.color}
       />
-      <DefaultText
-        role="alert"
-        aria-hidden={invalidMsg === null}
-        style={{
-          zIndex: -1,
-          elevation: -1,
-          textAlign: 'center',
-          color: props.color,
-          marginTop: 5,
-          opacity: invalidMsg === null ? 0 : 1,
-        }}
+      <ErrorText
+        backgroundColor={props.backgroundColor}
+        visible={invalidMsg !== null}
+        style={{ zIndex: -1, elevation: -1, marginTop: 5 }}
       >
         {invalidMsg}
-      </DefaultText>
+      </ErrorText>
       {props.showSkipButton &&
         <ButtonWithCenteredText
           loading={props.isLoading}
@@ -644,18 +636,13 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
         placeholder="Type here..."
       />
       {props.input?.textShort?.invalidMsg &&
-        <DefaultText
-          role="alert"
-          aria-hidden={!isInvalid}
-          style={{
-            marginTop: 5,
-            textAlign: 'center',
-            color: RED,
-            opacity: isInvalid ? 1 : 0,
-          }}
+        <ErrorText
+          backgroundColor={props.backgroundColor}
+          visible={isInvalid}
+          style={{ marginTop: 5 }}
         >
           {props.input?.textShort?.invalidMsg}
-        </DefaultText>
+        </ErrorText>
       }
       <ButtonWithCenteredText
         loading={props.isLoading}
@@ -719,17 +706,9 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
           )
         }
       </CheckChips_>
-      <DefaultText
-        role="alert"
-        aria-hidden={!isInvalid}
-        style={{
-          textAlign: 'center',
-          color: props.color,
-          opacity: isInvalid ? 1 : 0,
-        }}
-      >
+      <ErrorText backgroundColor={props.backgroundColor} visible={isInvalid}>
         You need to select at least one option
-      </DefaultText>
+      </ErrorText>
       {props.showSkipButton &&
         <ButtonWithCenteredText
           loading={props.isLoading}
@@ -1771,6 +1750,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
               title={title}
               showSkipButton={showSkipButton}
               color={color}
+              backgroundColor={backgroundColor}
             />
           }
           {scrollView !== false && <>
@@ -1796,6 +1776,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
                   title={title}
                   showSkipButton={showSkipButton}
                   color={color}
+                  backgroundColor={backgroundColor}
                 />
                 <View style={{height: 20}}/>
               </ScrollView>

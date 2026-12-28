@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import DropDownPicker from 'react-native-dropdown-picker';
 import differenceInYears from 'date-fns/differenceInYears';
-import { DefaultText } from '../components/default-text';
+import { ErrorText } from './error-text';
 import { showDateOfBirthConfirmation } from './modal/date-of-birth-confirmation-modal';
 import { OptionGroupDate } from '../data/option-groups';
 import type { InputProps, SubmitHandle } from './option-screen';
@@ -20,7 +20,8 @@ const DatePicker = forwardRef((
   {
     input,
     setIsLoading,
-    onSubmitSuccess
+    onSubmitSuccess,
+    backgroundColor,
   }: InputProps<OptionGroupDate>,
   ref: ForwardedRef<SubmitHandle>
 ) => {
@@ -184,20 +185,13 @@ const DatePicker = forwardRef((
           />
         </View>
       </View>
-      <DefaultText
-        role="alert"
-        aria-hidden={!isInvalid}
-        style={{
-          zIndex: -1,
-          elevation: -1,
-          textAlign: 'center',
-          color: 'white',
-          marginTop: 15,
-          opacity: isInvalid ? 1 : 0
-        }}
+      <ErrorText
+        backgroundColor={backgroundColor}
+        visible={isInvalid}
+        style={{ zIndex: -1, elevation: -1, marginTop: 15 }}
       >
         That doesn’t look like a valid date of birth 🤨
-      </DefaultText>
+      </ErrorText>
     </>
   );
 });
