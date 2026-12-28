@@ -105,7 +105,7 @@ SELECT
 FROM
     person
 WHERE
-    uuid = uuid_or_null(%(person_uuid)s::TEXT)
+    uuid = %(person_uuid)s
 ON CONFLICT (person_id) DO UPDATE SET
     provider = EXCLUDED.provider,
     provider_subscription_id = EXCLUDED.provider_subscription_id,
@@ -140,7 +140,7 @@ Q_REVOKE_GOLD = """
 DELETE FROM
     gold_subscription
 WHERE
-    person_id = (SELECT id FROM person WHERE uuid = uuid_or_null(%(person_uuid)s::TEXT))
+    person_id = (SELECT id FROM person WHERE uuid = %(person_uuid)s)
 AND
     provider = %(provider)s
 RETURNING

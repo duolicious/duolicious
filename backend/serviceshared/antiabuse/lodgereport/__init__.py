@@ -28,6 +28,7 @@ from serviceshared.antiabuse.lodgereport.constants import (
 )
 from serviceshared.deleteconversation import delete_conversation
 from serviceshared.smtp import aws_smtp
+from uuid import UUID
 import logging
 import threading
 import html
@@ -249,13 +250,13 @@ def _send_report_email(
 
 
 async def lodge_report(
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
     reason: str,
     source: ReportSource,
     violations: Sequence[Violation],
     messages: list[dict[str, object]] | None,
-    other_uuid: str | None = None,
+    other_uuid: UUID | None = None,
 ) -> None:
     params = dict(
         subject_uuid=subject_uuid,
@@ -323,7 +324,7 @@ def claimed_violations(reason: str) -> list[Violation]:
 
 async def shadow_ban(
     tx: Tx,
-    object_uuid: str,
+    object_uuid: UUID,
     shadow_banned_by: Literal['human', 'model'],
 ) -> list[int]:
     cur = await tx.execute(
@@ -333,7 +334,7 @@ async def shadow_ban(
     return [row['id'] for row in await cur.fetchall()]
 
 
-async def _bot_reports_warrant_shadow_ban(tx: Tx, object_uuid: str) -> bool:
+async def _bot_reports_warrant_shadow_ban(tx: Tx, object_uuid: UUID) -> bool:
     row = await tx.require_one(
         Q_TRUSTWORTHY_REPORTS, dict(object_uuid=object_uuid))
 
@@ -350,7 +351,7 @@ async def _bot_reports_warrant_shadow_ban(tx: Tx, object_uuid: str) -> bool:
 
 async def _automod_shadow_ban(
     tx: Tx,
-    object_uuid: str,
+    object_uuid: UUID,
     source: ReportSource,
 ) -> list[int]:
     if source == 'profile reporter':
@@ -364,8 +365,8 @@ async def _automod_shadow_ban(
 
 async def _automod_require_verification(
     tx: Tx,
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
     source: ReportSource,
     violations: Sequence[Violation],
 ) -> None:
@@ -381,8 +382,8 @@ async def _automod_require_verification(
 
 async def _insert_skipped(
     tx: Tx,
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
     report_reason: str,
 ) -> None:
     await tx.execute(Q_INSERT_SKIPPED, dict(
@@ -394,8 +395,8 @@ async def _insert_skipped(
 
 
 async def skip(
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
     should_delete_conversation: bool,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
@@ -405,13 +406,13 @@ async def skip(
 
 
 async def skip_and_report(
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
     reason: str,
     source: ReportSource,
     violations: Sequence[Violation],
     messages: list[dict[str, object]] | None = None,
-    other_uuid: str | None = None,
+    other_uuid: UUID | None = None,
     should_delete_conversation: bool = False,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:

@@ -58,7 +58,7 @@ SELECT
     %(body)s,
     %(stanza_id)s,
     %(question_id)s::SMALLINT,
-    (SELECT id FROM person WHERE uuid = uuid_or_null(%(from_username)s))
+    (SELECT id FROM person WHERE uuid = %(from_uuid)s)
 UNION ALL
 SELECT
     %(id)s::BIGINT + 1,
@@ -69,7 +69,7 @@ SELECT
     %(body)s,
     %(stanza_id)s,
     %(question_id)s::SMALLINT,
-    (SELECT id FROM person WHERE uuid = uuid_or_null(%(to_username)s))
+    (SELECT id FROM person WHERE uuid = %(to_uuid)s)
 WHERE
     %(deliver_to_recipient)s::BOOLEAN
 """
@@ -120,7 +120,7 @@ partner AS (
     FROM
         person
     WHERE
-        uuid = uuid_or_null(%(to_username)s)
+        uuid = %(to_uuid)s
 )
 SELECT
     page.*,
@@ -212,6 +212,8 @@ async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob
             id=microseconds_to_mam_message_id(message.timestamp_microseconds),
             to_username=message.to_username,
             from_username=message.from_username,
+            to_uuid=uuid.UUID(message.to_username),
+            from_uuid=uuid.UUID(message.from_username),
             audio_uuid=message.audio_uuid,
             body=message.message_body,
             stanza_id=message.id,
@@ -234,6 +236,7 @@ async def _get_conversation(
     params = dict(
         from_username=from_username,
         to_username=to_username,
+        to_uuid=uuid.UUID(to_username),
         to_jid=f'{to_username}@{LSERVER}',
         before_id=before_id,
         max=query.max,

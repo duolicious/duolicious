@@ -512,7 +512,7 @@ WITH prospect_base AS (
     FROM person AS prospect
     WHERE
         (
-            uuid = uuid_or_null(%(prospect_handle)s::TEXT)
+            uuid = %(prospect_uuid)s
         OR
             -- Slugs are always minted lower-case, so match exactly: a
             -- mixed-case handle resolves only as a uuid, never a slug. This
@@ -527,7 +527,7 @@ WITH prospect_base AS (
     -- (a uuid for one person, a url_slug for another); prefer the exact-uuid
     -- match so a uuid handle always resolves to its owner, and LIMIT to one.
     ORDER BY
-        (uuid = uuid_or_null(%(prospect_handle)s::TEXT)) DESC NULLS LAST
+        (uuid = %(prospect_uuid)s) DESC NULLS LAST
     LIMIT 1
 ), viewer_rel AS MATERIALIZED (
     -- Tiny (one row, two booleans). MATERIALIZED so the planner evaluates
@@ -842,7 +842,7 @@ WITH prospect AS (
         TRUE
     WHERE
         (
-            uuid = uuid_or_null(%(prospect_handle)s::TEXT)
+            uuid = %(prospect_uuid)s
         OR
             url_slug = %(prospect_handle)s
         )
@@ -862,7 +862,7 @@ WITH prospect AS (
             person.id = %(person_id)s
     )
     ORDER BY
-        (uuid = uuid_or_null(%(prospect_handle)s::TEXT)) DESC NULLS LAST
+        (uuid = %(prospect_uuid)s) DESC NULLS LAST
     LIMIT 1
 ), primary_photo AS (
     SELECT
@@ -955,7 +955,7 @@ USING
 WHERE
     person.id = skipped.object_person_id
 AND
-    person.uuid = uuid_or_null(%(prospect_uuid)s)
+    person.uuid = %(prospect_uuid)s
 AND
     subject_person_id = %(subject_person_id)s
 """
@@ -2422,7 +2422,7 @@ SELECT
 
 Q_ADMIN_TOKEN_TO_UUID = """
 SELECT
-    person.uuid::text AS person_uuid
+    person.uuid AS person_uuid
 FROM
     person
 JOIN

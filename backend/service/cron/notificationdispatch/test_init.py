@@ -18,11 +18,14 @@ from service.cron.notificationdispatch.sql import Q_DELETE_SENT_NOTIFICATION
 from serviceshared.batcher import drain_all
 from serviceshared.util import Json
 import asyncio
+from uuid import UUID
+
+PERSON_UUID = '00000000-0000-0000-0000-000000000002'
 
 def make_notification(**overrides: str | int | None) -> Notification:
     row = Notification(
         person_id=1,
-        person_uuid='2',
+        person_uuid=PERSON_UUID,
         event_at=datetime(2023, 9, 4),
         name='jk',
         email='user.1@gmail.com',
@@ -126,7 +129,7 @@ class TestUpdateLastNotificationTime(unittest.TestCase):
             asyncio.run(update_last_notification_time(CHAT_NOTIFICATIONS, row))
 
         self.assertEqual(executed, [
-            (Q_UPSERT_LAST_CHAT_NOTIFICATION_TIME, dict(username='2')),
+            (Q_UPSERT_LAST_CHAT_NOTIFICATION_TIME, dict(username=UUID(PERSON_UUID))),
             (Q_DELETE_SENT_NOTIFICATION, dict(
                 person_id=1, kind='chat', event_at=row.event_at)),
         ])

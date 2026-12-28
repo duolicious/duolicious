@@ -204,3 +204,10 @@ c POST "/delete-conversation/by-uuid/00000000-0000-4000-8000-000000000000"
 
 [[ "$(q "select count(*) from inbox
          where remote_bare_jid like '00000000-%'")" == 0 ]]
+
+
+echo "An ID that isn't a UUID is rejected"
+
+! c POST "/delete-conversation/by-uuid/123" || exit 1
+! c POST "/skip/by-uuid/123" || exit 1
+! c POST "/unskip/by-uuid/123" || exit 1

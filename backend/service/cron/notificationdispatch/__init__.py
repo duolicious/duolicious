@@ -18,6 +18,7 @@ from serviceshared.duoenv.cron import EMAIL_POLL_SECONDS
 from serviceshared.smtp import make_aws_smtp
 from serviceshared.unsubscribe import unsubscribe_url
 from typing import Literal
+from uuid import UUID
 from serviceshared.unseennotificationcount import increment_unseen_notification_count
 from serviceshared.util import Json
 import asyncio
@@ -126,7 +127,7 @@ async def update_last_notification_time(
     row: Notification,
 ) -> None:
     async with api_tx('read committed') as tx:
-        await tx.execute(kind.stamp, dict(username=row.person_uuid))
+        await tx.execute(kind.stamp, dict(username=UUID(row.person_uuid)))
         await tx.execute(Q_DELETE_SENT_NOTIFICATION, dict(
             person_id=row.person_id,
             kind=kind.name,

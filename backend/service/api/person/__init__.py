@@ -15,6 +15,7 @@ from service.api.gold.paypal import live_subscription_ids
 from serviceshared import paypal
 from collections.abc import Mapping, Sequence
 from serviceshared.matching.traits import trait_percentiles
+from serviceshared.util import parse_uuid
 from serviceshared.util.coerce import string
 from service.api.person.bestage import best_age
 from service.api.person.clubsuggestions import (
@@ -754,12 +755,13 @@ async def post_finish_onboarding(
 
 async def get_prospect_profile(
     s: t.SessionInfo | None,
-    prospect_handle: object,
+    prospect_handle: str,
     q: t.ProspectProfileQuery,
 ) -> r.ProspectProfile | tuple[str, int]:
     params = dict(
         person_id=s.person_id if s is not None else None,
         prospect_handle=prospect_handle,
+        prospect_uuid=parse_uuid(prospect_handle),
     )
 
     async with api_tx('READ COMMITTED') as tx:
@@ -818,6 +820,7 @@ async def get_conversation_prospect(
     params = dict(
         person_id=s.person_id,
         prospect_handle=prospect_handle,
+        prospect_uuid=parse_uuid(prospect_handle),
     )
 
     async with api_tx('READ COMMITTED') as tx:
@@ -833,7 +836,7 @@ async def get_conversation_prospect(
 
         return r.ConversationProspect(**profile)
 
-async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: str) -> None:
+async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: UUID) -> None:
     params = dict(
         subject_person_id=s.person_id,
         prospect_uuid=prospect_uuid,
@@ -844,11 +847,11 @@ async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: str) -> None:
 
 async def post_delete_conversation_by_uuid(
     s: t.SessionInfo,
-    prospect_uuid: str,
+    prospect_uuid: UUID,
 ) -> None:
     async with api_tx('READ COMMITTED') as tx:
         await delete_conversation(
-            tx, string(s.person_uuid, 'person_uuid'), prospect_uuid)
+            tx, UUID(string(s.person_uuid, 'person_uuid')), prospect_uuid)
 
 async def get_compare_personalities(
     s: t.SessionInfo,

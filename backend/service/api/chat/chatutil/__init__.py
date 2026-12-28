@@ -1,3 +1,5 @@
+from uuid import UUID
+
 import redis.asyncio as redis
 
 from service.api.async_lru_cache import AsyncLruCache
@@ -51,12 +53,12 @@ OR
 
 
 Q_FETCH_PERSON_ID = """
-SELECT id FROM person WHERE uuid = uuid_or_null(%(username)s)
+SELECT id FROM person WHERE uuid = %(username)s
 """
 
 
 Q_FETCH_HAS_GOLD = f"""
-SELECT {has_gold_sql('person.id')} AS has_gold FROM person WHERE uuid = uuid_or_null(%(username)s)
+SELECT {has_gold_sql('person.id')} AS has_gold FROM person WHERE uuid = %(username)s
 """
 
 
@@ -100,7 +102,7 @@ async def fetch_is_skipped(from_id: int, to_id: int) -> bool:
 @AsyncLruCache()
 async def fetch_id_from_username(username: str) -> int | None:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_FETCH_PERSON_ID, dict(username=username))
+        await tx.execute(Q_FETCH_PERSON_ID, dict(username=UUID(username)))
         row = await tx.fetchone()
 
     return row.get('id') if row else None
@@ -127,7 +129,7 @@ async def fetch_hides_online_status(person_id: int) -> bool:
 @AsyncLruCache(ttl=60)  # 60 seconds
 async def fetch_has_gold(username: str) -> bool:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_FETCH_HAS_GOLD, dict(username=username))
+        await tx.execute(Q_FETCH_HAS_GOLD, dict(username=UUID(username)))
         row = await tx.fetchone()
 
     return bool(row and row.get('has_gold'))

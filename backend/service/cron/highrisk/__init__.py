@@ -145,7 +145,7 @@ async def check(person: NewPerson) -> None:
 
         if acts and act == 'shadow ban':
             cur = await tx.execute(Q_SHADOW_BAN, dict(
-                object_uuid=str(person.person_uuid),
+                object_uuid=person.person_uuid,
                 shadow_banned_by='model'))
             is_acted = cur.rowcount > 0
 
@@ -162,8 +162,8 @@ async def check(person: NewPerson) -> None:
 
     logger.info(f'{person.person_uuid} high risk: {act} ({risk:.3f})')
     await lodge_report(
-        subject_uuid=str(person.bot_uuid),
-        object_uuid=str(person.person_uuid),
+        subject_uuid=person.bot_uuid,
+        object_uuid=person.person_uuid,
         reason=reason(hours, risk, act),
         source='high-risk model',
         violations=['fake'],
