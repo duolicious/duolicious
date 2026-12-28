@@ -160,8 +160,8 @@ class TestCheck(unittest.TestCase):
 
     def assert_reported(self, lodged: AsyncMock) -> None:
         lodged.assert_awaited_once_with(
-            subject_uuid=str(PERSON.bot_uuid),
-            object_uuid=str(PERSON.person_uuid),
+            subject_uuid=PERSON.bot_uuid,
+            object_uuid=PERSON.person_uuid,
             reason=ANY,
             source='high-risk model',
             violations=['fake'],
@@ -207,7 +207,7 @@ class TestCheck(unittest.TestCase):
 
         self.assertEqual(executed, [
             (Q_SHADOW_BAN, dict(
-                object_uuid=str(PERSON.person_uuid),
+                object_uuid=PERSON.person_uuid,
                 shadow_banned_by='model')),
             stored(0.9995),
         ])

@@ -350,12 +350,12 @@ async def get_conversation_prospect(
 @app.post('/skip/by-uuid/{prospect_uuid}')
 async def post_skip_by_uuid(
     request: Request,
-    prospect_uuid: str,
+    prospect_uuid: UUID,
     req: t.PostSkip = Body(default_factory=t.PostSkip),
     s: t.SessionInfo = Depends(session()),
 ) -> None:
     """Skip a member. Can also report them and delete the conversation."""
-    person_uuid = string(s.person_uuid, 'person_uuid')
+    person_uuid = UUID(string(s.person_uuid, 'person_uuid'))
 
     if req.report_reason:
         await check_ip_and_account_limits(request, report_rate_limit, scope="report")
@@ -399,7 +399,7 @@ async def post_satisfaction_survey_answer(
 
 @app.post('/unskip/by-uuid/{prospect_uuid}')
 async def post_unskip_by_uuid(
-    prospect_uuid: str,
+    prospect_uuid: UUID,
     s: t.SessionInfo = Depends(session()),
 ) -> None:
     """Undo skipping a member."""
@@ -407,7 +407,7 @@ async def post_unskip_by_uuid(
 
 @app.post('/delete-conversation/by-uuid/{prospect_uuid}')
 async def post_delete_conversation_by_uuid(
-    prospect_uuid: str,
+    prospect_uuid: UUID,
     s: t.SessionInfo = Depends(session()),
 ) -> None:
     """Remove the conversation with a member from this member's inbox."""

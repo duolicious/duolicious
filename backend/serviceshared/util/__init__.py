@@ -6,6 +6,7 @@ import ipaddress
 import logging
 import os
 import time
+from uuid import UUID
 
 from serviceshared.duoenv.shared import OFFPEAK_FUNCTION_OVERRIDE
 
@@ -35,6 +36,16 @@ def timed(label: str = 'block', log: Callable[[str], None] = log) -> Iterator[No
         yield
     finally:
         log(f"{label} took {time.monotonic() - start:.4f}s")
+
+def parse_uuid(value: str | None) -> UUID | None:
+    if value is None:
+        return None
+
+    try:
+        return UUID(value)
+    except ValueError:
+        return None
+
 
 def append_query(base: str, params: dict) -> str:
     sep = '&' if '?' in base else '?'

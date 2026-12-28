@@ -60,12 +60,12 @@ async def is_authorized(payload_b64: str | None, session: Session) -> bool:
         # Raises if `auth_username` isn't a valid UUID. Also normalizes it: UUIDs
         # can be spelled many ways (e.g. in capitals or without hyphens), and
         # each spelling would otherwise get its own rate limits.
-        auth_username = str(uuid.UUID(auth_username))
+        username = uuid.UUID(auth_username)
 
         auth_token_hash = sha512(auth_token)
 
         params = dict(
-            auth_username=auth_username,
+            auth_username=username,
             session_token_hash=auth_token_hash,
         )
 
@@ -73,7 +73,7 @@ async def is_authorized(payload_b64: str | None, session: Session) -> bool:
             await tx.execute(Q_CHECK_AUTH, params)
             assert await tx.fetchone()
 
-        session.username = auth_username
+        session.username = str(username)
         session.session_token_hash = auth_token_hash
 
         return True

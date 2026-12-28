@@ -2,7 +2,6 @@ import hmac
 import logging
 from datetime import datetime, timezone
 from urllib.parse import quote
-from uuid import UUID
 
 import httpx
 from pydantic import BaseModel
@@ -19,6 +18,7 @@ from serviceshared.duoenv.api import (
 from serviceshared.gold import sync_gold
 from serviceshared.gold.sql import Q_GRANT_GOLD, Q_REVOKE_GOLD
 from serviceshared.httpxclient import make_http_client
+from serviceshared.util import parse_uuid
 from service.api.auth.bearer import bearer_token
 from service.api.gold.sql import Q_INSERT_REF_PAYMENT
 from starlette.requests import Request
@@ -31,14 +31,6 @@ class _Subscription(BaseModel):
 
 class _Subscriptions(BaseModel):
     items: list[_Subscription]
-
-
-def _is_uuid(s: str) -> bool:
-    try:
-        UUID(s)
-        return True
-    except ValueError:
-        return False
 
 
 def _lagging(
@@ -85,7 +77,7 @@ async def _gold_by_uuid(
                 transferred_from=transferred_from,
                 transferred_to=transferred_to):
             return {
-                uuid: _is_uuid(uuid) and await _has_gold(uuid)
+                uuid: parse_uuid(uuid) is not None and await _has_gold(uuid)
                 for uuid in dict.fromkeys(transferred_from + transferred_to)
             }
         case _:
@@ -118,7 +110,7 @@ async def post_revenuecat(
                 dict(
                     provider='revenuecat',
                     provider_subscription_id=uuid,
-                    person_uuid=uuid,
+                    person_uuid=parse_uuid(uuid),
                     expires_at='infinity',
                 ),
             )
@@ -133,7 +125,7 @@ async def post_revenuecat(
                 provider='revenuecat',
                 provider_payment_id=req.payment.transaction_id,
                 provider_subscription_id=req.payment.original_transaction_id,
-                person_uuid=req.payment.app_user_id,
+                person_uuid=parse_uuid(req.payment.app_user_id),
                 plan=req.payment.product_id,
                 amount=req.payment.price_in_purchased_currency,
                 currency=req.payment.currency,

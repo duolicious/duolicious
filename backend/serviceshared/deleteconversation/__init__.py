@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from serviceshared.constants import LSERVER
 from serviceshared.database import Tx
 
@@ -26,7 +28,7 @@ FROM (
         mam_message
     WHERE
         person_id = (
-            SELECT id FROM person WHERE uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+            SELECT id FROM person WHERE uuid = %(subject_uuid)s
         )
     AND
         remote_bare_jid = %(object_uuid)s::TEXT
@@ -52,8 +54,8 @@ ON CONFLICT (luser, remote_bare_jid) DO UPDATE SET
 
 async def delete_conversation(
     tx: Tx,
-    subject_uuid: str,
-    object_uuid: str,
+    subject_uuid: UUID,
+    object_uuid: UUID,
 ) -> None:
     await tx.execute(Q_DELETE_CONVERSATION, dict(
         subject_uuid=subject_uuid,

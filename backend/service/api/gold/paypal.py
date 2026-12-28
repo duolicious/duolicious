@@ -9,7 +9,7 @@ import service.api.responsetypes as r
 from serviceshared import paypal
 from serviceshared.database import Tx, api_tx, row_bool, row_str
 from serviceshared.gold.sql import Q_GRANT_GOLD
-from serviceshared.util import Json
+from serviceshared.util import Json, parse_uuid
 from serviceshared.util.coerce import integer, string
 from service.api.auth.oauth_redirect import redirect
 from service.api.search.rediscache import redis_cache
@@ -69,7 +69,7 @@ async def _apply(subscription: paypal.PaypalSubscription) -> bool:
         await tx.execute(Q_GRANT_GOLD, dict(
             provider='paypal',
             provider_subscription_id=subscription.id,
-            person_uuid=subscription.custom_id,
+            person_uuid=parse_uuid(subscription.custom_id),
             expires_at=expires_at,
         ))
         if await tx.fetchone() is not None:
@@ -167,7 +167,7 @@ async def post_webhook(
                 provider='paypal',
                 provider_payment_id=sale.id,
                 provider_subscription_id=subscription.id,
-                person_uuid=subscription.custom_id,
+                person_uuid=parse_uuid(subscription.custom_id),
                 plan=subscription.plan_id,
                 amount=sale.amount.total,
                 currency=sale.amount.currency,

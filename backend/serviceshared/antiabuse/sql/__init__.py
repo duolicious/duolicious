@@ -124,7 +124,7 @@ WITH object_person_id AS (
     FROM
         person
     WHERE
-        uuid = uuid_or_null(%(other_uuid)s::TEXT)
+        uuid = %(other_uuid)s
 ), token AS (
     INSERT INTO banned_person_admin_token (
         person_id,
@@ -308,14 +308,14 @@ WITH subject_person_id AS (
     FROM
         person
     WHERE
-        uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+        uuid = %(subject_uuid)s
 ), object_person_id AS (
     SELECT
         id
     FROM
         person
     WHERE
-        uuid = uuid_or_null(%(object_uuid)s::TEXT)
+        uuid = %(object_uuid)s
 )
 INSERT INTO skipped (
     subject_person_id,
@@ -340,14 +340,14 @@ SET
     ),
     required_verification_level_id = GREATEST(required_verification_level_id, 2)
 WHERE
-    uuid = uuid_or_null(%(object_uuid)s::TEXT)
+    uuid = %(object_uuid)s
 AND EXISTS (
     SELECT
         1
     FROM
         person AS reporter
     WHERE
-        reporter.uuid = uuid_or_null(%(subject_uuid)s::TEXT)
+        reporter.uuid = %(subject_uuid)s
     AND
         {is_trustworthy_reporter_sql('reporter')}
 )
@@ -382,7 +382,7 @@ SELECT
 FROM
     person AS object
 WHERE
-    object.uuid = uuid_or_null(%(object_uuid)s::TEXT)
+    object.uuid = %(object_uuid)s
 """
 
 Q_SHADOW_BAN = f"""
@@ -392,7 +392,7 @@ SET
     shadow_banned_at = now(),
     shadow_banned_by = %(shadow_banned_by)s
 WHERE
-    uuid = uuid_or_null(%(object_uuid)s::TEXT)
+    uuid = %(object_uuid)s
 AND
     shadow_banned_at IS NULL
 AND (

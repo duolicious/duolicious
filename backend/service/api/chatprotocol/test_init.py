@@ -342,6 +342,7 @@ class TestInboundParsing(unittest.TestCase):
             f'"@xmlns": "jabber:client", "displayed": '
             f'{{"@xmlns": "urn:xmpp:chat-markers:0"}}}}}}')
         self.assertEqual(parse_incoming(js), MarkDisplayed(to_username=U2))
+        self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
     def test_mam_query(self) -> None:
         js = (
@@ -354,6 +355,7 @@ class TestInboundParsing(unittest.TestCase):
         self.assertEqual(
             parse_incoming(js),
             MamQuery(query_id='7', with_username=U2, before=None, max='3'))
+        self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
     def test_query_visitors(self) -> None:
         self.assertEqual(

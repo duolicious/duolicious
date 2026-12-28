@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 from serviceshared import notify
 from serviceshared.commonsql import Q_UPSERT_LAST_VISITOR_NOTIFICATION_TIME
 from serviceshared.constants import (
@@ -79,7 +80,7 @@ async def _push(
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(
             Q_UPSERT_LAST_VISITOR_NOTIFICATION_TIME,
-            dict(username=prospect_uuid))
+            dict(username=UUID(prospect_uuid)))
 
 
 async def notify_of_visit(

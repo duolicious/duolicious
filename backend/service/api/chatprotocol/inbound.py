@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import regex
 
-from service.api.chatprotocol.jid import jid_to_username, to_bare_jid
+from service.api.chatprotocol.jid import jid_to_username
 from service.api.chatprotocol.mam_id import decode_mam_id
 from service.api.chatprotocol.message import (
     AUDIO_MESSAGE_BODY,
@@ -230,8 +230,8 @@ def _try_mam(el: Element) -> MamQuery | None:
             if value is not None and value.text:
                 with_username = value.text
 
-    with_bare = to_bare_jid(with_username) if with_username else None
-    if not with_bare:
+    with_username = jid_to_username(with_username)
+    if not with_username:
         return None
 
     before_el = el.descendant('before')
@@ -244,7 +244,7 @@ def _try_mam(el: Element) -> MamQuery | None:
 
     return MamQuery(
         query_id=query_id,
-        with_username=with_bare,
+        with_username=with_username,
         before=before,
         max=max_,
     )
@@ -256,7 +256,7 @@ def _try_mark_displayed(el: Element) -> MarkDisplayed | None:
     if el.find('displayed') is None:
         return None
 
-    to_username, *_ = (el.get('to') or '').split('@')
+    to_username = jid_to_username(el.get('to'))
     if not to_username:
         return None
 
