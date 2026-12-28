@@ -1,9 +1,11 @@
 import {
   ActivityIndicator,
+  BackHandler,
   FlatList,
   ListRenderItemInfo,
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   StyleSheet,
   View,
   ViewStyle,
@@ -72,6 +74,25 @@ const IntrosItemMemo = memo(IntrosItem);
 const ChatsItemMemo = memo(ChatsItem);
 
 const hideHiddenIntros = () => setInboxSettings({ showHidden: false });
+
+const useAndroidBackToInbox = () => {
+  const { showArchive, showHidden } = useInboxSettings();
+  const isInSubview = showArchive || showHidden;
+
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android' || !isInSubview) return;
+
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        setInboxSettings({ showArchive: false, showHidden: false });
+        return true;
+      },
+    );
+
+    return () => subscription.remove();
+  }, [isInSubview]));
+};
 
 type InboxListItem = string | { dividerKey: string, label: string };
 
@@ -530,6 +551,7 @@ const InboxScreen = ({
   const { showHidden, showSearchFilters } = useInboxSettings();
   const stats = useInboxStats();
   const isFocused = useIsFocused();
+  useAndroidBackToInbox();
   const isInboxEmpty =
     stats !== null && stats.numChatsAndIntros + stats.numArchive === 0;
 
