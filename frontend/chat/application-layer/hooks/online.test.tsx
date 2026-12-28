@@ -114,6 +114,24 @@ describe('Batching Mechanism and Reference Counting', () => {
     });
   });
 
+  test('should send one event for everyone in a batch', () => {
+    const unsubscribe1 = subscribe('person1');
+    const unsubscribe2 = subscribe('person2');
+    jest.advanceTimersByTime(200);
+
+    unsubscribe1();
+    unsubscribe2();
+    subscribe('person3');
+    subscribe('person4');
+    jest.advanceTimersByTime(200);
+
+    expect(send.mock.calls).toEqual([
+      [{ data: { duo_subscribe_online: { '@uuid': 'person1 person2' } } }],
+      [{ data: { duo_unsubscribe_online: { '@uuid': 'person1 person2' } } }],
+      [{ data: { duo_subscribe_online: { '@uuid': 'person3 person4' } } }],
+    ]);
+  });
+
   test('should combine multiple subscribe/unsubscribe events correctly in one batch', () => {
     const unsubscribe1 = subscribe('person1');
     const unsubscribe2 = subscribe('person1');
