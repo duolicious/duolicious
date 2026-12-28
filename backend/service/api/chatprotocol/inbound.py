@@ -29,6 +29,7 @@ from service.api.chatprotocol.element import (
     Element,
     element_from_json,
 )
+from serviceshared.constants import MAX_ONLINE_SUBSCRIPTIONS
 
 
 @dataclass(frozen=True)
@@ -43,12 +44,12 @@ class Ping:
 
 @dataclass(frozen=True)
 class SubscribeOnline:
-    uuid: str
+    uuids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class UnsubscribeOnline:
-    uuid: str
+    uuids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -262,6 +263,10 @@ def _try_mark_displayed(el: Element) -> MarkDisplayed | None:
     return MarkDisplayed(to_username=to_username)
 
 
+def _uuids(el: Element) -> tuple[str, ...]:
+    return tuple((el.get('uuid') or '').split()[:MAX_ONLINE_SUBSCRIPTIONS])
+
+
 def _interpret(el: Element) -> Inbound | None:
     if el.tag == 'auth' and el.ns == NS_SASL:
         return SaslAuth(payload_b64=el.text)
@@ -270,12 +275,12 @@ def _interpret(el: Element) -> Inbound | None:
         return Ping()
 
     if el.tag == 'duo_subscribe_online':
-        uuid_ = el.get('uuid')
-        return SubscribeOnline(uuid=uuid_) if uuid_ else None
+        uuids = _uuids(el)
+        return SubscribeOnline(uuids=uuids) if uuids else None
 
     if el.tag == 'duo_unsubscribe_online':
-        uuid_ = el.get('uuid')
-        return UnsubscribeOnline(uuid=uuid_) if uuid_ else None
+        uuids = _uuids(el)
+        return UnsubscribeOnline(uuids=uuids) if uuids else None
 
     if el.tag == 'duo_register_push_token':
         return RegisterPushToken(token=el.get('token'))

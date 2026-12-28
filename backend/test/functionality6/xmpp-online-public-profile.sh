@@ -262,3 +262,50 @@ echo "$unhidden_events" | grep -q "$pub_uuid" \
   || { echo "Expected pub's status event to reach the subscriber after un-hiding"; exit 1; }
 echo "$unhidden_events" | grep -q offline \
   && { echo "Did not expect pub to be offline after un-hiding"; exit 1; } || true
+
+uuids_of () {
+  jq -r --arg kind "$1" '.[$kind]["@uuid"] // empty' | sort
+}
+
+expect_uuids () {
+  diff <(printf '%s\n' "${@}" | sort) - \
+    || { echo "Got the wrong people"; exit 1; }
+}
+
+echo "Each person in a batch is subject to the same rules and the same cap"
+
+open_anon
+responses=$(
+  subscribe_and_pop \
+    "$pub_uuid $priv_uuid $capa_uuid $hidden_uuid $capb_uuid")
+
+uuids_of duo_subscribe_successful <<< "$responses" \
+  | expect_uuids "$pub_uuid" "$capa_uuid" "$capb_uuid"
+
+uuids_of duo_subscribe_unsuccessful <<< "$responses" \
+  | expect_uuids "$priv_uuid" "$hidden_uuid"
+
+publish_online "$pub_uuid"
+publish_online "$capa_uuid"
+publish_online "$capb_uuid"
+sleep 1
+curl -sX GET http://localhost:3001/pop \
+  | uuids_of duo_online_event \
+  | expect_uuids "$capa_uuid" "$capb_uuid"
+
+echo "Everyone in a batch is unsubscribed"
+
+curl -sX POST http://localhost:3001/send \
+  -H "Content-Type: application/json" \
+  -d "{ \"duo_unsubscribe_online\": { \"@uuid\": \"${capa_uuid} ${capb_uuid}\" } }"
+sleep 1
+publish_online "$capa_uuid"
+publish_online "$capb_uuid"
+sleep 1
+responses=$(curl -sX GET http://localhost:3001/pop)
+
+uuids_of duo_unsubscribe_successful <<< "$responses" \
+  | expect_uuids "$capa_uuid" "$capb_uuid"
+
+[[ -z "$(uuids_of duo_online_event <<< "$responses")" ]] \
+  || { echo "Expected no online events after unsubscribing"; exit 1; }

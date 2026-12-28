@@ -67,11 +67,6 @@ SELECT shadow_banned_at FROM person WHERE id = %(person_id)s
 """
 
 
-Q_FETCH_IS_PUBLIC = """
-SELECT public_profile FROM person WHERE id = %(person_id)s
-"""
-
-
 Q_FETCH_HIDES_ONLINE_STATUS = """
 SELECT show_my_online_status FROM person WHERE id = %(person_id)s
 """
@@ -120,15 +115,6 @@ async def fetch_is_shadow_banned(person_id: int) -> bool:
         row = await tx.fetchone()
 
     return bool(row and row.get('shadow_banned_at'))
-
-
-@AsyncLruCache(ttl=5)  # 5 seconds
-async def fetch_is_public(person_id: int) -> bool:
-    async with api_tx('read committed') as tx:
-        await tx.execute(Q_FETCH_IS_PUBLIC, dict(person_id=person_id))
-        row = await tx.fetchone()
-
-    return bool(row and row.get('public_profile'))
 
 
 @AsyncLruCache(ttl=5)  # 5 seconds
