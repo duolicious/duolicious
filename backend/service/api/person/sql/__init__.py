@@ -1045,10 +1045,7 @@ WHERE
 """
 
 Q_DELETE_ACCOUNT = """
-WITH deleted_inbox AS (
-    DELETE FROM inbox
-    WHERE luser = %(person_uuid)s
-), deleted_mam_message AS (
+WITH deleted_mam_message AS (
     DELETE FROM mam_message
     WHERE person_id = %(person_id)s
     RETURNING audio_uuid

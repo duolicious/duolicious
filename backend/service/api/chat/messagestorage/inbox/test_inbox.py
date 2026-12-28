@@ -1,4 +1,5 @@
 import unittest
+from uuid import UUID
 
 from service.api.search.sql.test_search import maximal_prefs
 from service.api.chat.messagestorage.inbox import build_inbox_snapshot_query
@@ -40,10 +41,10 @@ class TestBuildInboxSnapshotQuery(unittest.TestCase):
             prospect_username='22222222-2222-2222-2222-222222222222',
         )
 
-        self.assertIn('remote_bare_jid = %(remote_bare_jid)s', query)
+        self.assertIn('prospect_uuid = %(prospect_uuid)s', query)
         self.assertEqual(
-            params['remote_bare_jid'],
-            '22222222-2222-2222-2222-222222222222@duolicious.app',
+            params['prospect_uuid'],
+            UUID('22222222-2222-2222-2222-222222222222'),
         )
 
 

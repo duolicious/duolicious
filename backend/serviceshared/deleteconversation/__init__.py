@@ -1,12 +1,11 @@
 from uuid import UUID
 
-from serviceshared.constants import LSERVER
 from serviceshared.database import Tx
 
 Q_DELETE_CONVERSATION = """
 INSERT INTO inbox (
-    luser,
-    remote_bare_jid,
+    person_uuid,
+    prospect_uuid,
     body,
     direction,
     timestamp,
@@ -14,8 +13,8 @@ INSERT INTO inbox (
     deleted_up_to
 )
 SELECT
-    %(subject_uuid)s::TEXT,
-    %(object_jid)s::TEXT,
+    %(subject_uuid)s::UUID,
+    %(object_uuid)s::UUID,
     '',
     'O',
     max(timestamp),
@@ -38,13 +37,13 @@ FROM (
     FROM
         inbox
     WHERE
-        luser = %(subject_uuid)s::TEXT
+        person_uuid = %(subject_uuid)s
     AND
-        remote_bare_jid = %(object_jid)s::TEXT
+        prospect_uuid = %(object_uuid)s
 ) AS last_message
 HAVING
     max(timestamp) IS NOT NULL
-ON CONFLICT (luser, remote_bare_jid) DO UPDATE SET
+ON CONFLICT (person_uuid, prospect_uuid) DO UPDATE SET
     deleted_up_to = EXCLUDED.deleted_up_to,
     unread_count = 0,
     hidden = FALSE,
@@ -60,5 +59,4 @@ async def delete_conversation(
     await tx.execute(Q_DELETE_CONVERSATION, dict(
         subject_uuid=subject_uuid,
         object_uuid=object_uuid,
-        object_jid=f'{object_uuid}@{LSERVER}',
     ))
