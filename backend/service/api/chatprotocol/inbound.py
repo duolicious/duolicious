@@ -264,7 +264,8 @@ def _try_mark_displayed(el: Element) -> MarkDisplayed | None:
 
 
 def _uuids(el: Element) -> tuple[str, ...]:
-    return tuple((el.get('uuid') or '').split()[:MAX_ONLINE_SUBSCRIPTIONS])
+    uuids = [el.get('uuid'), *(child.text for child in el.findall('uuids'))]
+    return tuple(u for u in uuids if u)[:MAX_ONLINE_SUBSCRIPTIONS]
 
 
 def _interpret(el: Element) -> Inbound | None:

@@ -207,26 +207,26 @@ class TestInboundParsing(unittest.TestCase):
         self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U2,)))
 
     def test_subscribe_batch(self) -> None:
-        js = f'{{"duo_subscribe_online": {{"@uuid": "{U1} {U2}"}}}}'
+        js = f'{{"duo_subscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
         self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1, U2)))
 
     def test_subscribe_batch_is_capped(self) -> None:
-        uuids = ' '.join([U1] * (MAX_ONLINE_SUBSCRIPTIONS + 1))
-        js = f'{{"duo_subscribe_online": {{"@uuid": "{uuids}"}}}}'
+        uuids = [U1] * (MAX_ONLINE_SUBSCRIPTIONS + 1)
+        js = json.dumps({'duo_subscribe_online': {'uuids': uuids}})
         self.assertEqual(
             parse_incoming(js),
             SubscribeOnline(uuids=(U1,) * MAX_ONLINE_SUBSCRIPTIONS))
 
     def test_subscribe_nobody(self) -> None:
         self.assertIsNone(
-            parse_incoming('{"duo_subscribe_online": {"@uuid": " "}}'))
+            parse_incoming('{"duo_subscribe_online": {"uuids": []}}'))
 
     def test_unsubscribe(self) -> None:
         js = f'{{"duo_unsubscribe_online": {{"@uuid": "{U2}"}}}}'
         self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U2,)))
 
     def test_unsubscribe_batch(self) -> None:
-        js = f'{{"duo_unsubscribe_online": {{"@uuid": "{U1} {U2}"}}}}'
+        js = f'{{"duo_unsubscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
         self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U1, U2)))
 
     def test_register_push_token(self) -> None:
