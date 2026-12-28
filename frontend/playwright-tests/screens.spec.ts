@@ -81,9 +81,9 @@ for (const theme of ['light', 'dark']) {
     await visit(page, '/search', 'Blake, 26', `${theme}-search`);
     await visit(page, '/search/filters', 'Other Basics', `${theme}-search-filters`);
 
-    await tap(page, 'Gender');
-    await tap(page, 'Man');
-    await tap(page, 'Non-binary');
+    await page.getByRole('button', { name: /^Gender/ }).click();
+    await page.getByRole('checkbox', { name: 'Man', exact: true }).first().click();
+    await page.getByRole('checkbox', { name: 'Non-binary' }).first().click();
     await tap(page, 'Continue');
     await expect(page.getByText('You need to select at least one option')).toHaveCSS('opacity', '1');
     await snap(page, `${theme}-gender-filter-error`);
