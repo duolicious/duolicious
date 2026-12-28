@@ -97,7 +97,7 @@ SELECT
 FROM
     person
 WHERE
-    uuid IN (SELECT uuid_or_null(unnest(%(to_usernames)s::TEXT[])))
+    uuid = ANY(%(to_usernames)s::UUID[])
 AND
     show_my_online_status
 AND

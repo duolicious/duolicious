@@ -264,7 +264,8 @@ def _try_mark_displayed(el: Element) -> MarkDisplayed | None:
 
 
 def _uuids(el: Element) -> tuple[str, ...]:
-    uuids = [el.get('uuid'), *(child.text for child in el.findall('uuids'))]
+    texts = [el.get('uuid'), *(child.text for child in el.findall('uuids'))]
+    uuids = [jid_to_username(text) for text in texts]
     return tuple(u for u in uuids if u)[:MAX_ONLINE_SUBSCRIPTIONS]
 
 

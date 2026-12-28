@@ -217,6 +217,10 @@ class TestInboundParsing(unittest.TestCase):
             parse_incoming(js),
             SubscribeOnline(uuids=(U1,) * MAX_ONLINE_SUBSCRIPTIONS))
 
+    def test_subscribe_ignores_invalid_uuids(self) -> None:
+        js = json.dumps({'duo_subscribe_online': {'uuids': ['nope', U1, None]}})
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1,)))
+
     def test_subscribe_nobody(self) -> None:
         self.assertIsNone(
             parse_incoming('{"duo_subscribe_online": {"uuids": []}}'))
