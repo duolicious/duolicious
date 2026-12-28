@@ -14,7 +14,6 @@ import { listen, notify } from '../events/events';
 import { RenderedHoc } from './rendered-hoc';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DefaultText } from './default-text';
-import { ErrorText } from './error-text';
 import { FontAwesomeIcon } from '@fortawesome/react-native-fontawesome';
 import { faLink } from '@fortawesome/free-solid-svg-icons/faLink';
 import { useAppTheme } from '../app-theme/app-theme';
@@ -198,12 +197,15 @@ const ValidationErrorToast = ({error}: {error: string}) => {
 
   return (
     <ToastContainer>
-      <ErrorText
-        backgroundColor={appTheme.primaryColor}
-        style={{ fontWeight: '700' }}
+      <DefaultText
+        style={{
+          color: appTheme.errorColor,
+          fontWeight: '700',
+          textAlign: 'center',
+        }}
       >
         {error}
-      </ErrorText>
+      </DefaultText>
     </ToastContainer>
   );
 };

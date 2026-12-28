@@ -5,7 +5,6 @@ import { IconButton } from './button/icon-button';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as _ from 'lodash';
 import { DefaultText } from './default-text';
-import { ErrorText } from './error-text';
 import { SearchField } from './search-field';
 import { CheckChip, CheckChips } from './check-chip';
 import {
@@ -113,9 +112,9 @@ const PanelCheckChips = ({ input }: { input: OptionGroupCheckChips }) => {
         )}
       </CheckChips>
       {isInvalid &&
-        <ErrorText backgroundColor={appTheme.primaryColor}>
+        <DefaultText role="alert" style={{ textAlign: 'center', color: appTheme.errorColor }}>
           You need to select at least one option
-        </ErrorText>
+        </DefaultText>
       }
     </>
   );

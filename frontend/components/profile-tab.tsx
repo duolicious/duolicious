@@ -64,7 +64,6 @@ import {
 } from '../data/option-groups';
 import { Images } from './images/images';
 import { DefaultText } from './default-text';
-import { ERROR_COLOR } from './error-text';
 import { LinkText } from './link-text';
 import { sessionToken, sessionPersonUuid } from '../kv-storage/session-token';
 import { lastPath } from '../kv-storage/last-path';
@@ -403,7 +402,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(nameState) ? '700' : '400'),
               color: (
-                errorStates.includes(nameState) ? ERROR_COLOR[appTheme.primaryColor] : '#777'),
+                errorStates.includes(nameState) ? appTheme.errorColor : '#777'),
             }}
           >
             ({nameState})
@@ -451,7 +450,7 @@ const DisplayNameAndAboutPerson = ({data}: {data: ProfileInfo}) => {
               fontWeight: (
                 errorStates.includes(aboutState) ? '700' : '400'),
               color: (
-                errorStates.includes(aboutState) ? ERROR_COLOR[appTheme.primaryColor] : '#777'),
+                errorStates.includes(aboutState) ? appTheme.errorColor : '#777'),
             }}
           >
             ({aboutState})

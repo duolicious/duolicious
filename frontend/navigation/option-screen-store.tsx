@@ -1,4 +1,3 @@
-import { BackgroundColor } from '../app-theme/app-theme';
 import { OptionGroup, OptionGroupInputs } from '../data/option-groups';
 
 export type OptionScreenPayload = {
@@ -7,7 +6,7 @@ export type OptionScreenPayload = {
   showCloseButton?: boolean;
   showBackButton?: boolean;
   onSubmitSuccess?: () => void;
-  backgroundColor?: BackgroundColor;
+  backgroundColor?: string;
   color?: string;
 };
 

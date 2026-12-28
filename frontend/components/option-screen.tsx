@@ -115,7 +115,7 @@ import {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
-import { BackgroundColor, useAppTheme } from '../app-theme/app-theme';
+import { useAppTheme } from '../app-theme/app-theme';
 import { getSignedInUser } from '../events/signed-in-user';
 import { showPointOfSale } from './modal/point-of-sale-modal';
 import {
@@ -126,7 +126,6 @@ import {
 } from '../navigation/option-screen-store';
 import { INVITE_URL } from '../env/env';
 import { RED } from '../constants/constants';
-import { ErrorText } from './error-text';
 
 type InputProps<T extends OptionGroupInputs> = {
   input: T,
@@ -136,7 +135,7 @@ type InputProps<T extends OptionGroupInputs> = {
   title: string,
   showSkipButton: boolean
   color: string
-  backgroundColor: BackgroundColor
+  errorColor: string
 };
 
 type SubmitHandle = { submit: () => void; skip?: () => void };
@@ -411,13 +410,6 @@ const GivenName = forwardRef((props: InputProps<OptionGroupGivenName>, ref) => {
                 Generating username…
               </DefaultText>
             </View>
-          : isInvalid
-          ? <ErrorText
-              backgroundColor={props.backgroundColor}
-              style={{ lineHeight: 18, marginHorizontal: 20 }}
-            >
-              That doesn’t look like a real name 🤨
-            </ErrorText>
           : <DefaultText
               numberOfLines={3}
               style={{
@@ -426,18 +418,20 @@ const GivenName = forwardRef((props: InputProps<OptionGroupGivenName>, ref) => {
                 color: 'white',
                 lineHeight: 18,
                 marginHorizontal: 20,
-                opacity: slugPreview ? 1 : 0,
+                opacity: (isInvalid || !!slugPreview) ? 1 : 0,
               }}
             >
-              {slugPreview
-                ? <>
-                    Your profile will be at {}
-                    <DefaultText style={{ fontWeight: 700 }} disableTheme={true}>
-                      {INVITE_URL}/p/{slugPreview}
-                    </DefaultText>
-                    {takenName && ` (${takenName} is taken)`}
-                  </>
-                : null}
+              {isInvalid
+                ? 'That doesn’t look like a real name 🤨'
+                : slugPreview
+                  ? <>
+                      Your profile will be at {}
+                      <DefaultText style={{ fontWeight: 700 }} disableTheme={true}>
+                        {INVITE_URL}/p/{slugPreview}
+                      </DefaultText>
+                      {takenName && ` (${takenName} is taken)`}
+                    </>
+                  : null}
             </DefaultText>}
       </View>
     </>
@@ -501,9 +495,17 @@ const Otp = forwardRef((props: InputProps<OptionGroupOtp>, ref) => {
     <>
       <OtpInput key={numRejections} codeLength={6} submit={submit}
         onChangeOtp={onChangeInputValue}/>
-      <ErrorText backgroundColor={props.backgroundColor} visible={isInvalid}>
+      <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
+        style={{
+          textAlign: 'center',
+          color: 'white',
+          opacity: isInvalid ? 1 : 0,
+        }}
+      >
         Incorrect code. Try Again.
-      </ErrorText>
+      </DefaultText>
       <ButtonWithCenteredText
         containerStyle={{
           marginTop: 10,
@@ -557,13 +559,20 @@ const LocationSelector = forwardRef((props: InputProps<OptionGroupLocationSelect
         currentValue={inputValue}
         color={props.color}
       />
-      <ErrorText
-        backgroundColor={props.backgroundColor}
-        visible={invalidMsg !== null}
-        style={{ zIndex: -1, elevation: -1, marginTop: 5 }}
+      <DefaultText
+        role="alert"
+        aria-hidden={invalidMsg === null}
+        style={{
+          zIndex: -1,
+          elevation: -1,
+          textAlign: 'center',
+          color: props.errorColor,
+          marginTop: 5,
+          opacity: invalidMsg === null ? 0 : 1,
+        }}
       >
         {invalidMsg}
-      </ErrorText>
+      </DefaultText>
       {props.showSkipButton &&
         <ButtonWithCenteredText
           loading={props.isLoading}
@@ -636,13 +645,18 @@ const TextShort = forwardRef((props: InputProps<OptionGroupTextShort>, ref) => {
         placeholder="Type here..."
       />
       {props.input?.textShort?.invalidMsg &&
-        <ErrorText
-          backgroundColor={props.backgroundColor}
-          visible={isInvalid}
-          style={{ marginTop: 5 }}
+        <DefaultText
+          role="alert"
+          aria-hidden={!isInvalid}
+          style={{
+            marginTop: 5,
+            textAlign: 'center',
+            color: props.errorColor,
+            opacity: isInvalid ? 1 : 0,
+          }}
         >
           {props.input?.textShort?.invalidMsg}
-        </ErrorText>
+        </DefaultText>
       }
       <ButtonWithCenteredText
         loading={props.isLoading}
@@ -706,9 +720,17 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
           )
         }
       </CheckChips_>
-      <ErrorText backgroundColor={props.backgroundColor} visible={isInvalid}>
+      <DefaultText
+        role="alert"
+        aria-hidden={!isInvalid}
+        style={{
+          textAlign: 'center',
+          color: props.errorColor,
+          opacity: isInvalid ? 1 : 0,
+        }}
+      >
         You need to select at least one option
-      </ErrorText>
+      </DefaultText>
       {props.showSkipButton &&
         <ButtonWithCenteredText
           loading={props.isLoading}
@@ -1562,6 +1584,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
 
   const backgroundColor = payload?.backgroundColor ?? appTheme.primaryColor;
   const color = payload?.color ?? appTheme.secondaryColor;
+  const errorColor = payload?.color ?? appTheme.errorColor;
 
   const transparentBackgroundColor = `${backgroundColor}00`;
 
@@ -1750,7 +1773,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
               title={title}
               showSkipButton={showSkipButton}
               color={color}
-              backgroundColor={backgroundColor}
+              errorColor={errorColor}
             />
           }
           {scrollView !== false && <>
@@ -1776,7 +1799,7 @@ const OptionScreen = ({navigation, route}: NativeStackScreenProps<ParamListBase>
                   title={title}
                   showSkipButton={showSkipButton}
                   color={color}
-                  backgroundColor={backgroundColor}
+                  errorColor={errorColor}
                 />
                 <View style={{height: 20}}/>
               </ScrollView>

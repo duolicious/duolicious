@@ -8,6 +8,7 @@ import {
   useHasGold,
 } from '../events/signed-in-user';
 import { assertNever } from '../util/util';
+import { RED } from '../constants/constants';
 
 type AppThemeName = 'light' | 'dark';
 
@@ -20,11 +21,10 @@ type Surface = {
   borderColor: string
 };
 
-type BackgroundColor = '#ffffff' | '#1a1a1e' | '#7700ff';
-
 type AppTheme = {
-  primaryColor: BackgroundColor
+  primaryColor: string
   secondaryColor: string
+  errorColor: string
   hintColor: string
   inputColor: string
   card: {
@@ -58,6 +58,7 @@ const APP_THEME: AppThemes = {
   light: {
     primaryColor: '#ffffff',
     secondaryColor: '#000000',
+    errorColor: RED,
     hintColor: '#999999',
     inputColor: '#eeeeee',
     card: {
@@ -90,6 +91,7 @@ const APP_THEME: AppThemes = {
   dark: {
     primaryColor: '#1a1a1e',
     secondaryColor: '#ffffff',
+    errorColor: '#ffffff',
     hintColor: '#999999',
     inputColor: '#222327',
     card: {
@@ -210,7 +212,6 @@ export {
   AppThemeName,
   AppThemePreference,
   AppThemes,
-  BackgroundColor,
   Surface,
   setAppThemePreference,
   useAppTheme,
