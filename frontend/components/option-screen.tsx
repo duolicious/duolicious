@@ -724,7 +724,7 @@ const CheckChips = forwardRef((props: InputProps<OptionGroupCheckChips>, ref) =>
         aria-hidden={!isInvalid}
         style={{
           textAlign: 'center',
-          color: RED,
+          color: props.color,
           opacity: isInvalid ? 1 : 0,
         }}
       >
