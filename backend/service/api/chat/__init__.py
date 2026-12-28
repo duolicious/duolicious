@@ -122,8 +122,13 @@ from starlette.responses import PlainTextResponse
 from starlette.websockets import WebSocketState
 from service.api.ratelimit import (
     RateLimitExceeded,
+    chat_request_rate_limit,
     check_chat_connect_limit,
+    check_ip_and_account_limits,
     client_ip,
+    inbox_rate_limit,
+    max_refused_chat_requests,
+    online_status_rate_limit,
 )
 import json
 from serviceshared.antiabuse.antirude.chat import is_rude
@@ -429,6 +434,7 @@ async def _handle_reaction(
 
 
 async def process_text(
+    websocket: WebSocket,
     session: Session,
     pubsub: redis.client.PubSub,
     text: str
@@ -437,6 +443,22 @@ async def process_text(
     connection_uuid = session.connection_uuid
 
     parsed = parse_incoming(text)
+
+    match parsed:
+        case SubscribeOnline(uuids) | UnsubscribeOnline(uuids):
+            rate_limit, cost = online_status_rate_limit, len(uuids)
+        case InboxSnapshotQuery():
+            rate_limit, cost = inbox_rate_limit, 1
+        case _:
+            rate_limit, cost = chat_request_rate_limit, 1
+
+    await check_ip_and_account_limits(
+        websocket,
+        rate_limit,
+        scope=type(parsed).__name__,
+        account_key=lambda _: from_username or connection_uuid,
+        cost=cost,
+    )
 
     if parsed is None:
         return None
@@ -797,6 +819,8 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
 
     session = Session()
 
+    refused_requests = 0
+
     def log_closed(reason: str) -> None:
         duration = (datetime.utcnow() - connected_at).total_seconds()
         logger.info(
@@ -804,6 +828,7 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
             f'ip={ip}; '
             f'username={session.username}; '
             f'duration={duration:.1f}s; '
+            f'refused_requests={refused_requests}; '
             f'reason={reason}'
         )
 
@@ -837,11 +862,19 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
 
             text = await websocket.receive_text()
 
-            await asyncio.shield(
+            try:
+                await asyncio.shield(
                     process_text(
+                        websocket=websocket,
                         session=session,
                         pubsub=pubsub,
                         text=text))
+            except RateLimitExceeded:
+                refused_requests += 1
+
+                if not session.username or refused_requests == max_refused_chat_requests:
+                    log_closed('rate limited')
+                    break
 
             if not update_online_task and session.username:
                 # This runs before the `pubsub.subscribe(session.username)`

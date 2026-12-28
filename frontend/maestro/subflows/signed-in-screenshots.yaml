@@ -15,6 +15,15 @@ appId: app.duolicious
 - waitForAnimationToEnd
 - takeScreenshot: ${THEME}-search-filters
 
+- tapOn: Gender
+- tapOn: Man
+- tapOn: Non-binary
+- tapOn: Continue
+- assertVisible: You need to select at least one option
+- waitForAnimationToEnd
+- takeScreenshot: ${THEME}-gender-filter-error
+- back
+
 - scrollUntilVisible:
     element:
       text: Q&A Answers

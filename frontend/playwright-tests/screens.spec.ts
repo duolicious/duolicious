@@ -80,6 +80,14 @@ for (const theme of ['light', 'dark']) {
     await visit(page, '/qa', 'Answer Publicly', `${theme}-qa`);
     await visit(page, '/search', 'Blake, 26', `${theme}-search`);
     await visit(page, '/search/filters', 'Other Basics', `${theme}-search-filters`);
+
+    await page.getByRole('button', { name: /^Gender/ }).click();
+    await page.getByRole('checkbox', { name: 'Man', exact: true }).first().click();
+    await page.getByRole('checkbox', { name: 'Non-binary' }).first().click();
+    await tap(page, 'Continue');
+    await expect(page.getByText('You need to select at least one option')).toHaveCSS('opacity', '1');
+    await snap(page, `${theme}-gender-filter-error`);
+
     await visit(page, '/search/filters/qa', 'added any Q&A filters', `${theme}-qa-filters`);
     await visit(page, '/search/filters/two-way', 'Making a filter two-way', `${theme}-two-way-filters`);
 
