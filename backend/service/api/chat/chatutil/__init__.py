@@ -27,16 +27,14 @@ REDIS_WORKER_CLIENT: redis.Redis = redis.Redis(
         decode_responses=True)
 
 
-async def redis_publish(channel: str, message: str) -> None:
-    await REDIS_WORKER_CLIENT.publish(channel, message)
-
-
 async def redis_publish_many(
     channel: str,
     messages: Iterable[Outbound],
 ) -> object | None:
-    for message in messages:
-        await redis_publish(channel, to_bus(message))
+    async with REDIS_WORKER_CLIENT.pipeline(transaction=False) as pipe:
+        for message in messages:
+            pipe.publish(channel, to_bus(message))
+        await pipe.execute()
     return None
 
 
