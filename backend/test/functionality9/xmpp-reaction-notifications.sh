@@ -59,13 +59,13 @@ emoji2='😂'
 # `body` must always stay the conversation's last message; a live reaction
 # rides in its own column.
 inbox_row () {
-  local luser=$1
-  local remote=$2
+  local person_uuid=$1
+  local prospect_uuid=$2
 
   q "select body || '|' || coalesce(reaction, '') || '|' || unread_count
      from inbox
-     where luser = '${luser}'
-     and remote_bare_jid = '${remote}@duolicious.app'"
+     where person_uuid = '${person_uuid}'
+     and prospect_uuid = '${prospect_uuid}'"
 }
 
 titles_of_pushes_to () {
@@ -103,8 +103,8 @@ send_reaction_as user1 "$user2uuid" "$mam_id" "$emoji1"
 # in its own column, unread, in chats
 [[ "$(inbox_row "$user2uuid" "$user1uuid")" == "${body1}|${emoji1}|1" ]]
 [[ "$(q "select box from inbox
-         where luser = '${user2uuid}'
-         and remote_bare_jid = '${user1uuid}@duolicious.app'")" == "chats" ]]
+         where person_uuid = '${user2uuid}'
+         and prospect_uuid = '${user1uuid}'")" == "chats" ]]
 
 [[ "$(q "select count(*) from notification_due
          where person_id = ${user2id} and kind = 'chat'")" -eq 1 ]]
