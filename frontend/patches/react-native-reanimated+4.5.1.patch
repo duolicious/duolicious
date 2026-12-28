@@ -1,3 +1,25 @@
+diff --git a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
+index 9402e3e..b220059 100644
+--- a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
++++ b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
+@@ -49,6 +49,17 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
+     if (layoutAnimationIt == layoutAnimations_.end() || !layoutAnimationIt->second.isSettled()) {
+       continue;
+     }
++#ifdef ANDROID
++    const auto &settledAnimation = layoutAnimationIt->second;
++    const auto unsentUpdateIt = updateMap.find(tag);
++    if (settledAnimation.opacity.has_value() && unsentUpdateIt != updateMap.end()) {
++      auto newView = settledAnimation.finalView;
++      newView.props = unsentUpdateIt->second.newProps;
++      updateLayoutMetrics(newView.layoutMetrics, unsentUpdateIt->second.frame);
++      filteredMutations.push_back(
++          ShadowViewMutation::UpdateMutation(settledAnimation.currentView, newView, settledAnimation.parentTag));
++    }
++#endif // ANDROID
+     layoutAnimations_.erase(layoutAnimationIt);
+     updateMap.erase(tag);
+   }
 diff --git a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js b/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
 index 462351c..ddca0c5 100644
 --- a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js

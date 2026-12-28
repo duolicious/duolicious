@@ -69,7 +69,7 @@ describe('Batching Mechanism and Reference Counting', () => {
     // We expect a single subscribe event.
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({
-      data: { duo_subscribe_online: { '@uuid': 'person1' } },
+      data: { duo_subscribe_online: { uuids: ['person1'] } },
     });
   });
 
@@ -93,7 +93,7 @@ describe('Batching Mechanism and Reference Counting', () => {
     // Even though subscribe was called twice, only one subscribe event is sent.
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({
-      data: { duo_subscribe_online: { '@uuid': 'person1' } },
+      data: { duo_subscribe_online: { uuids: ['person1'] } },
     });
   });
 
@@ -110,8 +110,26 @@ describe('Batching Mechanism and Reference Counting', () => {
     // Now an unsubscribe event should be sent.
     expect(send).toHaveBeenCalledTimes(2);
     expect(send.mock.calls[1][0]).toEqual({
-      data: { duo_unsubscribe_online: { '@uuid': 'person1' } },
+      data: { duo_unsubscribe_online: { uuids: ['person1'] } },
     });
+  });
+
+  test('should send one event for everyone in a batch', () => {
+    const unsubscribe1 = subscribe('person1');
+    const unsubscribe2 = subscribe('person2');
+    jest.advanceTimersByTime(200);
+
+    unsubscribe1();
+    unsubscribe2();
+    subscribe('person3');
+    subscribe('person4');
+    jest.advanceTimersByTime(200);
+
+    expect(send.mock.calls).toEqual([
+      [{ data: { duo_subscribe_online: { uuids: ['person1', 'person2'] } } }],
+      [{ data: { duo_unsubscribe_online: { uuids: ['person1', 'person2'] } } }],
+      [{ data: { duo_subscribe_online: { uuids: ['person3', 'person4'] } } }],
+    ]);
   });
 
   test('should combine multiple subscribe/unsubscribe events correctly in one batch', () => {

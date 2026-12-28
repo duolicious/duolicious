@@ -458,7 +458,7 @@ async def process_text(
                 connection_uuid,
                 await maybe_redis_subscribe_online(
                     from_username=from_username,
-                    to_username=parsed.uuid,
+                    to_usernames=parsed.uuids,
                     redis_client=REDIS_WORKER_CLIENT,
                     pubsub=pubsub,
                     session=session))
@@ -467,7 +467,7 @@ async def process_text(
         return await redis_publish_many(
                 connection_uuid,
                 await maybe_redis_unsubscribe_online(
-                    username=parsed.uuid,
+                    usernames=parsed.uuids,
                     pubsub=pubsub,
                     session=session))
 
