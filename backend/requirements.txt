@@ -5,7 +5,7 @@ confusable-homoglyphs
 fastapi
 google-auth[requests]
 httpx
-limits[async-redis]
+limits
 maxminddb
 numpy==1.26.4
 onnx

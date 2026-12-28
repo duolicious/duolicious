@@ -3,7 +3,7 @@
 flask_limiter has no FastAPI equivalent, so we reimplement the slice of its API
 the app uses directly on top of the `limits` library it wrapped: a fixed-window
 strategy over Redis. We use `limits`' async storage (the `async+redis://`
-scheme, backed by coredis) so `Limiter.hit` awaits the Redis round-trip on the
+scheme, backed by redis-py) so `Limiter.hit` awaits the Redis round-trip on the
 event loop instead of blocking. Limits are enforced as route dependencies (see
 the factories below) or inline from a handler (`check`, `check_ip_and_account_limits`).
 
@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from limits import parse_many
 from limits.aio.strategies import FixedWindowRateLimiter
 from limits.storage import storage_from_string
+from redis.asyncio import BlockingConnectionPool
 from starlette.requests import HTTPConnection, Request
 
 from serviceshared.antiabuse.antispam.signupemail import normalize_email
@@ -90,7 +91,11 @@ class Limiter:
         self._default_key_func = key_func
         self._default_limits = default_limits
         self._default_exempt_when = default_limits_exempt_when
-        self._strategy = FixedWindowRateLimiter(storage_from_string(storage_uri))
+        self._strategy = FixedWindowRateLimiter(storage_from_string(
+            storage_uri,
+            implementation='redispy',
+            connection_pool=BlockingConnectionPool.from_url(  # type: ignore[arg-type]
+                storage_uri.removeprefix('async+'), max_connections=10)))
 
     async def check(
         self,
