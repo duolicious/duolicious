@@ -83,11 +83,11 @@ const flushBatch = () => {
   });
 
   if (unsubscribed.length > 0) {
-    send({ data: { duo_unsubscribe_online: { '@uuid': unsubscribed.join(' ') } } });
+    send({ data: { duo_unsubscribe_online: { uuids: unsubscribed } } });
   }
 
   if (subscribed.length > 0) {
-    send({ data: { duo_subscribe_online: { '@uuid': subscribed.join(' ') } } });
+    send({ data: { duo_subscribe_online: { uuids: subscribed } } });
   }
 
   // Clear pending deltas.
