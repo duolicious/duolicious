@@ -27,16 +27,14 @@ REDIS_WORKER_CLIENT: redis.Redis = redis.Redis(
         decode_responses=True)
 
 
-async def redis_publish(channel: str, message: str) -> None:
-    await REDIS_WORKER_CLIENT.publish(channel, message)
-
-
 async def redis_publish_many(
     channel: str,
     messages: Iterable[Outbound],
 ) -> object | None:
-    for message in messages:
-        await redis_publish(channel, to_bus(message))
+    async with REDIS_WORKER_CLIENT.pipeline(transaction=False) as pipe:
+        for message in messages:
+            pipe.publish(channel, to_bus(message))
+        await pipe.execute()
     return None
 
 
@@ -64,11 +62,6 @@ SELECT {has_gold_sql('person.id')} AS has_gold FROM person WHERE uuid = uuid_or_
 
 Q_FETCH_IS_SHADOW_BANNED = """
 SELECT shadow_banned_at FROM person WHERE id = %(person_id)s
-"""
-
-
-Q_FETCH_IS_PUBLIC = """
-SELECT public_profile FROM person WHERE id = %(person_id)s
 """
 
 
@@ -120,15 +113,6 @@ async def fetch_is_shadow_banned(person_id: int) -> bool:
         row = await tx.fetchone()
 
     return bool(row and row.get('shadow_banned_at'))
-
-
-@AsyncLruCache(ttl=5)  # 5 seconds
-async def fetch_is_public(person_id: int) -> bool:
-    async with api_tx('read committed') as tx:
-        await tx.execute(Q_FETCH_IS_PUBLIC, dict(person_id=person_id))
-        row = await tx.fetchone()
-
-    return bool(row and row.get('public_profile'))
 
 
 @AsyncLruCache(ttl=5)  # 5 seconds

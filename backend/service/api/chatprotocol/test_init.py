@@ -9,7 +9,7 @@ from service.api.chatprotocol.message import (
     TypingMessage,
 )
 from service.api.chatprotocol import outbound
-from serviceshared.constants import LSERVER
+from serviceshared.constants import LSERVER, MAX_ONLINE_SUBSCRIPTIONS
 from service.api.chatprotocol.inbound import (
     InboxSnapshotQuery,
     MamQuery,
@@ -204,11 +204,34 @@ class TestInboundParsing(unittest.TestCase):
 
     def test_subscribe(self) -> None:
         js = f'{{"duo_subscribe_online": {{"@uuid": "{U2}"}}}}'
-        self.assertEqual(parse_incoming(js), SubscribeOnline(uuid=U2))
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U2,)))
+
+    def test_subscribe_batch(self) -> None:
+        js = f'{{"duo_subscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1, U2)))
+
+    def test_subscribe_batch_is_capped(self) -> None:
+        uuids = [U1] * (MAX_ONLINE_SUBSCRIPTIONS + 1)
+        js = json.dumps({'duo_subscribe_online': {'uuids': uuids}})
+        self.assertEqual(
+            parse_incoming(js),
+            SubscribeOnline(uuids=(U1,) * MAX_ONLINE_SUBSCRIPTIONS))
+
+    def test_subscribe_ignores_invalid_uuids(self) -> None:
+        js = json.dumps({'duo_subscribe_online': {'uuids': ['nope', U1, None]}})
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1,)))
+
+    def test_subscribe_nobody(self) -> None:
+        self.assertIsNone(
+            parse_incoming('{"duo_subscribe_online": {"uuids": []}}'))
 
     def test_unsubscribe(self) -> None:
         js = f'{{"duo_unsubscribe_online": {{"@uuid": "{U2}"}}}}'
-        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuid=U2))
+        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U2,)))
+
+    def test_unsubscribe_batch(self) -> None:
+        js = f'{{"duo_unsubscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
+        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U1, U2)))
 
     def test_register_push_token(self) -> None:
         js = '{"duo_register_push_token": {"@token": "t1"}}'
