@@ -1022,7 +1022,7 @@ CREATE INDEX IF NOT EXISTS idx__person__sign_up_time
     ON person(sign_up_time);
 CREATE INDEX IF NOT EXISTS idx__person__email
     ON person(email);
-CREATE INDEX IF NOT EXISTS idx__person__uuid
+CREATE UNIQUE INDEX IF NOT EXISTS uidx__person__uuid
     ON person(uuid);
 CREATE UNIQUE INDEX IF NOT EXISTS idx__person__url_slug
     ON person(url_slug)
@@ -1937,6 +1937,9 @@ CREATE TABLE IF NOT EXISTS inbox (
     hidden BOOLEAN                   NOT NULL DEFAULT FALSE,
     intro_score REAL,
     deleted_up_to BIGINT             NOT NULL DEFAULT 0,
+    person_uuid UUID                 NOT NULL
+        REFERENCES person(uuid) ON DELETE CASCADE,
+    prospect_uuid UUID               NOT NULL,
     PRIMARY KEY(luser, remote_bare_jid)
 );
 
@@ -1947,6 +1950,41 @@ CREATE INDEX IF NOT EXISTS
 CREATE INDEX IF NOT EXISTS
     idx__inbox__luser__box
     ON inbox(luser, box);
+
+CREATE UNIQUE INDEX IF NOT EXISTS
+    idx__inbox__person_uuid__prospect_uuid
+    ON inbox(person_uuid, prospect_uuid);
+
+CREATE INDEX IF NOT EXISTS
+    idx__inbox__person_uuid__timestamp
+    ON inbox(person_uuid, timestamp);
+
+CREATE INDEX IF NOT EXISTS
+    idx__inbox__person_uuid__box
+    ON inbox(person_uuid, box);
+
+CREATE OR REPLACE FUNCTION
+    fill_inbox_ids()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF NEW.person_uuid IS NULL THEN
+        NEW.person_uuid := NEW.luser::UUID;
+        NEW.prospect_uuid := split_part(NEW.remote_bare_jid, '@', 1)::UUID;
+    ELSE
+        NEW.luser := NEW.person_uuid;
+        NEW.remote_bare_jid := NEW.prospect_uuid || '@duolicious.app';
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER
+    trigger_fill_inbox_ids
+BEFORE INSERT ON
+    inbox
+FOR EACH ROW EXECUTE FUNCTION
+    fill_inbox_ids();
 
 CREATE TABLE IF NOT EXISTS intro_hash (
     hash TEXT PRIMARY KEY,
