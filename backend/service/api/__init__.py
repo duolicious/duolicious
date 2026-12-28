@@ -48,7 +48,7 @@ from service.api.ratelimit import (
     ip_rate_limit,
     account_rate_limit,
     ip_and_account_rate_limit,
-    check_ip_and_account,
+    check_ip_and_account_limits,
     search_rate_limit,
     report_rate_limit,
     verify_rate_limit,
@@ -308,7 +308,7 @@ async def get_search(
     scope = json.dumps([search_type, lowerClub])
 
     if search_type in ('uncached-search', 'quiz-refresh'):
-        await check_ip_and_account(request, search_rate_limit, scope=scope)
+        await check_ip_and_account_limits(request, search_rate_limit, scope=scope)
 
     return await search.get_search(s=s, q=q, club=club)
 
@@ -358,7 +358,7 @@ async def post_skip_by_uuid(
     person_uuid = string(s.person_uuid, 'person_uuid')
 
     if req.report_reason:
-        await check_ip_and_account(request, report_rate_limit, scope="report")
+        await check_ip_and_account_limits(request, report_rate_limit, scope="report")
 
         await skip_and_report(
             subject_uuid=person_uuid,
@@ -378,7 +378,7 @@ async def post_feedback(
     s: t.SessionInfo = Depends(session()),
 ) -> tuple[str, int] | None:
     """Email feedback to the support address."""
-    await check_ip_and_account(request, report_rate_limit, scope="feedback")
+    await check_ip_and_account_limits(request, report_rate_limit, scope="feedback")
     return await feedback.post_feedback(req, s)
 
 @app.post('/satisfaction-survey')

@@ -213,6 +213,101 @@ verify_limit_by_account () {
   c POST /verify
 }
 
+open_chats () {
+  disable_rate_limits 1 1
+  assume_role user1 ; user1token=$SESSION_TOKEN
+  assume_role user2 ; user2token=$SESSION_TOKEN
+  user1uuid=$(get_uuid 'user1@example.com')
+  user2uuid=$(get_uuid 'user2@example.com')
+  chat_auth_as phone "$user1uuid" "$user1token"
+  chat_auth_as laptop "$user1uuid" "$user1token"
+  chat_auth_as other "$user2uuid" "$user2token"
+}
+
+chat_replies () {
+  local connection=$1 times=$2 request=$3 reply=$4 expected=$5
+
+  curl -sX POST "http://localhost:3001/send?id=$connection&x=[1-$times]" \
+    -H "Content-Type: application/json" \
+    -d "$request" > /dev/null
+
+  sleep 1
+
+  [[ "$(
+    curl -sX GET "http://localhost:3001/pop?id=$connection" |
+      jq -s "[.[] | select(.$reply)] | length"
+  )" -eq "$expected" ]]
+}
+
+chat_limit_by_account () {
+  echo An account has the same limits on all of its connections together
+  disable_rate_limits 1 0
+
+  chat_replies phone 35 '{ "duo_query_inbox": null }' duo_inbox 30
+  chat_replies laptop 1 '{ "duo_query_inbox": null }' duo_inbox 0
+
+  chat_replies phone 40 '{ "duo_ping": null }' duo_pong 40
+  chat_replies laptop 40 '{ "duo_ping": null }' duo_pong 20
+
+  echo "The limit doesn't apply to other accounts"
+  chat_replies other 1 '{ "duo_query_inbox": null }' duo_inbox 1
+}
+
+inbox_limit_by_ip () {
+  echo Accounts which share an IP address share its inboxes
+  disable_rate_limits 0 1
+  mock_ip 256.256.6.1
+
+  chat_replies phone 20 '{ "duo_query_inbox": null }' duo_inbox 20
+  chat_replies other 20 '{ "duo_query_inbox": null }' duo_inbox 10
+
+  echo "The limit doesn't apply to other IP addresses"
+  mock_ip 256.256.6.2
+  chat_replies other 1 '{ "duo_query_inbox": null }' duo_inbox 1
+}
+
+follow_repeatedly () {
+  jq -nc --arg uuid "$user2uuid" --argjson times "$1" \
+    '{ duo_subscribe_online: { uuids: [range($times) | $uuid] } }'
+}
+
+chat_limit_by_ip () {
+  echo An IP address gets a limited number of each kind of chat request
+  disable_rate_limits 0 1
+  mock_ip 256.256.6.3
+
+  chat_replies phone 65 '{ "duo_query_visitors": null }' duo_visitors 60
+  chat_replies phone 1 '{ "duo_query_inbox": null }' duo_inbox 1
+
+  echo Following online statuses has a higher limit
+  chat_replies phone 65 "$(follow_repeatedly 1)" duo_subscribe_successful 65
+
+  echo Each online status in a batch counts
+  chat_replies phone 1 "$(follow_repeatedly 35)" duo_subscribe_successful 35
+  for _ in {1..4}; do
+    chat_replies phone 1 "$(follow_repeatedly 475)" duo_subscribe_successful 475
+  done
+  chat_replies phone 1 "$(follow_repeatedly 1)" duo_subscribe_successful 0
+
+  chat_replies phone 65 '{ "duo_ping": null }' duo_pong 60
+
+  echo A connection is dropped if it carries on regardless
+  chat_replies phone 100 '{ "duo_ping": null }' duo_pong 0
+  chat_replies phone 1 '{ "duo_query_inbox": null }' duo_inbox 0
+}
+
+chat_sign_in_limit_by_ip () {
+  echo An IP address that runs out of chat sign-ins is disconnected
+  disable_rate_limits 1 1
+  chat_auth_as guest "$user1uuid" wrong-token
+  disable_rate_limits 0 1
+  mock_ip 256.256.6.4
+
+  local sign_in='{ "auth": { "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl" } }'
+  chat_replies guest 65 "$sign_in" failure 60
+  chat_replies guest 1 '{ "duo_ping": null }' duo_pong 0
+}
+
 otp_limit_by_ip
 otp_limit_by_email
 otp_limit_by_normalized_email
@@ -225,3 +320,8 @@ search_limit_cached
 search_limit_per_club
 search_limit_by_account
 verify_limit_by_account
+open_chats
+chat_limit_by_account
+inbox_limit_by_ip
+chat_limit_by_ip
+chat_sign_in_limit_by_ip
