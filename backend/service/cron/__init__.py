@@ -21,6 +21,7 @@ from service.cron.clubseo import (
 )
 from service.cron.garbagerecords import delete_garbage_records_forever
 from service.cron.highrisk import check_high_risk_forever
+from service.cron.inboxuuids import migrate_inbox_uuids
 from service.cron.spotifyrefresh import refresh_spotify_forever
 from service.cron.messagenotifications import (
     CHAT_NOTIFICATIONS,
@@ -110,6 +111,8 @@ async def main() -> None:
             refresh_club_seo_forever(),
 
             refresh_spotify_forever(),
+
+            migrate_inbox_uuids(),
         )
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, jobs.cancel)
 

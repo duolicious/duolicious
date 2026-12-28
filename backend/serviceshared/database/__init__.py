@@ -57,7 +57,7 @@ _coninfo_args = dict(
     ),
 )
 
-_api_conninfo = psycopg.conninfo.make_conninfo(
+API_CONNINFO = psycopg.conninfo.make_conninfo(
     **(_coninfo_args | dict(dbname='duo_api'))
 )
 
@@ -126,7 +126,7 @@ _ApiPool = AsyncConnectionPool[psycopg.AsyncConnection[Row]]
 
 def _new_api_pool() -> _ApiPool:
     return AsyncConnectionPool(
-        conninfo=_api_conninfo,
+        conninfo=API_CONNINFO,
         connection_class=psycopg.AsyncConnection[Row],
         # Opening an async pool schedules background tasks on the running event
         # loop, which doesn't exist yet at import time; `open_db_pool()` opens it

@@ -117,10 +117,10 @@ test_happy_path_intros () {
   [[ "$(q "select count(*) from person where intro_seconds > 0 or chat_seconds > 0")" = 0 ]]
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${time_interval}, 0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${time_interval}, 0, '', 'I')
   "
 
   schedule_checks
@@ -147,10 +147,10 @@ test_happy_path_chats () {
   [[ "$(q "select count(*) from person where intro_seconds > 0 or chat_seconds > 0")" = 0 ]]
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'chats', ${time_interval}, 42, '', 'I'),
-    ('$user2id', '', '', 'chats', ${time_interval}, 0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${time_interval}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'chats', ${time_interval}, 0, '', 'I')
   "
 
   schedule_checks
@@ -217,10 +217,10 @@ test_happy_path_chat_not_deferred_by_intro () {
 
   # Insert last message
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', 'sender1', '', 'chats', ${t3}, 42, '', 'I'),
-    ('$user1id', 'sender2', '', 'inbox', ${t1},  0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${t3}, 42, '', 'I'),
+    ('$user1id', gen_random_uuid(), '', 'inbox', ${t1},  0, '', 'I')
   "
   [[ "$(q "select count(*) from inbox")" = 2 ]]
 
@@ -251,10 +251,10 @@ test_sad_only_read_messages () {
   is_inbox_empty
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'chats', ${time_interval}, 0, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${time_interval}, 0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${time_interval}, 0, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${time_interval}, 0, '', 'I')
   "
   [[ "$(q "select count(*) from inbox")" = 2 ]]
 
@@ -276,10 +276,10 @@ test_sad_still_online_at_poll_time () {
   q "update person set last_online_time = now() - interval '9 minutes' where uuid = '$user2id'"
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'chats', ${t1}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${t1}, 43, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${t1}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${t1}, 43, '', 'I')
   "
   [[ "$(q "select count(*) from inbox")" = 2 ]]
 
@@ -302,10 +302,10 @@ test_sad_still_online_after_message_time () {
   q "update person set last_online_time = now() - interval '11 minutes' where uuid = '$user2id'"
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'chats', ${t1}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${t1}, 43, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${t1}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${t1}, 43, '', 'I')
   "
   [[ "$(q "select count(*) from inbox")" = 2 ]]
 
@@ -332,11 +332,11 @@ test_sad_already_notified_for_particular_message () {
   [[ "$(q "select count(*) from person where uuid::text = '$user1id' and chat_seconds = $t2 and intro_seconds = 0")" = 1 ]]
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'chats', ${t1}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${t3}, 43, '', 'I'),
-    ('$user3id', '', '', 'inbox', ${t4},  0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'chats', ${t1}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${t3}, 43, '', 'I'),
+    ('$user3id', gen_random_uuid(), '', 'inbox', ${t4},  0, '', 'I')
   "
   [[ "$(q "select count(*) from inbox")" = 3 ]]
 
@@ -374,10 +374,10 @@ test_sad_not_activated () {
   [[ "$(q "select count(*) from person where intro_seconds > 0 or chat_seconds > 0")" = 0 ]]
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${time_interval}, 0, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${time_interval}, 0, '', 'I')
   "
 
   schedule_checks
@@ -440,10 +440,10 @@ test_web_client_also_emailed () {
   local time_interval=$(db_now as-microseconds '- 11 minutes')
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${time_interval}, 43, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${time_interval}, 43, '', 'I')
   "
 
   schedule_checks
@@ -481,7 +481,7 @@ test_no_sessions_emailed () {
 
   local time_interval=$(db_now as-microseconds '- 11 minutes')
 
-  q "insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I')"
+  q "insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I')"
 
   schedule_checks
   sleep 2
@@ -519,10 +519,10 @@ test_low_active_users_notified_via_email () {
 
   q "
   INSERT INTO
-    inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+    inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   VALUES
-    ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I'),
-    ('$user2id', '', '', 'inbox', ${time_interval}, 43, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I'),
+    ('$user2id', gen_random_uuid(), '', 'inbox', ${time_interval}, 43, '', 'I')
   "
 
   schedule_checks
@@ -558,7 +558,7 @@ test_inactive_over_8_days_pushed_and_emailed () {
 
   local time_interval=$(db_now as-microseconds '- 11 minutes')
 
-  q "insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I')"
+  q "insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I')"
 
   schedule_checks
   sleep 4
@@ -589,7 +589,7 @@ test_recently_active_mobile_user_pushed () {
 
   local time_interval=$(db_now as-microseconds '- 11 minutes')
 
-  q "insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I')"
+  q "insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I')"
 
   schedule_checks
   sleep 4
@@ -625,7 +625,7 @@ test_pushed_to_each_signed_in_device () {
 
   local time_interval=$(db_now as-microseconds '- 11 minutes')
 
-  q "insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', '', '', 'inbox', ${time_interval}, 42, '', 'I')"
+  q "insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction) values ('$user1id', gen_random_uuid(), '', 'inbox', ${time_interval}, 42, '', 'I')"
 
   schedule_checks
   sleep 4
@@ -651,10 +651,10 @@ test_intro_and_chat_are_separate () {
   give_user1_a_phone 'token_intro_and_chat'
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
   values
-    ('$user1id', 'sender1', '', 'inbox', $(db_now as-microseconds '- 12 minutes'), 42, '', 'I'),
-    ('$user1id', 'sender2', '', 'chats', $(db_now as-microseconds '- 11 minutes'), 43, '', 'I')
+    ('$user1id', gen_random_uuid(), '', 'inbox', $(db_now as-microseconds '- 12 minutes'), 42, '', 'I'),
+    ('$user1id', gen_random_uuid(), '', 'chats', $(db_now as-microseconds '- 11 minutes'), 43, '', 'I')
   "
 
   schedule_checks
@@ -743,8 +743,8 @@ test_happy_path_visitor_and_intro_are_separate () {
   give_user1_a_phone 'token_both'
 
   q "
-  insert into inbox (luser, remote_bare_jid, msg_id, box, timestamp, unread_count, body, direction)
-  values ('$user1id', '', '', 'inbox', $(db_now as-microseconds '- 11 minutes'), 42, '', 'I')
+  insert into inbox (person_uuid, prospect_uuid, msg_id, box, timestamp, unread_count, body, direction)
+  values ('$user1id', gen_random_uuid(), '', 'inbox', $(db_now as-microseconds '- 11 minutes'), 42, '', 'I')
   "
   insert_visit "$user2id" "$user1id" '11 minutes'
 

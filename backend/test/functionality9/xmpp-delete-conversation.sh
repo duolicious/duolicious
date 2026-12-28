@@ -211,3 +211,22 @@ echo "An ID that isn't a UUID is rejected"
 ! c POST "/delete-conversation/by-uuid/123" || exit 1
 ! c POST "/skip/by-uuid/123" || exit 1
 ! c POST "/unskip/by-uuid/123" || exit 1
+
+
+echo "Deleting an account deletes its inbox but not the other person's"
+
+q "insert into inbox (person_uuid, prospect_uuid, timestamp, unread_count, body, direction)
+   values
+     ('${user1uuid}', '${user2uuid}', 1, 0, '', 'I'),
+     ('${user2uuid}', '${user1uuid}', 1, 0, '', 'O')
+   on conflict do nothing"
+
+[[ "$(q "select count(*) from inbox
+         where luser = '${user1uuid}'
+         and remote_bare_jid = '${user2uuid}@duolicious.app'")" == 1 ]]
+
+q "delete from person where uuid = '${user1uuid}'"
+
+[[ "$(q "select count(*) from inbox where person_uuid = '${user1uuid}'")" == 0 ]]
+[[ "$(q "select count(*) from inbox where prospect_uuid = '${user1uuid}'
+         and person_uuid = '${user2uuid}'")" == 1 ]]
