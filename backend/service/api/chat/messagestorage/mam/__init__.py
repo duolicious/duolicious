@@ -11,7 +11,6 @@ theirs, and seeds the client's answer store).
 from dataclasses import dataclass
 from serviceshared.database import Tx, api_tx
 from service.api.qanda import ANSWER_VISIBLE_TO_OTHERS
-from serviceshared.constants import LSERVER
 from service.api.chat.chatutil import (
     fetch_has_gold,
     format_datetime,
@@ -90,7 +89,7 @@ WITH page AS (
         mam_message
     WHERE
         mam_message.person_id = (
-            SELECT id FROM person WHERE uuid = %(from_username)s
+            SELECT id FROM person WHERE uuid = %(from_uuid)s
         )
     AND
         mam_message.remote_bare_jid = %(to_username)s
@@ -105,9 +104,9 @@ WITH page AS (
             FROM
                 inbox
             WHERE
-                luser = %(from_username)s::TEXT
+                person_uuid = %(from_uuid)s
             AND
-                remote_bare_jid = %(to_jid)s
+                prospect_uuid = %(to_uuid)s
         ), 0)
     ORDER BY
         mam_message.id DESC
@@ -177,9 +176,9 @@ SELECT
 FROM
     inbox
 WHERE
-    luser = %(partner)s
+    person_uuid = %(partner_uuid)s
 AND
-    remote_bare_jid = %(viewer_jid)s
+    prospect_uuid = %(viewer_uuid)s
 """
 
 
@@ -234,10 +233,9 @@ async def _get_conversation(
     before_id = decode_mam_id(query.before) if query.before else None
 
     params = dict(
-        from_username=from_username,
+        from_uuid=uuid.UUID(from_username),
         to_username=to_username,
         to_uuid=uuid.UUID(to_username),
-        to_jid=f'{to_username}@{LSERVER}',
         before_id=before_id,
         max=query.max,
     )
@@ -308,7 +306,7 @@ async def _maybe_read_receipt(viewer: str, partner: str) -> Outbound | None:
     async with api_tx('read committed') as tx:
         await tx.execute(
             Q_SELECT_DISPLAYED_AT,
-            dict(partner=partner, viewer_jid=f'{viewer}@{LSERVER}'),
+            dict(partner_uuid=uuid.UUID(partner), viewer_uuid=uuid.UUID(viewer)),
         )
         row = await tx.fetchone()
 

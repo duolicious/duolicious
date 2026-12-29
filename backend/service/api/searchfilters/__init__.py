@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from textwrap import dedent, indent
 from typing import NamedTuple, TypeAlias
+from uuid import UUID
 
 from pgvector import HalfVector, Vector
 
@@ -17,7 +18,8 @@ from serviceshared.database import (
 )
 
 SearchParam: TypeAlias = (
-    int | float | str | list[int] | list[str] | Vector | HalfVector | None)
+    int | float | str | UUID | list[int] | list[str] | Vector | HalfVector
+    | None)
 
 
 def sql_fragment(text: str) -> str:

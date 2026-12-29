@@ -24,7 +24,7 @@ def _message_notifications(
                 FROM
                     inbox
                 WHERE
-                    luser = person.uuid::TEXT
+                    person_uuid = person.uuid
                 AND
                     box = '{box}'
                 AND
