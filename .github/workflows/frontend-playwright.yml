@@ -31,6 +31,9 @@ jobs:
           - name: onboarding
             artifact: onboarding
             projects: onboarding-desktop onboarding-phone
+          - name: gestures
+            artifact: gestures
+            projects: gestures-desktop gestures-phone
     timeout-minutes: 60
     runs-on: ubuntu-latest
     steps:

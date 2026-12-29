@@ -28,8 +28,8 @@ const Avatar = ({
   disableProfileNavigation = false,
   size = 90,
 }: {
-  percentage: number
-  personUuid: string
+  percentage?: number
+  personUuid?: string
   urlSlug?: string | null
   photoUuid: string | null
   photoBlurhash: string | null
@@ -42,9 +42,9 @@ const Avatar = ({
   const { appTheme } = useAppTheme();
 
   const profileLink = useProfileLink(
-    personUuid, urlSlug, photoBlurhash, verificationRequired);
+    urlSlug, photoBlurhash, verificationRequired);
 
-  const isLinkToProfile = !verificationRequired && personUuid && !disableProfileNavigation;
+  const isLinkToProfile = !verificationRequired && urlSlug && !disableProfileNavigation;
 
   const imageStyle = [styles.imageStyle, { margin: Math.round(size / 22) }];
   const badgeSize = Math.max(22, size / 3);

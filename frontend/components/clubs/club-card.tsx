@@ -248,21 +248,14 @@ const IconLabel = ({
 const MemberRow = memo(({ member }: { member: ClubMember }) => {
   const { appTheme } = useAppTheme();
   const profileLink = useProfileLink(
-    member.person_uuid,
     member.url_slug,
     member.photo_blurhash,
     member.verification_required_to_view,
   );
-  const { backgroundStyle, onPressIn, onPressOut, hoverProps } =
-    usePressableAnimation();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
   return (
-    <Pressable
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      {...hoverProps}
-      {...profileLink}
-    >
+    <Pressable {...pressProps} {...hoverProps} {...profileLink}>
       <Animated.View style={[styles.memberRow, backgroundStyle]}>
         <Avatar
           size={64}

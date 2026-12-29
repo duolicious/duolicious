@@ -58,12 +58,7 @@ const ButtonForOption = (props: ButtonForOptionProps) => {
   const label_ = label ?? optionGroups?.[0]?.title
 
   const { appTheme } = useAppTheme();
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
   // Built fresh each render so the captured `optionGroups` reflect the latest
   // store-derived values; memoizing would freeze them at first-render values
@@ -91,10 +86,9 @@ const ButtonForOption = (props: ButtonForOptionProps) => {
         marginBottom: 5,
         height: 40,
       }}
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
       onPress={onPress_}
       disabled={loading}
+      {...pressProps}
       {...hoverProps}
     >
       <Animated.View

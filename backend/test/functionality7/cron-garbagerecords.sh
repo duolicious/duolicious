@@ -33,3 +33,15 @@ assert_eventually 0 q "select count(*) from duo_session where signed_in"
 [[ "$(q "select count(*) from duo_session where person_id is null")" = 1 ]]
 
 ! c POST /check-session-token || exit 1
+
+q "insert into duo_session (session_token_hash, email, last_online_time)
+   values ('old-no-person', 'nobody@example.com', now() - interval '31 days')"
+q "update duo_session set last_online_time = now() - interval '31 days'
+   where person_id = $user1id"
+q "update duo_session set last_online_time = now() - interval '29 days'
+   where session_token_hash = 'no-person'"
+
+assert_eventually 0 q "select count(*) from duo_session where session_token_hash = 'old-no-person'"
+
+[[ "$(q "select count(*) from duo_session where session_token_hash = 'no-person'")" = 1 ]]
+[[ "$(q "select count(*) from duo_session where person_id = $user1id and ip_address is not null")" = "$num_sessions" ]]

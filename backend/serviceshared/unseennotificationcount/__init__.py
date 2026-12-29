@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from serviceshared.database import api_tx
 
 Q_INCREMENT_UNSEEN_NOTIFICATION_COUNT = """
@@ -6,7 +8,7 @@ UPDATE
 SET
     unseen_notification_count = unseen_notification_count + 1
 WHERE
-    uuid = uuid_or_null(%(username)s)
+    uuid = %(username)s
 RETURNING
     unseen_notification_count
 """
@@ -22,7 +24,7 @@ async def increment_unseen_notification_count(username: str) -> int | None:
     async with api_tx('read committed') as tx:
         cur = await tx.execute(
                 Q_INCREMENT_UNSEEN_NOTIFICATION_COUNT,
-                dict(username=username))
+                dict(username=UUID(username)))
         row = await cur.fetchone()
 
     return row['unseen_notification_count'] if row else None

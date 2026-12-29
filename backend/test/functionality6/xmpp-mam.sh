@@ -1123,3 +1123,17 @@ diff -u --color <(echo "$actual_conversation_2_3") <(echo "$expected_conversatio
 diff -u --color <(echo "$actual_conversation_3_1") <(echo "$expected_conversation_3_1")
 diff -u --color <(echo "$actual_conversation_3_2") <(echo "$expected_conversation_3_2")
 diff -u --color <(echo "$actual_conversation_3_4") <(echo "$expected_conversation_3_4")
+
+
+echo "Other spellings of a UUID sign in, but messages are stored under the usual one"
+
+chat_auth_as capitals "${user4uuid^^}" "$user4token"
+send_message_as capitals "$user4uuid" "$user1uuid" "sent with capitals"
+
+chat_auth_as hyphenless "${user4uuid//-/}" "$user4token"
+send_message_as hyphenless "$user4uuid" "$user2uuid" "sent without hyphens"
+
+[[ "$(q "select count(*) from mam_message where person_id = ${user4id}")" = 2 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '${user4uuid}'")" = 2 ]]
+[[ "$(q "select count(*) from inbox
+         where prospect_uuid = '${user4uuid}'")" = 2 ]]

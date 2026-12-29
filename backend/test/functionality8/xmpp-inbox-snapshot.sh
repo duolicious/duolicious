@@ -31,69 +31,6 @@ user2id=$(get_id 'user2@example.com')
 
 q "update photo set uuid = 'my-photo-uuid', blurhash = 'my-blurhash'"
 
-# Like setup.sh's chat_auth, but on a named harness connection so that several
-# users can be online at once.
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -X POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-}
-
-send_message_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local toUuid=$3
-  local message=$4
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$(chat_message_json "$fromUuid" "$toUuid" "$message")"
-
-  # Wait for the message store to flush and the inbox entry to be pushed
-  sleep 2
-}
-
-query_inbox_snapshot () {
-  local connectionId=$1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}" > /dev/null
-  sleep 0.5
-
-  curl -X POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "duo_query_inbox": null }'
-
-  sleep 1
-
-  curl -sX GET "http://localhost:3001/pop?id=${connectionId}"
-}
-
 # Extracts the conversations from a popped `duo_inbox` stanza, redacting the
 # unstable fields.
 snapshot_conversations () {
@@ -139,6 +76,7 @@ expected_entry=$(cat << EOF
   "last_message_timestamp": "redacted",
   "location": "intros",
   "hidden": false,
+  "hidden_word": null,
   "intro_score": true,
   "match_percentage": 50,
   "match_score": 0,
@@ -251,6 +189,7 @@ expected_entry=$(cat << EOF
   "last_message_timestamp": "redacted",
   "location": "chats",
   "hidden": false,
+  "hidden_word": null,
   "intro_score": false,
   "match_percentage": 50,
   "match_score": 0,
@@ -277,6 +216,7 @@ expected_snapshot=$(cat << EOF
     "last_message_timestamp": "redacted",
     "location": "chats",
     "hidden": false,
+    "hidden_word": null,
     "intro_score": true,
     "match_percentage": 50,
     "match_score": 0,
@@ -309,6 +249,7 @@ expected_snapshot=$(cat << EOF
     "last_message_timestamp": "redacted",
     "location": "archive",
     "hidden": false,
+    "hidden_word": null,
     "intro_score": true,
     "match_percentage": null,
     "match_score": null,
@@ -352,6 +293,7 @@ expected_snapshot=$(cat << EOF
     "last_message_timestamp": "redacted",
     "location": "archive",
     "hidden": false,
+    "hidden_word": null,
     "intro_score": true,
     "match_percentage": 50,
     "match_score": 0,

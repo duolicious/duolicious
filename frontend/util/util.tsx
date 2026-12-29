@@ -177,14 +177,6 @@ const makeBackoff = () => {
   };
 };
 
-const deleteFromArray = <T,>(array: T[], element: T): T[] => {
-  let index = array.indexOf(element);
-  if (index !== -1) {
-    array.splice(index, 1);
-  }
-  return array;
-};
-
 const withTimeout = <T,>(ms: number, promise: Promise<T>): Promise<T | 'timeout'> => {
   const timeout = new Promise<T | 'timeout'>((resolve) =>
     setTimeout(() => resolve('timeout'), ms)
@@ -451,13 +443,8 @@ const formatCount = (n: number): string => {
   return n.toString();
 };
 
-// Strict UUID v1-v5 shape (8-4-4-4-12 hex). A bare source string so it can be
-// embedded in React Navigation path patterns (App.tsx) as well as anchored for
-// whole-string matching (isUuid).
-const UUID_REGEX_SOURCE =
-  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-
-const UUID_REGEX = new RegExp(`^${UUID_REGEX_SOURCE}$`);
+const UUID_REGEX =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const isUuid = (s: string | undefined): boolean => !!s && UUID_REGEX.test(s);
 
@@ -475,7 +462,6 @@ export {
   assertNever,
   compareArrays,
   delay,
-  deleteFromArray,
   makeBackoff,
   friendlyDate,
   friendlyTimeAgo,
@@ -501,7 +487,6 @@ export {
   formatCount,
   happenedInLast7Days,
   memoizeWithTtl,
-  UUID_REGEX_SOURCE,
   isUuid,
   copyProfileLink,
 };

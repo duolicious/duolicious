@@ -130,6 +130,10 @@ has_gold_is_set_by_webhook() {
   assert_eventually f has_gold "uuid = '$user2uuid'::uuid"
   assert_eventually 0 q "select count(*) from gold_subscription where person_id = (select id from person where uuid = '$user2uuid'::uuid)"
 
+  say "A purchase by an anonymous RevenueCat id is ignored"
+  response=$(post_event '{ "type": "INITIAL_PURCHASE", "app_user_id": "$RCAnonymousID:0123abcd" }')
+  [[ "$(echo "$response" | jq -r '.ignored_uuids[0]')" == '$RCAnonymousID:0123abcd' ]]
+
   say "Unknown/ignored events return 200 and perform no updates"
   pre1=$(has_gold "uuid = '$user1uuid'::uuid")
   pre2=$(has_gold "uuid = '$user2uuid'::uuid")

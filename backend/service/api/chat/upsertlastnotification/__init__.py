@@ -24,10 +24,11 @@ async def execute_query(usernames: Iterable[str], is_intro: bool) -> None:
             if is_intro
             else Q_UPSERT_LAST_CHAT_NOTIFICATION_TIME)
 
-    params_seq = [dict(username=username) for username in usernames]
+    uuids = [UUID(username) for username in usernames]
+    params_seq = [dict(username=uuid) for uuid in uuids]
 
     async with api_tx('read committed') as tx:
-        await lock_people(tx, uuids=[UUID(username) for username in usernames])
+        await lock_people(tx, uuids=uuids)
         await tx.executemany(q, params_seq)
 
 

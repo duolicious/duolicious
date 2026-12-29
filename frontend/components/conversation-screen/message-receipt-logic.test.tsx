@@ -1,6 +1,14 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from '@jest/globals';
 import {
   Content,
+  JUST_DELIVERED_MS,
   ReceiptState,
   Side,
   contentKey,
@@ -218,6 +226,20 @@ describe('newsKey', () => {
 describe('useReceiptSide', () => {
   let latest: Side;
 
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const wait = (ms: number) => {
+    act(() => {
+      jest.advanceTimersByTime(ms);
+    });
+  };
+
   type Props = {
     deliveredAt: Date | null
     readAt: Date | null
@@ -290,6 +312,53 @@ describe('useReceiptSide', () => {
     });
   });
 
+  describe('just after a message is sent', () => {
+    const send = (props: Partial<Props> = {}) => {
+      const rendered = render({ deliveredAt: null, ...props });
+
+      wait(JUST_DELIVERED_MS);
+      rendered.set({ deliveredAt: DELIVERED_AT });
+
+      return rendered;
+    };
+
+    test('a non-gold user sees the delivery time, then the status side', () => {
+      send({ hasGold: false });
+
+      wait(JUST_DELIVERED_MS - 1);
+      expect(latest).toEqual('delivered');
+
+      wait(1);
+      expect(latest).toEqual('status');
+    });
+
+    test('a gold user keeps seeing the delivery time', () => {
+      send();
+      wait(JUST_DELIVERED_MS);
+
+      expect(latest).toEqual('delivered');
+    });
+
+    test('an arriving receipt cuts the delivery time short', () => {
+      const { set } = send({ hasGold: false });
+
+      set({ readAt: READ_AT });
+
+      expect(latest).toEqual('status');
+    });
+
+    test('a side pinned by hand stays', () => {
+      const { press } = send({ hasGold: false });
+
+      press();
+      expect(latest).toEqual('status');
+
+      press();
+      wait(JUST_DELIVERED_MS);
+      expect(latest).toEqual('delivered');
+    });
+  });
+
   describe('pinning by hand', () => {
     test('a press pins the other side', () => {
       const { press } = render();
@@ -327,13 +396,13 @@ describe('useReceiptSide', () => {
       expect(latest).toEqual('delivered');
     });
 
-    test('delivery settles a non-gold user\'s slot on the status side', () => {
+    test('delivery settles a non-gold user\'s slot on the delivery time', () => {
       const { set, press } = render({ deliveredAt: null, hasGold: false });
 
       press();
       set({ deliveredAt: DELIVERED_AT });
 
-      expect(latest).toEqual('status');
+      expect(latest).toEqual('delivered');
     });
 
     test('an arriving receipt takes the slot off what was pinned', () => {

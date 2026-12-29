@@ -105,7 +105,7 @@ UPDATE
 SET
     intro_seconds = extract(epoch from now() + INTERVAL '5 seconds')::int
 WHERE
-    uuid = uuid_or_null(%(username)s)
+    uuid = %(username)s
 """
 
 Q_UPSERT_LAST_CHAT_NOTIFICATION_TIME = """
@@ -114,7 +114,7 @@ UPDATE
 SET
     chat_seconds = extract(epoch from now() + INTERVAL '5 seconds')::int
 WHERE
-    uuid = uuid_or_null(%(username)s)
+    uuid = %(username)s
 """
 
 Q_UPSERT_LAST_VISITOR_NOTIFICATION_TIME = """
@@ -123,7 +123,7 @@ UPDATE
 SET
     visitor_seconds = extract(epoch from now() + INTERVAL '5 seconds')::int
 WHERE
-    uuid = uuid_or_null(%(username)s)
+    uuid = %(username)s
 """
 
 def notification_due_sql(

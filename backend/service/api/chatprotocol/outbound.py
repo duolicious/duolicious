@@ -15,8 +15,8 @@ import json
 from dataclasses import dataclass
 from typing import TypedDict
 
-from service.api.chatprotocol.jid import LSERVER
 from service.api.chatprotocol.element import NS_CLIENT, NS_SASL
+from serviceshared.constants import LSERVER
 
 NS_RECEIPTS = 'urn:xmpp:receipts'
 NS_DELAY = 'urn:xmpp:delay'
@@ -507,6 +507,7 @@ class InboxConversation(TypedDict):
     is_available: bool
     location: str
     hidden: bool
+    hidden_word: str | None
     intro_score: float | None
     matches_search_filters: bool
     last_message: str
@@ -514,9 +515,15 @@ class InboxConversation(TypedDict):
     last_message_timestamp: str
 
 
+class InboxSettings(TypedDict):
+    hide_rude_intros: bool
+    hidden_words: list[str]
+
+
 @dataclass(frozen=True)
 class InboxSnapshotPayload(TypedDict):
     conversations: list[InboxConversation]
+    settings: InboxSettings
 
 
 @_register
@@ -524,8 +531,8 @@ class InboxSnapshotPayload(TypedDict):
 class InboxSnapshot(Outbound):
     """
     The response to `duo_query_inbox`: a JSON object of the form
-    `{"conversations": [...]}` where each conversation is complete (last
-    message, unread state and person info).
+    `{"conversations": [...], "settings": {...}}` where each conversation is
+    complete (last message, unread state and person info).
     """
     payload: InboxSnapshotPayload
 

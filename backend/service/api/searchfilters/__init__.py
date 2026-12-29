@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from textwrap import dedent, indent
 from typing import NamedTuple, TypeAlias
+from uuid import UUID
 
 from pgvector import HalfVector, Vector
 
@@ -17,7 +18,7 @@ from serviceshared.database import (
 )
 
 SearchParam: TypeAlias = (
-    int | str | list[int] | list[str] | Vector | HalfVector | None)
+    int | str | UUID | list[int] | list[str] | Vector | HalfVector | None)
 
 
 def sql_fragment(text: str) -> str:
@@ -298,6 +299,8 @@ SELECT
     ) AS searcher_club_names,
     EXTRACT(YEAR FROM AGE(person.date_of_birth))::INT AS searcher_age,
     person.height_cm AS searcher_height_cm,
+    person.hide_rude_intros,
+    person.hidden_words,
 {_SEARCHER_ATTR_SELECTS},
 {_TWO_WAY_FLAG_SELECTS},
     person.count_answers AS searcher_count_answers

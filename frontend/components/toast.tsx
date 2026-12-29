@@ -193,11 +193,13 @@ const SomethingWentWrongToast = () => {
 };
 
 const ValidationErrorToast = ({error}: {error: string}) => {
+  const { appTheme } = useAppTheme();
+
   return (
     <ToastContainer>
       <DefaultText
         style={{
-          color: 'red',
+          color: appTheme.errorColor,
           fontWeight: '700',
           textAlign: 'center',
         }}

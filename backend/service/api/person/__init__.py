@@ -13,8 +13,8 @@ from serviceshared.database._row import row_int_or_none
 from service.api.gold.paypal import live_subscription_ids
 from serviceshared import paypal
 from collections.abc import Mapping, Sequence
-from serviceshared.util import Json
 from serviceshared.matching.traits import trait_percentiles
+from serviceshared.util import parse_uuid
 from serviceshared.util.coerce import string
 from service.api.person.bestage import best_age
 from service.api.person.clubsuggestions import (
@@ -29,6 +29,7 @@ from service.api.person.bestdistance import (
 )
 from service.api.person.urlslug import reserve_onboardee_url_slug
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from service.api.location import SQL_POINT, snap_to_grid
 import json
 import secrets
@@ -45,6 +46,7 @@ from serviceshared.antiabuse.networkactivity.count import (
     count_network_activity,
 )
 from serviceshared.antiabuse.lodgereport import shadow_ban
+from serviceshared.deleteconversation import delete_conversation
 from service.api.search.sql import Q_SET_SEARCH_PREFERENCE_CLUB
 from service.api.search.sql.search import (
     CLUB_CARD_MEMBERS,
@@ -223,7 +225,7 @@ async def _handle_pending_club(
     tx: Tx,
     person_id: int | None,
     pending_club_name: str | None,
-) -> Mapping[str, object]:
+) -> Row:
     club_params = dict(
         person_id=person_id,
         club_name=pending_club_name,
@@ -241,7 +243,7 @@ async def _handle_pending_club(
 async def post_request_otp(
     req: t.PostRequestOtp,
     remote_addr: str | None,
-) -> object:
+) -> r.SessionToken | tuple[str, int]:
     normalized = normalize_email(req.email)
 
     email_info = await get_email_info(req.email, normalized)
@@ -290,12 +292,12 @@ async def post_request_otp(
 
     await _send_otp(req.email, otp)
 
-    return dict(session_token=session_token)
+    return r.SessionToken(session_token=session_token)
 
 async def post_resend_otp(
     s: t.SessionInfo,
     remote_addr: str | None,
-) -> object:
+) -> tuple[str, int] | None:
     # A session without a person is an in-progress sign-up, so the gate from
     # `post_request_otp` still applies.
     normalized = normalize_email(s.email)
@@ -328,7 +330,7 @@ async def post_check_otp(
     req: t.PostCheckOtp,
     s: t.SessionInfo,
     remote_addr: str | None,
-) -> object:
+) -> r.SignedIn | tuple[str, int]:
     gate = await _gate_signup(
         normalize_email(s.email), remote_addr, is_signup=s.person_id is None)
     if gate.error:
@@ -365,7 +367,7 @@ async def post_check_otp(
 
     await enforce_session_limit(row['person_id'], s.session_token_hash)
 
-    return dict(
+    return r.SignedIn(
         onboarded=row['person_id'] is not None,
         **row,
         **clubs,
@@ -389,7 +391,7 @@ async def _sign_in_with_social(
     claims: t.SocialClaims,
     req: t.SignInRequest,
     remote_addr: str | None,
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     session_token, session_token_hash = _new_session_token()
     email = claims.email
     normalized = normalize_email(email)
@@ -470,7 +472,8 @@ async def _sign_in_with_social(
         ))
 
         if needs_otp:
-            return dict(session_token=session_token, otp_email=email)
+            return r.SessionTokenPendingOtp(
+                session_token=session_token, otp_email=email)
 
         if person_id is not None:
             profile = await tx.require_one(Q_AFTER_SOCIAL_SIGN_IN, dict(
@@ -493,7 +496,7 @@ async def _sign_in_with_social(
 
     await enforce_session_limit(person_id, session_token_hash)
 
-    return dict(
+    return r.SocialSignedIn(
         session_token=session_token,
         onboarded=person_id is not None,
         **profile,
@@ -503,7 +506,7 @@ async def _sign_in_with_social(
 async def post_sign_in_with_google(
     req: t.PostSignInWithGoogle,
     remote_addr: str | None,
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     try:
         claims = verify_google_id_token(req.id_token)
     except SocialAuthError as e:
@@ -514,7 +517,7 @@ async def post_sign_in_with_google(
 async def post_sign_in_with_apple(
     req: t.PostSignInWithApple,
     remote_addr: str | None,
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     try:
         claims = verify_apple_identity_token(
             req.identity_token, expected_nonce=req.nonce)
@@ -526,14 +529,16 @@ async def post_sign_in_with_apple(
 async def post_sign_in_with_discord(
     req: t.PostSignInWithDiscord,
     remote_addr: str | None,
-) -> object:
+) -> r.SocialSignedIn | r.SessionTokenPendingOtp | tuple[str, int]:
     claims = await verify_discord_code(req.code, req.code_verifier)
     if claims is None:
         return 'Invalid Discord code', 401
 
     return await _sign_in_with_social('discord', claims, req, remote_addr)
 
-async def post_check_session_token(s: t.SessionInfo) -> object:
+async def post_check_session_token(
+    s: t.SessionInfo,
+) -> r.Session | tuple[str, int]:
     params = dict(
         person_id=s.person_id,
         pending_club_name=s.pending_club_name,
@@ -553,16 +558,13 @@ async def post_check_session_token(s: t.SessionInfo) -> object:
 
         clubs = await tx.require_one(Q_GET_SESSION_CLUBS, club_params)
 
-        return dict(
-            person_id=s.person_id,
-            person_uuid=s.person_uuid,
-            onboarded=s.onboarded,
-            **row,
-            **clubs,
-        )
+        return r.Session(onboarded=s.onboarded, **row, **clubs)
 
 
-async def patch_onboardee_info(req: t.PatchOnboardeeInfo, s: t.SessionInfo) -> object:
+async def patch_onboardee_info(
+    req: t.PatchOnboardeeInfo,
+    s: t.SessionInfo,
+) -> r.UrlSlug | tuple[str, int] | None:
     [field_name] = req.__pydantic_fields_set__
     field_value = req.dict()[field_name]
 
@@ -691,7 +693,7 @@ async def patch_onboardee_info(req: t.PatchOnboardeeInfo, s: t.SessionInfo) -> o
 async def post_finish_onboarding(
     s: t.SessionInfo,
     req: t.PostFinishOnboarding,
-) -> object:
+) -> r.FinishedOnboarding:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute('SET LOCAL statement_timeout = 15000') # 15 seconds
 
@@ -748,42 +750,35 @@ async def post_finish_onboarding(
 
     await sessioncache.delete_session(s.session_token_hash)
 
-    return dict(**row, **clubs)
+    return r.FinishedOnboarding(**row, **clubs)
 
 async def get_prospect_profile(
     s: t.SessionInfo | None,
-    prospect_handle: object,
+    prospect_handle: str,
     q: t.ProspectProfileQuery,
-) -> object:
+) -> r.ProspectProfile | tuple[str, int]:
     params = dict(
         person_id=s.person_id if s is not None else None,
         prospect_handle=prospect_handle,
+        prospect_uuid=parse_uuid(prospect_handle),
     )
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_SELECT_PROSPECT_PROFILE, params)
-        profile = await row_tx.fetchone()
+        row = await row_tx.fetchone()
 
-    if not profile:
+    if not row:
         return '', 404
 
-    profile['theme'] = {
-        key: profile.pop(key)
-        for key in ('title_color', 'body_color', 'background_color')
-    }
+    profile = r.ProspectProfile(theme=t.Theme(**row), **row)
 
-    # The handle may have been a url_slug; resolve to the real uuid so the
-    # visit events below carry a valid one.
-    prospect_uuid = profile['person_uuid']
-    prospect_id = row_int(profile, 'person_id')
-
-    if profile.pop('is_visible_visit'):
-        enqueue_notification_due(prospect_id, 'visitor')
+    if row['is_visible_visit']:
+        enqueue_notification_due(profile.person_id, 'visitor')
 
     if q.similar_profiles is not False:
-        profile['similar_profiles'] = await similar_profiles(
+        profile.similar_profiles = await similar_profiles(
             viewer_person_id=s.person_id if s is not None else None,
-            prospect_person_id=prospect_id,
+            prospect_person_id=profile.person_id,
             answers=(
                 q.similar_profiles.root
                 if isinstance(q.similar_profiles, t.PublicAnswers)
@@ -795,33 +790,36 @@ async def get_prospect_profile(
         return profile
 
     if s.person_id is not None and s.person_uuid is not None:
-        seconds_since_last_online = profile.get('seconds_since_last_online')
         prospect_online = (
-            isinstance(seconds_since_last_online, (int, float)) and
-            seconds_since_last_online < VISITOR_ONLINE_TIMEOUT_SECONDS
+            profile.seconds_since_last_online is not None and
+            profile.seconds_since_last_online < VISITOR_ONLINE_TIMEOUT_SECONDS
         )
 
         await publish_visit(
             viewer_id=s.person_id,
             viewer_uuid=s.person_uuid,
-            prospect_id=prospect_id,
-            prospect_uuid=str(prospect_uuid),
+            prospect_id=profile.person_id,
+            prospect_uuid=str(profile.person_uuid),
             prospect_online=prospect_online,
         )
 
         await notify_of_visit(
             viewer_id=s.person_id,
-            prospect_id=prospect_id,
-            prospect_uuid=str(prospect_uuid),
+            prospect_id=profile.person_id,
+            prospect_uuid=str(profile.person_uuid),
             prospect_online=prospect_online,
         )
 
     return profile
 
-async def get_conversation_prospect(s: t.SessionInfo, prospect_handle: str) -> object:
+async def get_conversation_prospect(
+    s: t.SessionInfo,
+    prospect_handle: str,
+) -> r.ConversationProspect | tuple[str, int]:
     params = dict(
         person_id=s.person_id,
         prospect_handle=prospect_handle,
+        prospect_uuid=parse_uuid(prospect_handle),
     )
 
     async with api_tx('READ COMMITTED') as tx:
@@ -835,9 +833,9 @@ async def get_conversation_prospect(s: t.SessionInfo, prospect_handle: str) -> o
         if not profile:
             return '', 404
 
-        return profile
+        return r.ConversationProspect(**profile)
 
-async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: str) -> None:
+async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: UUID) -> None:
     params = dict(
         subject_person_id=s.person_id,
         prospect_uuid=prospect_uuid,
@@ -846,11 +844,19 @@ async def post_unskip_by_uuid(s: t.SessionInfo, prospect_uuid: str) -> None:
     async with api_tx() as tx:
         await tx.execute(Q_DELETE_SKIPPED_BY_UUID, params)
 
+async def post_delete_conversation_by_uuid(
+    s: t.SessionInfo,
+    prospect_uuid: UUID,
+) -> None:
+    async with api_tx('READ COMMITTED') as tx:
+        await delete_conversation(
+            tx, UUID(string(s.person_uuid, 'person_uuid')), prospect_uuid)
+
 async def get_compare_personalities(
     s: t.SessionInfo,
     prospect_person_id: int,
     topic: str
-) -> object:
+) -> list[r.ComparedTrait] | tuple[str, int]:
     url_topic_to_db_topic = {
         'mbti': 'MBTI',
         'big5': 'Big 5',
@@ -888,7 +894,7 @@ async def get_compare_personalities(
         -prospect_percentiles.get(trait['id'], 0), trait['trait_name']))
 
     return [
-        dict(
+        r.ComparedTrait(
             trait_name=trait['trait_name'],
             trait_min_label=trait['trait_min_label'],
             trait_max_label=trait['trait_max_label'],
@@ -902,34 +908,11 @@ async def get_compare_personalities(
 async def get_compare_answers(
     s: t.SessionInfo,
     prospect_person_id: int,
-    agreement: str | None,
-    topic: str | None,
-    n: str | None,
-    o: str | None,
-) -> object:
-    valid_agreements = ['all', 'agree', 'disagree', 'unanswered']
-    valid_topics = ['all', 'values', 'sex', 'interpersonal', 'other']
-
-    if agreement not in valid_agreements:
-        return 'Invalid agreement', 400
-
-    if topic not in valid_topics:
-        return 'Invalid topic', 400
-
-    if n is None:
-        return 'Invalid n', 400
-    try:
-        int(n)
-    except:
-        return 'Invalid n', 400
-
-    if o is None:
-        return 'Invalid o', 400
-    try:
-        int(o)
-    except:
-        return 'Invalid o', 400
-
+    agreement: str,
+    topic: str,
+    n: int,
+    o: int,
+) -> list[r.ComparedAnswer]:
     params = dict(
         person_id=s.person_id,
         prospect_person_id=prospect_person_id,
@@ -941,7 +924,7 @@ async def get_compare_answers(
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_ANSWER_COMPARISON, params)
-        return await row_tx.fetchall()
+        return [r.ComparedAnswer(**row) for row in await row_tx.fetchall()]
 
 class _SubscriptionNotCancelled(Exception):
     pass
@@ -949,10 +932,11 @@ class _SubscriptionNotCancelled(Exception):
 async def delete_or_ban_account(
     s: t.SessionInfo | None,
     admin_ban_token: str | None = None,
-) -> list[Row] | tuple[str, int]:
+) -> list[r.DeletedAccount] | tuple[str, int]:
     try:
         cancelled = await _cancel_subscriptions(s, admin_ban_token)
-        return await _delete_or_ban_account(s, admin_ban_token, cancelled)
+        rows = await _delete_or_ban_account(s, admin_ban_token, cancelled)
+        return [r.DeletedAccount(**row) for row in rows]
     except _SubscriptionNotCancelled:
         return 'PayPal request failed', 502
 
@@ -1039,12 +1023,13 @@ async def post_deactivate(s: t.SessionInfo) -> None:
         await sessioncache.delete_session(row['session_token_hash'])
 
 
-async def get_search_filters(s: t.SessionInfo) -> object:
-    return await get_search_filters_by_person_id(person_id=s.person_id)
+async def get_search_filters(s: t.SessionInfo) -> r.SearchFilters:
+    return r.SearchFilters(
+        **await get_search_filters_by_person_id(person_id=s.person_id))
 
 async def get_search_filters_by_person_id(
     person_id: int | None,
-) -> object:
+) -> Row:
     params = dict(person_id=person_id)
 
     async with api_tx('READ COMMITTED') as tx:
@@ -1070,7 +1055,10 @@ _ENUM_SEARCH_FILTER_FIELDS = {
 }
 
 
-async def post_search_filter(req: t.PostSearchFilter, s: t.SessionInfo) -> object:
+async def post_search_filter(
+    req: t.PostSearchFilter,
+    s: t.SessionInfo,
+) -> tuple[str, int] | None:
     [field_name] = req.__pydantic_fields_set__
     field_value = req.dict()[field_name]
 
@@ -1185,7 +1173,7 @@ async def post_search_filter(req: t.PostSearchFilter, s: t.SessionInfo) -> objec
 async def post_search_filter_answer(
     req: t.PostSearchFilterAnswer,
     s: t.SessionInfo,
-) -> object:
+) -> r.SearchFilterAnswers | tuple[dict[str, str], int]:
     error = f'You can’t set more than {MAX_SEARCH_FILTER_ANSWERS} Q&A filters'
 
     params = dict(
@@ -1205,10 +1193,13 @@ async def post_search_filter_answer(
         if answer is None:
             return dict(error=error), 400
         else:
-            return dict(answer=answer)
+            return r.SearchFilterAnswers(answer=answer)
 
 
-async def get_search_clubs(s: t.SessionInfo | None, search_str: str) -> list[Row]:
+async def get_search_clubs(
+    s: t.SessionInfo | None,
+    search_str: str,
+) -> list[r.Club]:
     search_string = t.parse_club_name(search_str)
 
     if search_string is not None:
@@ -1228,9 +1219,12 @@ async def get_search_clubs(s: t.SessionInfo | None, search_str: str) -> list[Row
 
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(q, params)
-        return await row_tx.fetchall()
+        return [r.Club(**row) for row in await row_tx.fetchall()]
 
-async def post_join_club(req: t.PostJoinClub, s: t.SessionInfo) -> object:
+async def post_join_club(
+    req: t.PostJoinClub,
+    s: t.SessionInfo,
+) -> r.SuggestedClubs | tuple[str, int]:
     params = dict(
         person_id=s.person_id,
         club_name=req.name,
@@ -1241,10 +1235,13 @@ async def post_join_club(req: t.PostJoinClub, s: t.SessionInfo) -> object:
         row_tx = await tx.execute(Q_JOIN_CLUB, params)
         if not await row_tx.fetchall():
             return f"Couldn't join {req.name}", 400
-        return dict(
+        return r.SuggestedClubs(
             suggested_clubs=await refreshed_suggested_clubs(tx, s.person_id))
 
-async def post_leave_club(req: t.PostLeaveClub, s: t.SessionInfo) -> object:
+async def post_leave_club(
+    req: t.PostLeaveClub,
+    s: t.SessionInfo,
+) -> r.SuggestedClubs:
     params = dict(
         person_id=s.person_id,
         club_name=req.name,
@@ -1252,13 +1249,13 @@ async def post_leave_club(req: t.PostLeaveClub, s: t.SessionInfo) -> object:
 
     async with person_tx(s.person_id) as tx:
         await tx.execute(Q_LEAVE_CLUB, params)
-        return dict(
+        return r.SuggestedClubs(
             suggested_clubs=await refreshed_suggested_clubs(tx, s.person_id))
 
 async def post_spotify_authorize(
     req: t.PostSpotifyAuthorize,
     s: t.SessionInfo,
-) -> dict[str, str] | tuple[str, int]:
+) -> r.SpotifyAuthorization | tuple[str, int]:
     state = f'{secrets.token_urlsafe(32)}.{req.redirect_target}'
 
     params = dict(
@@ -1273,7 +1270,7 @@ async def post_spotify_authorize(
     if row is None:
         return 'Requires the spotify-tester role', 403
 
-    return dict(authorize_url=build_authorize_url(state))
+    return r.SpotifyAuthorization(authorize_url=build_authorize_url(state))
 
 async def post_disconnect_spotify(s: t.SessionInfo) -> None:
     params = dict(person_id=s.person_id)
@@ -1283,9 +1280,9 @@ async def post_disconnect_spotify(s: t.SessionInfo) -> None:
 
 async def get_update_notifications(
     token: str,
-    type: str,
+    type: t.NotificationType,
     frequency: str,
-) -> object:
+) -> str | tuple[str, int]:
     params = dict(
         person_uuid=person_uuid_from_token(token),
         frequency=frequency,
@@ -1298,14 +1295,12 @@ async def get_update_notifications(
         queries = [(Q_UPDATE_CHATS_NOTIFICATIONS, 'chat')]
     elif type == 'Visitors':
         queries = [(Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor')]
-    elif type == 'Every':
+    else:
         queries = [
             (Q_UPDATE_INTROS_NOTIFICATIONS, 'intro'),
             (Q_UPDATE_CHATS_NOTIFICATIONS, 'chat'),
             (Q_UPDATE_VISITORS_NOTIFICATIONS, 'visitor'),
         ]
-    else:
-        return 'Invalid type', 400
 
     async with api_tx('READ COMMITTED') as tx:
         query_results = []
@@ -1323,7 +1318,7 @@ async def get_update_notifications(
     else:
         return 'Invalid token or notification frequency', 400
 
-async def post_unsubscribe(token: str) -> object:
+async def post_unsubscribe(token: str) -> tuple[str, int] | None:
     person_uuid = person_uuid_from_token(token)
     if person_uuid is None:
         return 'Invalid token', 400
@@ -1336,7 +1331,7 @@ async def post_unsubscribe(token: str) -> object:
 async def post_verification_selfie(
     req: t.PostVerificationSelfie,
     s: t.SessionInfo,
-) -> object:
+) -> tuple[str, int] | None:
     await reject_rude_or_banned('base64_file', req)
     await load_image(req.base64_file)
 
@@ -1392,7 +1387,9 @@ async def post_verify(s: t.SessionInfo) -> None:
     async with api_tx() as tx:
         await tx.execute(Q_UPDATE_VERIFICATION_JOB, params)
 
-async def get_check_verification(s: t.SessionInfo) -> object:
+async def get_check_verification(
+    s: t.SessionInfo,
+) -> r.Verification | tuple[str, int]:
     async with api_tx() as tx:
         await tx.execute(Q_CHECK_VERIFICATION, dict(person_id=s.person_id))
         row = await tx.fetchone()
@@ -1400,10 +1397,10 @@ async def get_check_verification(s: t.SessionInfo) -> object:
     if not row:
         return '', 400
 
-    return row
+    return r.Verification(**row)
 
 @redis_cache(ttl=60 * 60)
-async def _related_clubs(club_name: str) -> Json:
+async def _related_clubs(club_name: str) -> list[Row]:
     async with api_tx('READ COMMITTED') as tx:
         row = await tx.require_one(Q_RELATED_CLUBS, dict(club_name=club_name))
         return row['related_clubs']
@@ -1417,7 +1414,7 @@ async def _club_members(tx: Tx, params: psycopg.abc.Params) -> list[Row]:
     await tx.execute(Q_CLUB_MEMBERS, params)
     return await tx.fetchall()
 
-async def get_club_card(s: t.SessionInfo, q: t.ClubCardQuery) -> Row:
+async def get_club_card(s: t.SessionInfo, q: t.ClubCardQuery) -> r.ClubCard:
     related_clubs = await _related_clubs(q.name)
 
     async with api_tx('READ COMMITTED') as tx:
@@ -1434,14 +1431,14 @@ async def get_club_card(s: t.SessionInfo, q: t.ClubCardQuery) -> Row:
             club_name=q.name,
         ))
 
-        return {
+        return r.ClubCard(
+            related_clubs=[r.Club(**club) for club in related_clubs],
+            members=[r.ClubMember(**member) for member in members],
             **card,
-            'related_clubs': related_clubs,
-            'members': members,
-        }
+        )
 
 @AsyncLruCache(maxsize=2048)
-async def get_club(name: str, ttl_hash: object = None) -> object:
+async def get_club(name: str, ttl_hash: object = None) -> r.ClubPage | None:
     club_name = t.parse_club_name(name)
     if club_name is None:
         return None
@@ -1453,36 +1450,37 @@ async def get_club(name: str, ttl_hash: object = None) -> object:
     if not row:
         return None
 
-    return {
+    return r.ClubPage(
+        description=row['description'],
+        top_answers=row['top_answers'],
+        related_clubs=[
+            r.Club(**club) for club in await _related_clubs(club_name)],
         **row['stats_json'],
-        'description':   row['description'],
-        'top_answers':   row['top_answers'],
-        'related_clubs': await _related_clubs(club_name),
-    }
+    )
 
 @redis_cache(ttl=60)
-async def _club_stats(club_name: str) -> dict[str, Json]:
+async def _club_stats(club_name: str) -> Row:
     async with api_tx('READ COMMITTED') as tx:
         return await tx.require_one(
             Q_STATS_BY_CLUB_NAME, dict(club_name=club_name))
 
 @redis_cache(ttl=60)
-async def _minutely_stats() -> dict[str, Json]:
+async def _minutely_stats() -> Row:
     async with api_tx('READ COMMITTED') as tx:
         return await tx.require_one(Q_MINUTELY_STATS)
 
 @redis_cache(ttl=60 * 60)
-async def _hourly_stats() -> dict[str, Json]:
+async def _hourly_stats() -> Row:
     async with api_tx('READ COMMITTED') as tx:
         return await tx.require_one(Q_HOURLY_STATS)
 
-async def get_stats(club_name: str | None) -> dict[str, Json]:
+async def get_stats(club_name: str | None) -> r.Stats | r.ClubStats:
     if club_name:
-        return await _club_stats(club_name)
+        return r.ClubStats(**await _club_stats(club_name))
 
-    return await _minutely_stats() | await _hourly_stats()
+    return r.Stats(**await _minutely_stats(), **await _hourly_stats())
 
-async def get_admin_ban_link(token: str) -> object:
+async def get_admin_ban_link(token: str) -> str | tuple[str, int]:
     params = dict(token=token)
 
     err_invalid_token = (
@@ -1514,20 +1512,20 @@ async def get_admin_ban_link(token: str) -> object:
     else:
         return err_invalid_token
 
-async def get_admin_ban(token: str) -> object:
+async def get_admin_ban(token: str) -> str | tuple[str, int]:
     rows = await delete_or_ban_account(s=None, admin_ban_token=token)
 
     if isinstance(rows, tuple):
         return rows
     elif rows:
-        return f'Banned {rows}'
+        return f'Banned {[dict(row) for row in rows]}'
     else:
         return 'Ban failed; User already banned or token invalid', 401
 
 async def get_admin_confirmation_link(
     token: UUID,
     action: Literal['shadow-ban', 'mark-safe'],
-) -> object:
+) -> str | tuple[str, int]:
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_ADMIN_TOKEN_TO_UUID, dict(token=token))
         row = await row_tx.fetchone()
@@ -1538,7 +1536,7 @@ async def get_admin_confirmation_link(
     link = f'https://api.duolicious.app/admin/{action}/{token}'
     return f'<a href="{link}">Click to confirm. Token: {token}</a>'
 
-async def get_admin_shadow_ban(token: UUID) -> object:
+async def get_admin_shadow_ban(token: UUID) -> str | tuple[str, int]:
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_ADMIN_TOKEN_TO_UUID, dict(token=token))
         row = await row_tx.fetchone()
@@ -1555,7 +1553,7 @@ async def get_admin_shadow_ban(token: UUID) -> object:
 
     return f'Shadow-banned {row["person_uuid"]}'
 
-async def get_admin_mark_safe(token: UUID) -> object:
+async def get_admin_mark_safe(token: UUID) -> str | tuple[str, int]:
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_MARK_SAFE, dict(token=token))
         row = await row_tx.fetchone()
@@ -1565,7 +1563,7 @@ async def get_admin_mark_safe(token: UUID) -> object:
 
     return f'Marked {row["person_uuid"]} as safe'
 
-async def get_admin_delete_photo_link(token: str) -> object:
+async def get_admin_delete_photo_link(token: str) -> str | tuple[str, int]:
     params = dict(token=token)
 
     try:
@@ -1581,7 +1579,7 @@ async def get_admin_delete_photo_link(token: str) -> object:
     else:
         return 'Invalid token', 401
 
-async def get_admin_delete_photo(token: str) -> object:
+async def get_admin_delete_photo(token: str) -> str | tuple[str, int]:
     params = dict(token=token)
 
     async with api_tx('READ COMMITTED') as tx:
@@ -1598,14 +1596,14 @@ async def get_admin_delete_photo(token: str) -> object:
     else:
         return 'Photo deletion failed', 401
 
-async def get_export_data_token(s: t.SessionInfo) -> object:
+async def get_export_data_token(s: t.SessionInfo) -> r.ExportDataToken:
     params = dict(person_id=s.person_id)
 
     async with api_tx() as tx:
-        row_tx = await tx.execute(Q_INSERT_EXPORT_DATA_TOKEN, params)
-        return await row_tx.fetchone()
+        return r.ExportDataToken(
+            **await tx.require_one(Q_INSERT_EXPORT_DATA_TOKEN, params))
 
-async def get_export_data(token: str) -> object:
+async def get_export_data(token: UUID) -> Response | tuple[str, int]:
     token_params = dict(token=token)
 
     # Fetch data from database

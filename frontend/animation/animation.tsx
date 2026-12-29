@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   interpolateColor,
   useAnimatedStyle,
@@ -7,6 +7,8 @@ import {
 } from 'react-native-reanimated';
 import { useAppTheme } from '../app-theme/app-theme';
 import { HOVER_DURATION_MS, useHover } from '../components/hover';
+
+const POPOVER_FADE_MS = 150;
 
 const usePressableAnimation = (isPressed = false) => {
   const { appTheme } = useAppTheme();
@@ -30,17 +32,16 @@ const usePressableAnimation = (isPressed = false) => {
     backgroundColor: interpolateColor(progress.value, [0, 0.5, 1], colors),
   }), colors);
 
-  const onPressIn = useCallback(() => {
-    progress.set(1);
-  }, []);
+  const pressProps = useMemo(() => ({
+    onPressIn: () => progress.set(1),
+    onPressOut: () => progress.set(
+      withTiming(restingValue, { duration: HOVER_DURATION_MS })),
+  }), [restingValue]);
 
-  const onPressOut = useCallback(() => {
-    progress.set(withTiming(restingValue, { duration: HOVER_DURATION_MS }));
-  }, [restingValue]);
-
-  return { backgroundStyle, onPressIn, onPressOut, hoverProps };
+  return { backgroundStyle, pressProps, hoverProps };
 };
 
 export {
+  POPOVER_FADE_MS,
   usePressableAnimation,
 };

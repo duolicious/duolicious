@@ -1,6 +1,7 @@
 import httpx
 
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from service.api.agecheck.sql import (
     Q_AGE_CHECK_JOB,
     Q_FINISH_AGE_CHECK,
@@ -9,7 +10,6 @@ from service.api.agecheck.sql import (
 from serviceshared.database import api_tx
 from serviceshared.database.tx import Row
 from serviceshared.kid import claim, get_challenge_status, get_session
-from serviceshared.util import Json
 from serviceshared.verification.messages import V_AGE, V_AGE_CHECK, V_FINISHING
 
 ADULT_AGE = 18
@@ -33,27 +33,31 @@ async def _is_adult(session_id: str | None) -> bool:
 async def _finish_age_check(
     verification_job_id: int,
     challenge_id: str,
-) -> dict[str, Json] | None:
+) -> r.VerificationProgress | None:
     challenge = await get_challenge_status(challenge_id)
 
     if challenge.status in ('PENDING', 'IN_PROGRESS'):
         return None
 
     passed = challenge.status == 'PASS' and await _is_adult(challenge.sessionId)
-    status, message = ('queued', V_FINISHING) if passed else ('failure', V_AGE)
+    outcome = (
+        r.VerificationProgress(status='queued', message=V_FINISHING) if passed
+        else r.VerificationProgress(status='failure', message=V_AGE))
 
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_FINISH_AGE_CHECK, dict(
             verification_job_id=verification_job_id,
-            status=status,
-            message=message,
+            status=outcome.status,
+            message=outcome.message,
             age_checked=passed,
         ))
 
-    return dict(status=status, message=message)
+    return outcome
 
 
-async def post_age_check(s: t.SessionInfo) -> Json | tuple[str, int]:
+async def post_age_check(
+    s: t.SessionInfo,
+) -> r.AgeCheck | r.VerificationProgress | tuple[str, int]:
     job = await _age_check_job(s.person_id)
 
     if not job:
@@ -65,10 +69,10 @@ async def post_age_check(s: t.SessionInfo) -> Json | tuple[str, int]:
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
-    return finished or dict(
+    return finished or r.AgeCheck(
         country_code=job['country_code'],
         subdivision_code=job['subdivision_code'],
-        date_of_birth=job['date_of_birth'].isoformat(),
+        date_of_birth=job['date_of_birth'],
         email=job['email'],
         challenge_id=job['kid_verification_id'],
     )
@@ -97,7 +101,9 @@ async def post_age_check_claim(
     return None
 
 
-async def post_age_check_finish(s: t.SessionInfo) -> Json | tuple[str, int]:
+async def post_age_check_finish(
+    s: t.SessionInfo,
+) -> r.VerificationProgress | tuple[str, int]:
     job = await _age_check_job(s.person_id)
 
     if not job or not job['kid_verification_id']:
@@ -109,4 +115,5 @@ async def post_age_check_finish(s: t.SessionInfo) -> Json | tuple[str, int]:
     except (httpx.HTTPError, ValueError):
         return 'Age check request failed', 502
 
-    return finished or dict(status='age-check', message=V_AGE_CHECK)
+    return finished or r.VerificationProgress(
+        status='age-check', message=V_AGE_CHECK)

@@ -30,6 +30,7 @@ import {
 import { Logo14 } from './logo';
 import { useAppTheme } from '../app-theme/app-theme';
 import { ReplyButton } from './reply-button';
+import { SOMETHING_WENT_WRONG } from './toast';
 import Reanimated from 'react-native-reanimated';
 import { AnimatedPressable, hoverColorFor, hoverTransition, useHover } from './hover';
 import { formatCount } from '../util/util';
@@ -891,7 +892,7 @@ const SkeletonQuizCard = (props: {innerStyle?: ViewStyle}) => {
   );
 };
 
-const NoMoreCards = () => {
+const NoMoreCards = ({ isError }: { isError: boolean }) => {
   return (
     <View
       style={{
@@ -914,7 +915,10 @@ const NoMoreCards = () => {
           padding: '20%',
         }}
       >
-        Those are all the questions we’ve got for now
+        {isError
+          ? SOMETHING_WENT_WRONG
+          : 'Those are all the questions we’ve got for now'
+        }
       </DefaultText>
     </View>
   );

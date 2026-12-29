@@ -17,9 +17,11 @@ from service.api.chat.notifications import (
     send_notifications,
     send_reaction_notifications,
 )
+from service.api.chat.hiddenwords import find_hidden_word
 from service.api.chat.spam import is_spam_message
 from service.api.chat.messagestorage.inbox import (
-    fetch_is_hidden,
+    fetch_inbox_flag,
+    fetch_inbox_settings,
     get_inbox_entry,
     get_inbox_snapshot,
     mark_displayed,
@@ -70,6 +72,7 @@ from service.api.chatprotocol.message import (
     Message,
     ReactionMessage,
     TypingMessage,
+    gif_aware_body,
 )
 from service.api.chatprotocol import (
     InboxSnapshotQuery,
@@ -119,8 +122,13 @@ from starlette.responses import PlainTextResponse
 from starlette.websockets import WebSocketState
 from service.api.ratelimit import (
     RateLimitExceeded,
+    chat_request_rate_limit,
     check_chat_connect_limit,
+    check_ip_and_account_limits,
     client_ip,
+    inbox_rate_limit,
+    max_refused_chat_requests,
+    online_status_rate_limit,
 )
 import json
 from serviceshared.antiabuse.antirude.chat import is_rude
@@ -410,7 +418,7 @@ async def _handle_reaction(
             )
         ])
 
-    if deliver_to_partner and stored.is_new_visible_reaction:
+    if stored.partner_inbox_updated and stored.is_new_visible_reaction:
         enqueue_notification_due(partner_id, 'chat')
         await send_reaction_notifications(
             from_id=from_id,
@@ -426,6 +434,7 @@ async def _handle_reaction(
 
 
 async def process_text(
+    websocket: WebSocket,
     session: Session,
     pubsub: redis.client.PubSub,
     text: str
@@ -434,6 +443,22 @@ async def process_text(
     connection_uuid = session.connection_uuid
 
     parsed = parse_incoming(text)
+
+    match parsed:
+        case SubscribeOnline(uuids) | UnsubscribeOnline(uuids):
+            rate_limit, cost = online_status_rate_limit, len(uuids)
+        case InboxSnapshotQuery():
+            rate_limit, cost = inbox_rate_limit, 1
+        case _:
+            rate_limit, cost = chat_request_rate_limit, 1
+
+    await check_ip_and_account_limits(
+        websocket,
+        rate_limit,
+        scope=type(parsed).__name__,
+        account_key=lambda _: from_username or connection_uuid,
+        cost=cost,
+    )
 
     if parsed is None:
         return None
@@ -455,7 +480,7 @@ async def process_text(
                 connection_uuid,
                 await maybe_redis_subscribe_online(
                     from_username=from_username,
-                    to_username=parsed.uuid,
+                    to_usernames=parsed.uuids,
                     redis_client=REDIS_WORKER_CLIENT,
                     pubsub=pubsub,
                     session=session))
@@ -464,7 +489,7 @@ async def process_text(
         return await redis_publish_many(
                 connection_uuid,
                 await maybe_redis_unsubscribe_online(
-                    username=parsed.uuid,
+                    usernames=parsed.uuids,
                     pubsub=pubsub,
                     session=session))
 
@@ -632,16 +657,34 @@ async def process_text(
     sent_at_microseconds = now_microseconds()
     sent_at_stamp = format_timestamp(sent_at_microseconds)
 
-    hidden = is_intro and (
-        await fetch_is_hidden(
-            viewer_username=to_username,
-            prospect_username=from_username) or
-        await asyncio.to_thread(is_rude, maybe_message.body))
+    inbox_settings = (
+        await fetch_inbox_settings(to_username) if is_intro else None)
+
+    hidden = (
+        inbox_settings is not None and
+        inbox_settings['hide_rude_intros'] and (
+            await fetch_inbox_flag(
+                viewer_username=to_username,
+                prospect_username=from_username,
+                flag='hidden') or
+            await asyncio.to_thread(is_rude, maybe_message.body)))
+
+    is_silent = hidden or (
+        inbox_settings is not None and
+        await asyncio.to_thread(
+            find_hidden_word,
+            gif_aware_body(maybe_message.body),
+            inbox_settings['hidden_words']) is not None)
 
     intro_score = (
         await fetch_intro_score(from_id, to_id, maybe_message.body)
         if is_intro and not hidden
         else None)
+
+    is_restarting_deleted = not is_intro and await fetch_inbox_flag(
+        viewer_username=from_username,
+        prospect_username=to_username,
+        flag='deleted')
 
     async def store_audio_and_notify() -> None:
         if \
@@ -722,7 +765,7 @@ async def process_text(
 
             await redis_publish_many(to_username, [delivery_message])
 
-        if not is_shadow_banned and not hidden:
+        if not is_shadow_banned and not is_silent:
             enqueue_notification_due(to_id, 'intro' if is_intro else 'chat')
             await send_notifications(
                 from_id=from_id,
@@ -732,6 +775,11 @@ async def process_text(
                 immediate_data=immediate_data,
                 has_subscribers=to_has_subscribers,
             )
+
+        if is_restarting_deleted:
+            await _publish_inbox_entry(
+                viewer_username=from_username,
+                prospect_username=to_username)
 
         await redis_publish_many(connection_uuid, [response])
 
@@ -771,6 +819,8 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
 
     session = Session()
 
+    refused_requests = 0
+
     def log_closed(reason: str) -> None:
         duration = (datetime.utcnow() - connected_at).total_seconds()
         logger.info(
@@ -778,6 +828,7 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
             f'ip={ip}; '
             f'username={session.username}; '
             f'duration={duration:.1f}s; '
+            f'refused_requests={refused_requests}; '
             f'reason={reason}'
         )
 
@@ -811,11 +862,19 @@ async def process_websocket_messages(websocket: WebSocket) -> None:
 
             text = await websocket.receive_text()
 
-            await asyncio.shield(
+            try:
+                await asyncio.shield(
                     process_text(
+                        websocket=websocket,
                         session=session,
                         pubsub=pubsub,
                         text=text))
+            except RateLimitExceeded:
+                refused_requests += 1
+
+                if not session.username or refused_requests == max_refused_chat_requests:
+                    log_closed('rate limited')
+                    break
 
             if not update_online_task and session.username:
                 # This runs before the `pubsub.subscribe(session.username)`

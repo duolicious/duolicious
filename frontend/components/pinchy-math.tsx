@@ -63,6 +63,23 @@ const constrainPosition = (
   };
 };
 
+const isWithinImage = (
+  point: { x: number, y: number },
+  scale: number,
+  position: { x: number, y: number },
+  imageWidth: number,
+  imageHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+): boolean => {
+  'worklet';
+  const dx = point.x - viewportWidth / 2 - position.x;
+  const dy = point.y - viewportHeight / 2 - position.y;
+
+  return Math.abs(dx) <= imageWidth * scale / 2
+    && Math.abs(dy) <= imageHeight * scale / 2;
+};
+
 // Whether a sideways drag of `translationX` heads toward a photo that exists:
 // the next when dragging left, the previous when dragging right.
 const towardNeighbour = (
@@ -153,6 +170,7 @@ export {
   dragDismissRadius,
   dragDistance,
   focalZoomPosition,
+  isWithinImage,
   lockedDragMode,
   pageNavDirection,
   zoomTransform,

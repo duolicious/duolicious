@@ -150,7 +150,7 @@ const Chart = ({name1, percentage1, name2, percentage2, ...props}: {
 
   const { appTheme } = useAppTheme();
   const [expanded, setExpanded] = useState(false);
-  const { backgroundStyle, onPressIn, onPressOut } = usePressableAnimation();
+  const { backgroundStyle, pressProps } = usePressableAnimation();
 
   const { scaleXY } = LayoutAnimation.Properties;
   const { easeInEaseOut } = LayoutAnimation.Types;
@@ -194,8 +194,7 @@ const Chart = ({name1, percentage1, name2, percentage2, ...props}: {
           padding: 10,
         }}
         onPress={onPressChart}
-        onPressIn={onPressIn}
-        onPressOut={onPressOut}
+        {...pressProps}
       >
         <View
           style={{

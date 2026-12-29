@@ -27,6 +27,7 @@ import { ColorPickerModal } from './components/modal/color-picker-modal/color-pi
 import { GifPickerModal } from './components/modal/gif-picker-modal';
 import { EmojiPickerModal } from './components/modal/emoji-picker-modal';
 import { ReportModal } from './components/modal/report-modal';
+import { DeleteConversationModal } from './components/modal/delete-conversation-modal';
 import { FeedbackModal } from './components/modal/feedback-modal';
 import { ImageCropper } from './components/image-cropper';
 import { useClearAppIconBadgeOnMobile } from './notifications/mobile';
@@ -48,6 +49,7 @@ import { NotificationOfferModal } from './components/modal/notification-offer-mo
 import { SatisfactionSurveyModal } from './components/modal/satisfaction-survey-modal';
 import { SignUpModal } from './components/modal/sign-up-modal';
 import { ClubHosts } from './components/clubs/hosts';
+import { InboxFilterMenuHost } from './components/inbox-filter-menu';
 import { SignUpBanner } from './components/sign-up-banner';
 import { useAppThemeLoader, useAppTheme } from './app-theme/app-theme';
 import { useAppStartup } from './app-startup/app-startup';
@@ -183,11 +185,13 @@ const App = () => {
                   options={{ title: 'Verification' }} />
               </Stack.Navigator>
               <ClubHosts/>
+              <InboxFilterMenuHost/>
             </NavigationContainer>
             <GlobalBackButton/>
             <SignUpBanner/>
             <TooltipListener/>
             <ReportModal/>
+            <DeleteConversationModal/>
             <FeedbackModal/>
             <ImageCropper/>
             <ColorPickerModal/>

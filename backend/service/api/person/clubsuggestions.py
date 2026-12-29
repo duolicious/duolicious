@@ -4,7 +4,8 @@ from itertools import zip_longest
 import numpy as np
 import numpy.typing as npt
 
-from serviceshared.database import Row, row_int, row_str, row_str_or_none, row_vector
+import service.api.responsetypes as r
+from serviceshared.database import row_int, row_str, row_str_or_none, row_vector
 from serviceshared.database.tx import Tx
 from service.api.person.sql import (
     MAX_SUGGESTED_CLUBS,
@@ -94,7 +95,7 @@ def pick_suggestions(
     return picks + take_turns([popular], slots - len(picks), taken)
 
 
-async def suggested_clubs(tx: Tx, person_id: int | None) -> list[Row]:
+async def suggested_clubs(tx: Tx, person_id: int | None) -> list[r.Club]:
     joined = await (await tx.execute(
         Q_JOINED_CLUB_EMBEDDINGS, dict(person_id=person_id))).fetchall()
     sources = suggestion_sources(
@@ -117,7 +118,7 @@ async def suggested_clubs(tx: Tx, person_id: int | None) -> list[Row]:
         (popular if source is None else nearest.setdefault(source, [])).append(name)
 
     return [
-        dict(name=n, count_members=count_members[n])
+        r.Club(name=n, count_members=count_members[n])
         for n in pick_suggestions(sources, nearest, popular, MAX_SUGGESTED_CLUBS)
     ]
 
@@ -125,7 +126,7 @@ async def suggested_clubs(tx: Tx, person_id: int | None) -> list[Row]:
 async def refreshed_suggested_clubs(
     tx: Tx,
     person_id: int | None,
-) -> list[Row] | None:
+) -> list[r.Club] | None:
     row = await tx.require_one(Q_COUNT_JOINED_CLUBS, dict(person_id=person_id))
     if row_int(row, 'count') < MIN_CLUBS_TO_REFRESH:
         return None

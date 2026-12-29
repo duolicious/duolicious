@@ -26,39 +26,6 @@ q "delete from mam_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
-# Authenticate a named, persistent websocket connection. Unlike `chat_auth`,
-# which reuses (and so re-opens) the 'default' connection, a named connection
-# survives other users' `chat_auth` calls, keeping its user online.
-chat_auth_as () {
-  local connectionId=$1
-  local fromUuid=$2
-  local fromToken=$3
-
-  local auth64=$(printf '\0%s\0%s' "$fromUuid" "$fromToken" | base64 -w 0)
-
-  read -r -d '' authJson <<EOF || true
-{
-  "auth": {
-    "@xmlns": "urn:ietf:params:xml:ns:xmpp-sasl",
-    "@mechanism": "PLAIN",
-    "#text": "${auth64}"
-  }
-}
-EOF
-
-  curl -sX POST "http://localhost:3001/config?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d '{ "server": "ws://api:5000/chat" }'
-
-  sleep 0.2
-
-  curl -sX POST "http://localhost:3001/send?id=${connectionId}" \
-    -H "Content-Type: application/json" \
-    -d "$authJson"
-
-  sleep 1
-}
-
 disconnect_connection () {
   local connectionId=$1
 

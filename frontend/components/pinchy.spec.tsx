@@ -1,6 +1,7 @@
 import {
   dragDismissRadius,
   focalZoomPosition,
+  isWithinImage,
   lockedDragMode,
   pageNavDirection,
 } from './pinchy-math';
@@ -113,6 +114,34 @@ describe('dragDismissRadius', () => {
 
     expect(atRange).toBeCloseTo(wellPast);
     expect(wellPast).toBeLessThanOrEqual(24);
+  });
+});
+
+describe('isWithinImage', () => {
+  const isWithin = (
+    point: { x: number, y: number },
+    scale = 1,
+    position = { x: 0, y: 0 },
+  ) => isWithinImage(
+    point, scale, position, 400, 300, viewport.width, viewport.height);
+
+  it('separates the photo from the area around it', () => {
+    expect(isWithin({ x: 200, y: 400 })).toBe(true);
+    expect(isWithin({ x: 10, y: 260 })).toBe(true);
+    expect(isWithin({ x: 200, y: 240 })).toBe(false);
+    expect(isWithin({ x: 200, y: 560 })).toBe(false);
+  });
+
+  it('follows the photo as it is zoomed and panned', () => {
+    expect(isWithin({ x: 200, y: 240 }, 2)).toBe(true);
+    expect(isWithin({ x: 200, y: 240 }, 1, { x: 0, y: -20 })).toBe(true);
+    expect(isWithin({ x: 200, y: 540 }, 1, { x: 0, y: -20 })).toBe(false);
+  });
+
+  it('treats every point as outside a photo whose size is unknown', () => {
+    expect(isWithinImage(
+      { x: 10, y: 10 }, 1, { x: 0, y: 0 }, 0, 0, viewport.width, viewport.height,
+    )).toBe(false);
   });
 });
 

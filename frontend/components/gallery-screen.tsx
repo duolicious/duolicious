@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Pressable } from './pressable';
+import { AnimatedPressable, hoverTransition, useHover } from './hover';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Reanimated, {
   runOnJS,
@@ -14,6 +14,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootParamList } from '../navigation/linking';
 import { DefaultText } from './default-text';
+import { useAppTheme } from '../app-theme/app-theme';
 import { useBackButtonClaim } from '../events/back-button';
 import { getSignedInUser } from '../events/signed-in-user';
 import { Pinchy } from './pinchy';
@@ -200,7 +201,8 @@ const PagerChevron = ({
   opacity: SharedValue<number>,
   enabled: boolean,
 }) => {
-  const [hovered, setHovered] = useState(false);
+  const { appTheme } = useAppTheme();
+  const { hovered, hoverProps } = useHover();
 
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
 
@@ -211,25 +213,29 @@ const PagerChevron = ({
         direction === -1 ? { left: 14 } : { right: 14 },
         fadeStyle,
       ]}
-      pointerEvents={enabled ? 'auto' : 'none'}
+      pointerEvents={enabled ? 'auto' : 'box-only'}
     >
-      <Pressable
+      <AnimatedPressable
         role="button"
         aria-label={direction === -1 ? 'Previous photo' : 'Next photo'}
         style={[
           styles.chevronButton,
-          hovered ? styles.chevronHovered : null,
+          {
+            backgroundColor: hovered ? appTheme.hoverColor : appTheme.primaryColor,
+            borderColor: appTheme.secondaryColor,
+            transform: [{ scale: hovered ? 1.06 : 1 }],
+          },
+          hoverTransition(['backgroundColor', 'transform']),
         ]}
         onPress={() => onNavigate(direction)}
-        onHoverIn={() => setHovered(true)}
-        onHoverOut={() => setHovered(false)}
+        {...hoverProps}
       >
         <Ionicons
           name={direction === -1 ? 'chevron-back' : 'chevron-forward'}
           size={26}
-          color="white"
+          color={appTheme.secondaryColor}
         />
-      </Pressable>
+      </AnimatedPressable>
     </Reanimated.View>
   );
 };
@@ -706,12 +712,9 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
     borderRadius: 999,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chevronHovered: {
-    backgroundColor: 'rgba(0, 0, 0, 0.8)',
   },
   counter: {
     position: 'absolute',

@@ -18,10 +18,9 @@ const COLOR = '#70f';
 const SIZE = 22;
 const DURATION = 150;
 
-const Box = ({ value, hovered, style }: {
+const Box = ({ value, hovered }: {
   value: boolean,
   hovered: boolean,
-  style?: ViewStyle,
 }) => {
   const { appTheme } = useAppTheme();
   const progress = useSharedValue(value ? 1 : 0);
@@ -63,7 +62,6 @@ const Box = ({ value, hovered, style }: {
       style={[
         styles.box,
         boxStyle,
-        style,
       ]}
     >
       <Animated.View style={checkStyle}>
@@ -97,11 +95,14 @@ const CheckBoxLayout = ({
 
   const { hovered, hoverProps } = useHover();
 
-  const label = <DefaultText>{children}</DefaultText>;
+  const label = <DefaultText style={styles.label}>{children}</DefaultText>;
 
   return (
     <GestureDetector gesture={gesture}>
       <View
+        role="checkbox"
+        aria-checked={value}
+        tabIndex={0}
         style={{
           ...styles.container,
           ...containerStyle,
@@ -110,11 +111,7 @@ const CheckBoxLayout = ({
         {...hoverProps}
       >
         {labelPosition !== 'right' && label}
-        <Box
-          value={value}
-          hovered={hovered}
-          style={labelPosition === 'right' ? styles.boxLeft : styles.boxRight}
-        />
+        <Box value={value} hovered={hovered} />
         {labelPosition === 'right' && label}
       </View>
     </GestureDetector>
@@ -192,10 +189,34 @@ const StatelessCheckBox = ({children, ...rest}: {
   );
 };
 
+const CheckBoxWithDescription = ({ title, description, value, onValueChange }: {
+  title: string,
+  description: string,
+  value: boolean,
+  onValueChange: (value: boolean) => void,
+}) => {
+  const { appTheme } = useAppTheme();
+
+  return (
+    <StatelessCheckBox
+      value={value}
+      onValueChange={onValueChange}
+      containerStyle={styles.withDescription}
+    >
+      <DefaultText style={styles.title}>{title}</DefaultText>
+      {'\n'}
+      <DefaultText style={{ fontSize: 13, color: appTheme.hintColor }}>
+        {description}
+      </DefaultText>
+    </StatelessCheckBox>
+  );
+};
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     margin: 5,
     marginTop: 15,
     marginBottom: 15,
@@ -209,13 +230,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxLeft: {
-    marginRight: 8,
+  label: {
+    flexShrink: 1,
   },
-  boxRight: {
-    marginLeft: 8,
+  withDescription: {
+    gap: 12,
+    margin: 0,
+    marginTop: 0,
+    marginBottom: 0,
+    paddingVertical: 5,
+  },
+  title: {
+    fontSize: 15,
+    fontWeight: '700',
   },
 });
 
 export default CheckBox;
-export { StatelessCheckBox };
+export { CheckBoxWithDescription, StatelessCheckBox };
