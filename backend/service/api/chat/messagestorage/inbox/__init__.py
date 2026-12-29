@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from serviceshared.batcher import Batcher
@@ -12,19 +13,23 @@ from service.api.searchfilters import (
 )
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
+from uuid import UUID
 from service.api.chat.chatutil import (
-    LSERVER,
     format_datetime,
     format_timestamp,
     redis_publish_many,
 )
+from service.api.chat.hiddenwords import find_hidden_word
 from service.api.chatprotocol.message import (
     gif_aware_body,
 )
 from service.api.chatprotocol.outbound import (
     InboxConversation,
     InboxEntry,
+    InboxSettings,
     InboxSnapshot,
+    InboxSnapshotPayload,
     Outbound,
     ReadReceipt,
 )
@@ -36,10 +41,10 @@ logger = logging.getLogger(__name__)
 # websocket response carries complete conversations.
 #
 # `entry_predicate` narrows the viewer's `inbox` rows: empty for the whole-inbox
-# snapshot, or an equality on `remote_bare_jid` (the primary key's second
-# column) for a single conversation. The predicate is kept a plain equality --
-# rather than an `%(x)s IS NULL OR ...` that serves both -- so the single-entry
-# query gets an index scan on `inbox_pkey` even under a generic plan, which a
+# snapshot, or an equality on `prospect_uuid` for a single conversation. The
+# predicate is kept a plain equality -- rather than an `%(x)s IS NULL OR ...`
+# that serves both -- so the single-entry query gets an index scan on
+# `(person_uuid, prospect_uuid)` even under a generic plan, which a
 # parameterised `IS NULL` branch would defeat.
 #
 # `matches_search_filters` says whether an intro's sender passes the viewer's
@@ -60,10 +65,10 @@ WITH viewer AS (
     FROM
         person
     WHERE
-        uuid = %(username)s::uuid
+        uuid = %(person_uuid)s
 ), entry AS (
     SELECT
-        uuid_or_null(split_part(remote_bare_jid, '@', 1)) AS prospect_uuid,
+        prospect_uuid,
         body,
         reaction,
         reaction_body,
@@ -74,7 +79,9 @@ WITH viewer AS (
     FROM
         inbox
     WHERE
-        luser = %(username)s::text
+        person_uuid = %(person_uuid)s
+    AND
+        timestamp > deleted_up_to
     {entry_predicate}
 ), conversation AS (
     SELECT
@@ -258,18 +265,18 @@ ORDER BY
 """
 
 
-# The whole inbox: no extra `entry` predicate beyond the viewer's `luser`.
+# The whole inbox: no extra `entry` predicate beyond the viewer's `person_uuid`.
 _ENTRY_PREDICATE_SNAPSHOT = ''
 
-# A single conversation: a plain primary-key equality on `remote_bare_jid`.
-_ENTRY_PREDICATE_ENTRY = 'AND remote_bare_jid = %(remote_bare_jid)s'
+# A single conversation: a plain equality on `prospect_uuid`.
+_ENTRY_PREDICATE_ENTRY = 'AND prospect_uuid = %(prospect_uuid)s'
 
 
 Q_UPSERT_CONVERSATION = f"""
 WITH upsert_sender AS (
     INSERT INTO inbox (
-        luser,
-        remote_bare_jid,
+        person_uuid,
+        prospect_uuid,
         msg_id,
         box,
         body,
@@ -278,18 +285,18 @@ WITH upsert_sender AS (
         unread_count
     )
     VALUES (
-        %(from_username)s,
-        %(recipient_jid)s,
+        %(sender_uuid)s,
+        %(recipient_uuid)s,
         %(msg_id)s,
         'chats',
         %(body)s,
-        -- The sender's own copy: remote_bare_jid is the recipient (the To), so
+        -- The sender's own copy: prospect_uuid is the recipient (the To), so
         -- the message is outgoing.
         'O'::mam_direction,
         %(timestamp)s,
         0
     )
-    ON CONFLICT (luser, remote_bare_jid)
+    ON CONFLICT (person_uuid, prospect_uuid)
     DO UPDATE SET
         msg_id = EXCLUDED.msg_id,
         box = 'chats',
@@ -307,8 +314,8 @@ WITH upsert_sender AS (
     -- never gains an entry or unread count, and the notification cron (which
     -- reads `inbox`) never sees it. The sender's own row above is still written.
     INSERT INTO inbox (
-        luser,
-        remote_bare_jid,
+        person_uuid,
+        prospect_uuid,
         msg_id,
         box,
         body,
@@ -319,12 +326,12 @@ WITH upsert_sender AS (
         intro_score
     )
     SELECT
-        %(to_username)s,
-        %(sender_jid)s,
+        %(recipient_uuid)s,
+        %(sender_uuid)s,
         %(msg_id)s,
         'inbox',
         %(body)s,
-        -- The recipient's copy: remote_bare_jid is the sender (the From), so
+        -- The recipient's copy: prospect_uuid is the sender (the From), so
         -- the message is incoming.
         'I'::mam_direction,
         %(timestamp)s,
@@ -333,14 +340,14 @@ WITH upsert_sender AS (
         %(intro_score)s::REAL
     WHERE
         %(deliver_to_recipient)s::BOOLEAN
-    ON CONFLICT (luser, remote_bare_jid)
+    ON CONFLICT (person_uuid, prospect_uuid)
     DO UPDATE SET
         msg_id = EXCLUDED.msg_id,
         body = EXCLUDED.body,
         direction = EXCLUDED.direction,
         timestamp = EXCLUDED.timestamp,
         unread_count = CASE
-            WHEN inbox.hidden OR EXCLUDED.hidden
+            WHEN EXCLUDED.hidden
             THEN 0
             ELSE COALESCE(inbox.unread_count, 0) + 1
         END,
@@ -354,23 +361,7 @@ SELECT 1
 """
 
 
-Q_SET_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = %(reaction)s,
-        reaction_target_mam_id = %(reaction_target_mam_id)s,
-        reaction_body = %(reaction_body)s,
-        box = 'chats',
-        timestamp = %(timestamp)s,
-        unread_count = 0,
-        -- Reacting counts as replying, so the conversation is no longer an
-        -- intro and mustn't stay hidden.
-        hidden = FALSE
-    WHERE
-        luser = %(reactor_username)s
-    AND
-        remote_bare_jid = %(partner_jid)s
-)
+Q_SET_INBOX_REACTION = """
 UPDATE inbox SET
     reaction = %(reaction)s,
     reaction_target_mam_id = %(reaction_target_mam_id)s,
@@ -378,67 +369,82 @@ UPDATE inbox SET
     box = 'chats',
     timestamp = %(timestamp)s,
     unread_count = CASE
+        WHEN person_uuid = %(reactor_uuid)s
+        THEN 0
         WHEN reaction_target_mam_id = %(reaction_target_mam_id)s
         THEN GREATEST(COALESCE(unread_count, 0), 1)
         ELSE COALESCE(unread_count, 0) + 1
-    END
-WHERE
-    %(deliver_to_recipient)s::BOOLEAN
-AND
-    luser = %(partner_username)s
-AND
-    remote_bare_jid = %(reactor_jid)s
-"""
-
-
-Q_CLEAR_INBOX_REACTION = f"""
-WITH update_reactor AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL
-    WHERE
-        luser = %(reactor_username)s
+    END,
+    -- Reacting counts as replying, so the conversation is no longer an
+    -- intro and mustn't stay hidden.
+    hidden = hidden AND person_uuid != %(reactor_uuid)s
+WHERE (
+        person_uuid = %(reactor_uuid)s
     AND
-        remote_bare_jid = %(partner_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
-), update_partner AS (
-    UPDATE inbox SET
-        reaction = NULL,
-        reaction_target_mam_id = NULL,
-        reaction_body = NULL,
-        unread_count = GREATEST(COALESCE(unread_count, 0) - 1, 0)
-    WHERE
+        prospect_uuid = %(partner_uuid)s
+    OR
         %(deliver_to_recipient)s::BOOLEAN
     AND
-        luser = %(partner_username)s
+        person_uuid = %(partner_uuid)s
     AND
-        remote_bare_jid = %(reactor_jid)s
-    AND
-        reaction_target_mam_id = %(reaction_target_mam_id)s
-    RETURNING
-        1
+        prospect_uuid = %(reactor_uuid)s
 )
-SELECT
-    EXISTS (SELECT 1 FROM update_reactor) AS reactor_reverted,
-    EXISTS (SELECT 1 FROM update_partner) AS partner_reverted
+AND
+    %(reaction_target_mam_id)s::BIGINT >> 8 > deleted_up_to
+RETURNING
+    person_uuid
 """
 
 
-Q_IS_HIDDEN = """
+Q_CLEAR_INBOX_REACTION = """
+UPDATE inbox SET
+    reaction = NULL,
+    reaction_target_mam_id = NULL,
+    reaction_body = NULL,
+    unread_count = CASE
+        WHEN person_uuid = %(reactor_uuid)s
+        THEN unread_count
+        ELSE GREATEST(COALESCE(unread_count, 0) - 1, 0)
+    END
+WHERE (
+        person_uuid = %(reactor_uuid)s
+    AND
+        prospect_uuid = %(partner_uuid)s
+    OR
+        %(deliver_to_recipient)s::BOOLEAN
+    AND
+        person_uuid = %(partner_uuid)s
+    AND
+        prospect_uuid = %(reactor_uuid)s
+)
+AND
+    reaction_target_mam_id = %(reaction_target_mam_id)s
+RETURNING
+    person_uuid
+"""
+
+
+Q_INBOX_FLAGS = """
 SELECT
-    1
+    hidden,
+    timestamp <= deleted_up_to AS deleted
 FROM
     inbox
 WHERE
-    luser = %(luser)s
+    person_uuid = %(person_uuid)s
 AND
-    remote_bare_jid = %(remote_bare_jid)s
-AND
-    hidden
+    prospect_uuid = %(prospect_uuid)s
+"""
+
+
+Q_INBOX_SETTINGS = """
+SELECT
+    hide_rude_intros,
+    hidden_words
+FROM
+    person
+WHERE
+    uuid = %(username)s::UUID
 """
 
 
@@ -450,19 +456,19 @@ SET
     unread_count = 0
 FROM
     unnest(
-        %(lusers)s::text[],
-        %(remote_bare_jids)s::text[],
+        %(person_uuids)s::uuid[],
+        %(prospect_uuids)s::uuid[],
         %(displayed_ats)s::timestamp[]
-    ) AS target(luser, remote_bare_jid, displayed_at)
+    ) AS target(person_uuid, prospect_uuid, displayed_at)
 WHERE
-    inbox.luser = target.luser
+    inbox.person_uuid = target.person_uuid
 AND
-    inbox.remote_bare_jid = target.remote_bare_jid
+    inbox.prospect_uuid = target.prospect_uuid
 AND
     inbox.unread_count > 0
 RETURNING
-    inbox.luser,
-    inbox.remote_bare_jid,
+    inbox.person_uuid,
+    inbox.prospect_uuid,
     inbox.displayed_at
 """
 
@@ -498,19 +504,52 @@ def _composed_body(body: str, reaction: str | None, reaction_body: str | None) -
     return reaction_inbox_body(reaction, gif_aware_body(reaction_body))
 
 
-async def fetch_is_hidden(viewer_username: str, prospect_username: str) -> bool:
+async def fetch_inbox_flag(
+    viewer_username: str,
+    prospect_username: str,
+    flag: Literal['hidden', 'deleted'],
+) -> bool:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_IS_HIDDEN, dict(
-            luser=viewer_username,
-            remote_bare_jid=f'{prospect_username}@{LSERVER}',
+        await tx.execute(Q_INBOX_FLAGS, dict(
+            person_uuid=UUID(viewer_username),
+            prospect_uuid=UUID(prospect_username),
         ))
-        return await tx.fetchone() is not None
+        row = await tx.fetchone()
+        return bool(row and row[flag])
+
+
+def _settings_from_row(row: Row) -> InboxSettings:
+    return InboxSettings(
+        hide_rude_intros=row['hide_rude_intros'],
+        hidden_words=row['hidden_words'],
+    )
+
+
+async def fetch_inbox_settings(username: str) -> InboxSettings:
+    async with api_tx('read committed') as tx:
+        return _settings_from_row(
+            await tx.require_one(Q_INBOX_SETTINGS, dict(username=username)))
 
 
 # The wire shape itself is defined beside the stanzas that carry it
 # (`chatprotocol.outbound.InboxConversation`); `_q_inbox_snapshot` returns the
 # underlying columns, but the payload is assembled here.
-def _conversation_from_row(row: Row) -> InboxConversation:
+def _conversation_from_row(
+    row: Row,
+    settings: InboxSettings,
+) -> InboxConversation:
+    last_message = _composed_body(
+        row['last_message'], row['reaction'], row['reaction_body'])
+
+    is_hidden_as_rude = row['hidden'] and settings['hide_rude_intros']
+
+    hidden_word = (
+        find_hidden_word(last_message, settings['hidden_words'])
+        if row['location'] == 'intros' and not is_hidden_as_rude
+        else None)
+
+    hidden = is_hidden_as_rude or hidden_word is not None
+
     return InboxConversation(
         person_uuid=row['person_uuid'],
         url_slug=row['url_slug'],
@@ -522,12 +561,12 @@ def _conversation_from_row(row: Row) -> InboxConversation:
         is_verified=row['is_verified'],
         is_available=row['is_available'],
         location=row['location'],
-        hidden=row['hidden'],
+        hidden=hidden,
+        hidden_word=hidden_word,
         intro_score=row['intro_score'],
         matches_search_filters=row['matches_search_filters'],
-        last_message=_composed_body(
-            row['last_message'], row['reaction'], row['reaction_body']),
-        last_message_read=row['last_message_read'],
+        last_message=last_message,
+        last_message_read=hidden or row['last_message_read'],
         # The query returns raw microseconds; formatting here (rather than via
         # `to_char` in SQL) keeps the per-row timestamp work off the shared DB.
         last_message_timestamp=format_timestamp(row['last_message_timestamp']),
@@ -543,14 +582,14 @@ def build_inbox_snapshot_query(
     reverse = two_way_filters(prefs)
 
     params: dict[str, SearchParam] = dict(
-        username=username,
+        person_uuid=UUID(username),
         recently_online_seconds=LAST_ONLINE_DEFAULT_SECONDS,
     )
     params.update(filters.params)
     params.update(reverse.params)
 
     if prospect_username is not None:
-        params['remote_bare_jid'] = f'{prospect_username}@{LSERVER}'
+        params['prospect_uuid'] = UUID(prospect_username)
 
     query = _q_inbox_snapshot(
         entry_predicate=(
@@ -566,10 +605,10 @@ def build_inbox_snapshot_query(
     return query, params
 
 
-async def _fetch_inbox_conversations(
+async def _fetch_inbox(
     username: str,
     prospect_username: str | None = None,
-) -> list[InboxConversation]:
+) -> InboxSnapshotPayload:
     async with api_tx('read committed') as tx:
         # The whole-inbox query's estimated cost crosses the default jit
         # thresholds for users with large inboxes, so JIT spends ~1s compiling
@@ -591,7 +630,13 @@ async def _fetch_inbox_conversations(
         await tx.execute(query, params)
         rows = await tx.fetchall()
 
-    return [_conversation_from_row(row) for row in rows]
+    settings = _settings_from_row(prefs)
+
+    return InboxSnapshotPayload(
+        conversations=await asyncio.to_thread(
+            lambda: [_conversation_from_row(row, settings) for row in rows]),
+        settings=settings,
+    )
 
 
 async def get_inbox_snapshot(username: str) -> list[Outbound]:
@@ -600,9 +645,7 @@ async def get_inbox_snapshot(username: str) -> list[Outbound]:
     single `InboxSnapshot`.
     """
     try:
-        conversations = await _fetch_inbox_conversations(username)
-
-        return [InboxSnapshot(payload={'conversations': conversations})]
+        return [InboxSnapshot(payload=await _fetch_inbox(username))]
     except Exception:
         logger.exception('Fetching inbox snapshot failed')
         return []
@@ -619,15 +662,9 @@ async def get_inbox_entry(
     callers can publish the result unconditionally.
     """
     try:
-        conversations = await _fetch_inbox_conversations(
-            viewer_username,
-            prospect_username,
-        )
+        inbox = await _fetch_inbox(viewer_username, prospect_username)
 
-        if not conversations:
-            return []
-
-        return [InboxEntry(payload=conversations[0])]
+        return [InboxEntry(payload=entry) for entry in inbox['conversations']]
     except Exception:
         logger.exception('Fetching inbox entry failed')
         return []
@@ -642,14 +679,12 @@ async def set_inbox_reaction(
     target_body: str,
     timestamp: int,
     deliver_to_recipient: bool,
-) -> None:
+) -> set[str]:
     await tx.execute(
         Q_SET_INBOX_REACTION,
         dict(
-            reactor_username=reactor_username,
-            partner_username=partner_username,
-            reactor_jid=f'{reactor_username}@{LSERVER}',
-            partner_jid=f'{partner_username}@{LSERVER}',
+            reactor_uuid=UUID(reactor_username),
+            partner_uuid=UUID(partner_username),
             reaction_target_mam_id=reaction_target_mam_id,
             reaction=emoji,
             reaction_body=target_body,
@@ -658,11 +693,7 @@ async def set_inbox_reaction(
         ),
     )
 
-
-@dataclass(frozen=True)
-class ClearedInboxReaction:
-    reactor_reverted: bool = False
-    partner_reverted: bool = False
+    return {str(row['person_uuid']) for row in await tx.fetchall()}
 
 
 async def clear_inbox_reaction(
@@ -671,37 +702,29 @@ async def clear_inbox_reaction(
     partner_username: str,
     reaction_target_mam_id: int,
     deliver_to_recipient: bool,
-) -> ClearedInboxReaction:
+) -> set[str]:
     """
-    Removes the reaction from each inbox row that still reflects it; the
-    flags say whose rows changed and so need a fresh inbox entry pushed.
+    Removes the reaction from each inbox row that still reflects it, and
+    returns whose rows changed and so need a fresh inbox entry pushed.
     """
     await tx.execute(
         Q_CLEAR_INBOX_REACTION,
         dict(
-            reactor_username=reactor_username,
-            partner_username=partner_username,
-            reactor_jid=f'{reactor_username}@{LSERVER}',
-            partner_jid=f'{partner_username}@{LSERVER}',
+            reactor_uuid=UUID(reactor_username),
+            partner_uuid=UUID(partner_username),
             reaction_target_mam_id=reaction_target_mam_id,
             deliver_to_recipient=deliver_to_recipient,
         ),
     )
-    row = await tx.fetchone()
 
-    return ClearedInboxReaction(
-        reactor_reverted=bool(row and row['reactor_reverted']),
-        partner_reverted=bool(row and row['partner_reverted']),
-    )
+    return {str(row['person_uuid']) for row in await tx.fetchall()}
 
 
 async def process_upsert_conversation_batch(tx: Tx, batch: list[UpsertConversationJob]) -> None:
     params_seq = [
         dict(
-            from_username=job.from_username,
-            to_username=job.to_username,
-            sender_jid=f"{job.from_username}@{LSERVER}",
-            recipient_jid=f"{job.to_username}@{LSERVER}",
+            sender_uuid=UUID(job.from_username),
+            recipient_uuid=UUID(job.to_username),
             msg_id=job.msg_id,
             body=job.body,
             timestamp=job.timestamp,
@@ -738,20 +761,15 @@ async def _write_mark_displayed(
     time only for conversations that had unread messages; an already-read
     conversation is absent from the result.
     """
-    targets = list({
-        (reader, f'{sender}@{LSERVER}'): displayed_at
-        for reader, sender, displayed_at in conversations
-    }.items())
-
-    if not targets:
+    if not conversations:
         return {}
 
     try:
         async with api_tx('read committed') as tx:
             await tx.execute(Q_MARK_DISPLAYED, dict(
-                lusers=[luser for (luser, _), _ in targets],
-                remote_bare_jids=[jid for (_, jid), _ in targets],
-                displayed_ats=[displayed_at for _, displayed_at in targets],
+                person_uuids=[UUID(reader) for reader, _, _ in conversations],
+                prospect_uuids=[UUID(sender) for _, sender, _ in conversations],
+                displayed_ats=[at for _, _, at in conversations],
             ))
             rows = await tx.fetchall()
     except Exception:
@@ -759,7 +777,7 @@ async def _write_mark_displayed(
         return {}
 
     return {
-        (row['luser'], row['remote_bare_jid'].split('@')[0]): row['displayed_at']
+        (str(row['person_uuid']), str(row['prospect_uuid'])): row['displayed_at']
         for row in rows
     }
 

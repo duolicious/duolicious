@@ -5,6 +5,7 @@ import {
 import { Pressable } from './pressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  ReactNode,
   useCallback,
 } from 'react';
 import { DefaultText } from './default-text';
@@ -17,8 +18,12 @@ import { VerificationBadge } from './verification-badge';
 import { usePressableAnimation } from '../animation/animation';
 import { setProspectHint } from '../navigation/prospect-cache';
 import { navigateToConversation } from '../navigation/use-navigation-to-conversation';
-import { setInboxSettings } from '../chat/application-layer/hooks/conversations';
+import {
+  setInboxSettings,
+  useInboxSettings,
+} from '../chat/application-layer/hooks/conversations';
 import { useAppTheme } from '../app-theme/app-theme';
+import { HoverCircle, useHover } from './hover';
 import Animated from 'react-native-reanimated';
 
 const IntrosItem = ({
@@ -34,6 +39,7 @@ const IntrosItem = ({
   isAvailableUser,
   isVerified,
   isOpen = false,
+  tag,
 }: {
   wasRead: boolean
   name: string
@@ -47,43 +53,35 @@ const IntrosItem = ({
   isAvailableUser: boolean
   isVerified: boolean
   isOpen?: boolean
+  tag?: ReactNode
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(isOpen);
-
-  // Profile links prefer the username (url_slug), falling back to the uuid.
-  const handle = urlSlug || personUuid;
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation(isOpen);
 
   const onPress = useCallback(() => {
-    if (!isMobile()) {
+    if (!isMobile() || !urlSlug) {
       navigateToConversation(
         navigation,
         { personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser },
       );
       return;
     }
-    setProspectHint(handle, { name, photoUuid, photoBlurhash });
+    setProspectHint(urlSlug, { name, photoUuid, photoBlurhash });
     navigation.navigate(
       'Prospect Profile Screen',
       {
         screen: 'Prospect Profile',
-        params: { personUuid: handle },
+        params: { personUuid: urlSlug },
       }
     );
-  }, [handle, personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
+  }, [personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
 
   return (
     <Pressable
-      role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
+      role={tag ? undefined : 'button'}
       onPress={onPress}
+      {...pressProps}
       {...hoverProps}
     >
       <Animated.View style={[styles.row, backgroundStyle]}>
@@ -114,8 +112,55 @@ const IntrosItem = ({
           >
             {lastMessage}
           </DefaultText>
+          {tag}
         </View>
       </Animated.View>
+    </Pressable>
+  );
+};
+
+const RudeTag = () => {
+  const { appTheme } = useAppTheme();
+
+  return (
+    <View style={styles.tagTarget}>
+      <View style={[styles.tag, { backgroundColor: appTheme.hoverOverlayColor }]}>
+        <DefaultText style={[styles.tagText, styles.rudeTagText]}>
+          Might be rude
+        </DefaultText>
+      </View>
+    </View>
+  );
+};
+
+const HiddenWordTag = ({ word, onPress }: {
+  word: string
+  onPress: (word: string) => void
+}) => {
+  const { appTheme } = useAppTheme();
+  const { hovered, hoverProps } = useHover();
+
+  return (
+    <Pressable
+      role="button"
+      onPress={() => onPress(word)}
+      style={styles.tagTarget}
+      {...hoverProps}
+    >
+      <View style={[styles.tag, styles.wordTag]}>
+        <HoverCircle
+          visible={hovered}
+          inset={0}
+          color={appTheme.purpleHoverTint}
+        />
+        <DefaultText
+          numberOfLines={1}
+          style={[styles.tagText, styles.wordTagText]}
+        >
+          “{word}”
+        </DefaultText>
+        <Ionicons name="chevron-forward" style={styles.wordTagChevron} />
+      </View>
     </Pressable>
   );
 };
@@ -149,12 +194,7 @@ const ChatsItem = ({
 }) => {
   const navigation = useNavigation<NativeStackNavigationProp<RootParamList>>();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(isOpen);
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation(isOpen);
 
   const onPress = useCallback(() => {
     navigateToConversation(
@@ -164,13 +204,7 @@ const ChatsItem = ({
   }, [personUuid, urlSlug, name, photoUuid, photoBlurhash, isAvailableUser]);
 
   return (
-    <Pressable
-      role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      onPress={onPress}
-      {...hoverProps}
-    >
+    <Pressable role="button" onPress={onPress} {...pressProps} {...hoverProps}>
       <Animated.View style={[styles.row, backgroundStyle]}>
         <Avatar
           percentage={matchPercentage}
@@ -209,20 +243,15 @@ const showHiddenIntros = () => setInboxSettings({ showHidden: true });
 
 const HiddenIntrosItem = ({ count }: { count: number | null }) => {
   const { appTheme } = useAppTheme();
+  const { hiddenWords } = useInboxSettings();
 
-  const {
-    backgroundStyle,
-    onPressIn,
-    onPressOut,
-    hoverProps,
-  } = usePressableAnimation(false);
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
 
   return (
     <Pressable
       role="button"
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
       onPress={showHiddenIntros}
+      {...pressProps}
       {...hoverProps}
     >
       <Animated.View style={[styles.row, backgroundStyle]}>
@@ -255,8 +284,8 @@ const HiddenIntrosItem = ({ count }: { count: number | null }) => {
               <Ionicons style={styles.chevron} name="chevron-forward" />
             </View>
           </View>
-          <DefaultText numberOfLines={1} style={styles.grey}>
-            Might be rude
+          <DefaultText style={styles.grey}>
+            Might be rude{hiddenWords.length > 0 && ', or has a word you hide'}
           </DefaultText>
         </View>
       </Animated.View>
@@ -308,6 +337,38 @@ const styles = StyleSheet.create({
   unread: {
     fontWeight: '600',
   },
+  tagTarget: {
+    height: 32,
+    maxWidth: '100%',
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+  },
+  tag: {
+    height: 24,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    borderRadius: 999,
+  },
+  tagText: {
+    flexShrink: 1,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  rudeTagText: {
+    opacity: 0.65,
+  },
+  wordTag: {
+    backgroundColor: 'rgb(228, 204, 255)',
+  },
+  wordTagText: {
+    color: '#70f',
+  },
+  wordTagChevron: {
+    fontSize: 13,
+    color: '#70f',
+  },
   countRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -335,5 +396,7 @@ const styles = StyleSheet.create({
 export {
   ChatsItem,
   HiddenIntrosItem,
+  HiddenWordTag,
   IntrosItem,
+  RudeTag,
 }

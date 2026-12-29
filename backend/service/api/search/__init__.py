@@ -1,15 +1,15 @@
 import asyncio
 import psycopg
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from service.api import sessioncache
 from serviceshared.matching import answervector
 from pgvector import Vector
 
-from serviceshared.database import api_tx, row_bool, row_int
+from serviceshared.database import Row, api_tx, row_bool, row_int
 from serviceshared.util.coerce import integer
 from service.api.search.rediscache import redis_cache
 from service.api.redisclient import make_redis_client
-from collections.abc import Sequence
 from typing import Literal
 from service.api.searchfilters import Q_SEARCH_PARAMETERS
 from service.api.search.sql import (
@@ -43,14 +43,14 @@ async def _search_results(
     query: str,
     prospect_person_ids: list[int],
     params: dict[str, int],
-) -> object:
+) -> list[r.SearchResult]:
     if not prospect_person_ids:
         return []
 
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(
             query, dict(params, prospect_person_ids=prospect_person_ids))
-        return await tx.fetchall()
+        return [r.SearchResult(**row) for row in await tx.fetchall()]
 
 
 async def _prospect_ids(
@@ -130,7 +130,7 @@ async def get_search(
     s: t.SessionInfo,
     q: t.SearchQuery,
     club: ClubHttpArg | None,
-) -> object:
+) -> list[r.SearchResult] | tuple[str, int]:
     search_type = get_search_type(q)
 
     n = 1 if q.n is None else q.n
@@ -172,7 +172,9 @@ async def get_search(
     return result
 
 
-async def get_public_search(q: t.PublicSearchQuery) -> object:
+async def get_public_search(
+    q: t.PublicSearchQuery,
+) -> list[r.PublicSearchResult]:
     gender = q.gender.root if q.gender else None
 
     if q.answers is not None:
@@ -183,9 +185,8 @@ async def get_public_search(q: t.PublicSearchQuery) -> object:
         q.min_age,
         q.max_age,
     )
-    if not isinstance(public_search, list):
-        raise RuntimeError('public search cache returned a non-list value')
-    return public_search[q.o:q.o + q.n]
+    return [
+        r.PublicSearchResult(**row) for row in public_search[q.o:q.o + q.n]]
 
 
 def _searcher_answer_vector(answers: list[t.PublicAnswer]) -> Vector:
@@ -197,7 +198,7 @@ async def _get_public_search_with_answers(
     q: t.PublicSearchQuery,
     answers: list[t.PublicAnswer],
     gender: list[str] | None,
-) -> object:
+) -> list[r.PublicSearchResult]:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SEARCH_WITH_ANSWERS, dict(
             searcher_answer_vector=_searcher_answer_vector(answers),
@@ -207,14 +208,14 @@ async def _get_public_search_with_answers(
             n=q.n,
             o=q.o,
         ))
-        return await tx.fetchall()
+        return [r.PublicSearchResult(**row) for row in await tx.fetchall()]
 
 
 async def similar_profiles(
     viewer_person_id: int | None,
     prospect_person_id: int,
     answers: list[t.PublicAnswer] | None,
-) -> object:
+) -> list[r.SearchResult] | list[r.PublicSearchResult]:
     if viewer_person_id is not None:
         return await _search_results(
             query=Q_CACHED_SIMILAR_PROFILES,
@@ -231,7 +232,9 @@ async def similar_profiles(
         )
 
     if answers is None:
-        return await _public_similar_profiles(prospect_person_id)
+        return [
+            r.PublicSearchResult(**row)
+            for row in await _public_similar_profiles(prospect_person_id)]
 
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SIMILAR_PROFILES_WITH_ANSWERS, dict(
@@ -239,11 +242,11 @@ async def similar_profiles(
             prospect_person_id=prospect_person_id,
             n=_NUM_SIMILAR_PROFILES,
         ))
-        return await tx.fetchall()
+        return [r.PublicSearchResult(**row) for row in await tx.fetchall()]
 
 
 @redis_cache(ttl=60)
-async def _public_similar_profiles(prospect_person_id: int) -> object:
+async def _public_similar_profiles(prospect_person_id: int) -> list[Row]:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SIMILAR_PROFILES, dict(
             prospect_person_id=prospect_person_id,
@@ -257,7 +260,7 @@ async def _get_public_search(
     gender: list[str] | None,
     min_age: int | None,
     max_age: int | None,
-) -> Sequence[object]:
+) -> list[Row]:
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_PUBLIC_SEARCH, dict(
             gender=gender,
@@ -267,7 +270,7 @@ async def _get_public_search(
         return await tx.fetchall()
 
 
-async def get_feed_v2(s: t.SessionInfo, before: datetime) -> object:
+async def get_feed_v2(s: t.SessionInfo, before: datetime) -> list[r.FeedItem]:
     person_id = integer(s.person_id)
 
     async with api_tx('READ COMMITTED') as tx:
@@ -288,4 +291,4 @@ async def get_feed_v2(s: t.SessionInfo, before: datetime) -> object:
         )
         rows = await tx.fetchall()
 
-    return [row['j'] for row in rows]
+    return [r.FeedItem(row['j']) for row in rows]

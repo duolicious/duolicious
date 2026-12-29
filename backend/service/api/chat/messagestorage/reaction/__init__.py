@@ -27,9 +27,11 @@ A missing target therefore means a genuinely absent or own-message reaction, not
 a not-yet-flushed one.
 """
 from dataclasses import dataclass
+from uuid import UUID
 
 from serviceshared.database import Tx, api_tx
 from service.api.chat.messagestorage.mam import sibling_mam_id
+from service.api.chatprotocol.jid import jid_to_username
 
 
 Q_FETCH_REACTION_TARGET = """
@@ -40,7 +42,7 @@ SELECT
 FROM
     mam_message
 WHERE
-    person_id = (SELECT id FROM person WHERE uuid = uuid_or_null(%(reactor_username)s))
+    person_id = (SELECT id FROM person WHERE uuid = %(reactor_uuid)s)
 AND
     id = %(reactor_copy_id)s
 AND
@@ -54,7 +56,7 @@ UPDATE
 SET
     reaction = %(reaction)s
 WHERE
-    person_id = (SELECT id FROM person WHERE uuid = uuid_or_null(%(reactor_username)s))
+    person_id = (SELECT id FROM person WHERE uuid = %(reactor_uuid)s)
 AND
     id = %(reactor_copy_id)s
 AND
@@ -76,9 +78,9 @@ WITH target AS (
     CROSS JOIN
         person AS partner_person
     WHERE
-        reactor_person.uuid = uuid_or_null(%(reactor_username)s)
+        reactor_person.uuid = %(reactor_uuid)s
     AND
-        partner_person.uuid = uuid_or_null(%(partner_username)s)
+        partner_person.uuid = %(partner_uuid)s
     AND
         EXISTS (
             SELECT
@@ -156,17 +158,19 @@ async def fetch_reaction_target(
         await tx.execute(
             Q_FETCH_REACTION_TARGET,
             dict(
-                reactor_username=reactor_username,
+                reactor_uuid=UUID(reactor_username),
                 reactor_copy_id=reactor_copy_id,
             ),
         )
         row = await tx.fetchone()
 
-    if not row:
+    partner_username = jid_to_username(row['partner_username']) if row else None
+
+    if not row or not partner_username:
         return None
 
     return ReactionTarget(
-        partner_username=row['partner_username'],
+        partner_username=partner_username,
         previous_reaction=row['previous_reaction'],
         target_body=row['target_body'],
     )
@@ -200,8 +204,8 @@ async def set_mam_reaction(
         await tx.execute(
             Q_SET_REACTION_BOTH,
             dict(
-                reactor_username=reactor_username,
-                partner_username=partner_username,
+                reactor_uuid=UUID(reactor_username),
+                partner_uuid=UUID(partner_username),
                 reactor_copy_id=reactor_copy_id,
                 partner_copy_id=partner_copy_id,
                 reaction=reaction,
@@ -213,7 +217,7 @@ async def set_mam_reaction(
     await tx.execute(
         Q_SET_REACTION_REACTOR,
         dict(
-            reactor_username=reactor_username,
+            reactor_uuid=UUID(reactor_username),
             reactor_copy_id=reactor_copy_id,
             reaction=reaction,
         ),

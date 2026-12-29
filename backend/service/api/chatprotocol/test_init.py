@@ -1,7 +1,6 @@
 import json
 import unittest
 
-from service.api.chatprotocol.jid import LSERVER
 from service.api.chatprotocol.mam_id import decode_mam_id
 from service.api.chatprotocol.message import (
     AudioMessage,
@@ -10,6 +9,7 @@ from service.api.chatprotocol.message import (
     TypingMessage,
 )
 from service.api.chatprotocol import outbound
+from serviceshared.constants import LSERVER, MAX_ONLINE_SUBSCRIPTIONS
 from service.api.chatprotocol.inbound import (
     InboxSnapshotQuery,
     MamQuery,
@@ -85,6 +85,7 @@ _INBOX_CONVERSATION: InboxConversation = {
     'is_available': True,
     'location': 'intros',
     'hidden': False,
+    'hidden_word': None,
     'intro_score': None,
     'matches_search_filters': True,
     'last_message': 'hi',
@@ -93,6 +94,7 @@ _INBOX_CONVERSATION: InboxConversation = {
 }
 _INBOX_PAYLOAD: InboxSnapshotPayload = {
     'conversations': [_INBOX_CONVERSATION],
+    'settings': {'hide_rude_intros': True, 'hidden_words': ['telegram']},
 }
 
 # One representative instance of every outbound stanza.
@@ -202,11 +204,34 @@ class TestInboundParsing(unittest.TestCase):
 
     def test_subscribe(self) -> None:
         js = f'{{"duo_subscribe_online": {{"@uuid": "{U2}"}}}}'
-        self.assertEqual(parse_incoming(js), SubscribeOnline(uuid=U2))
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U2,)))
+
+    def test_subscribe_batch(self) -> None:
+        js = f'{{"duo_subscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1, U2)))
+
+    def test_subscribe_batch_is_capped(self) -> None:
+        uuids = [U1] * (MAX_ONLINE_SUBSCRIPTIONS + 1)
+        js = json.dumps({'duo_subscribe_online': {'uuids': uuids}})
+        self.assertEqual(
+            parse_incoming(js),
+            SubscribeOnline(uuids=(U1,) * MAX_ONLINE_SUBSCRIPTIONS))
+
+    def test_subscribe_ignores_invalid_uuids(self) -> None:
+        js = json.dumps({'duo_subscribe_online': {'uuids': ['nope', U1, None]}})
+        self.assertEqual(parse_incoming(js), SubscribeOnline(uuids=(U1,)))
+
+    def test_subscribe_nobody(self) -> None:
+        self.assertIsNone(
+            parse_incoming('{"duo_subscribe_online": {"uuids": []}}'))
 
     def test_unsubscribe(self) -> None:
         js = f'{{"duo_unsubscribe_online": {{"@uuid": "{U2}"}}}}'
-        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuid=U2))
+        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U2,)))
+
+    def test_unsubscribe_batch(self) -> None:
+        js = f'{{"duo_unsubscribe_online": {{"uuids": ["{U1}", "{U2}"]}}}}'
+        self.assertEqual(parse_incoming(js), UnsubscribeOnline(uuids=(U1, U2)))
 
     def test_register_push_token(self) -> None:
         js = '{"duo_register_push_token": {"@token": "t1"}}'
@@ -317,6 +342,7 @@ class TestInboundParsing(unittest.TestCase):
             f'"@xmlns": "jabber:client", "displayed": '
             f'{{"@xmlns": "urn:xmpp:chat-markers:0"}}}}}}')
         self.assertEqual(parse_incoming(js), MarkDisplayed(to_username=U2))
+        self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
     def test_mam_query(self) -> None:
         js = (
@@ -329,6 +355,7 @@ class TestInboundParsing(unittest.TestCase):
         self.assertEqual(
             parse_incoming(js),
             MamQuery(query_id='7', with_username=U2, before=None, max='3'))
+        self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
     def test_query_visitors(self) -> None:
         self.assertEqual(

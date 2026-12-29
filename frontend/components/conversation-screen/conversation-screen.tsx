@@ -7,9 +7,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  TextStyle,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Pressable } from '../pressable';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,13 +20,21 @@ import {
   useRef,
   useState,
 } from 'react';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { TOP_NAV_BAR_HEIGHT, TopNavBar } from '../top-nav-bar';
 import { STATUS_BAR_SPACER_EXTRA_HEIGHT } from '../status-bar-spacer';
+import { LoadingOrError } from '../loading-or-error';
 import { LogoActivityIndicator } from '../logo/logo-activity-indicator';
 import { ChatMessage, TypingIndicator } from './chat-message';
+import {
+  ClosedConversationNotice,
+  getClosedConversationOutcome,
+} from './closed-conversation-notice';
 import { DefaultText } from '../default-text';
 import {
+  DeletedConversation,
+  EV_CONVERSATION_DELETED,
   MESSAGES_PER_PAGE,
   Message,
   markDisplayed,
@@ -36,6 +42,7 @@ import {
 import {
   fetchConversationAndNotify,
   getMessage,
+  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message'
@@ -45,14 +52,16 @@ import {
   IMAGES_URL,
 } from '../../env/env';
 import { api } from '../../api/api';
-import { TopNavBarButton } from '../top-nav-bar-button';
+import { BackButton, TopNavBarButton } from '../top-nav-bar-button';
 import RotateCcw from "react-native-feather/lib/RotateCcw";
 import Flag from "react-native-feather/lib/Flag";
+import Trash2 from "react-native-feather/lib/Trash2";
 import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
 import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
-import { listen, notify } from '../../events/events';
+import { openDeleteConversationModal } from '../modal/delete-conversation-modal';
+import { listen, notify, useDerivedEvent } from '../../events/events';
 import { ImageBackground } from 'expo-image';
 import { isMutualConversation, maybeRequestReview } from '../../store-review/store-review';
 import { maybeShowSatisfactionSurvey } from '../modal/satisfaction-survey-modal';
@@ -68,15 +77,17 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { useDraftMessage } from '../../chat/application-layer/hooks/draft-message';
 import { QuoteCard } from './quote';
+import { ConversationStart, IS_SHORT_SCREEN } from './conversation-start';
 import { GifPickedEvent } from '../../components/modal/gif-picker-modal';
 import { ButtonWithCenteredText } from '../button/centered-text';
-import { SomethingWentWrongToast } from '../toast';
+import { SomethingWentWrongToast, notifyIconToast } from '../toast';
 import { OnlineIndicator } from '../online-indicator';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useHover } from '../hover';
+import { POPOVER_FADE_MS, usePressableAnimation } from '../../animation/animation';
 import { getProspectHint, setProspectHint } from '../../navigation/prospect-cache';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
-import { COLUMN_MAX_WIDTH } from '../../constants/constants';
+import { COLUMN_MAX_WIDTH, RED } from '../../constants/constants';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
 import {
   ProspectProfilePanel,
@@ -85,7 +96,6 @@ import {
 import {
   SIDE_PANEL_TOP,
   SIDE_PANEL_WIDTH,
-  SidePanelCard,
   SidePanelLayout,
   useFitsSidePanels,
 } from '../navigation/side-panel';
@@ -98,41 +108,95 @@ type ConversationProspectResponse = {
   is_available?: boolean,
   is_skipped?: boolean,
   url_slug?: string | null,
+  viewer_photo_uuid?: string | null,
+  viewer_photo_blurhash?: string | null,
+  match_percentage?: number | null,
 };
 
 const firstMamId = (messageIds: string[] | null): string => {
-  if (!messageIds) {
-    return ''
-  }
+  for (const id of messageIds ?? []) {
+    const message = getMessage(id)?.message;
 
-  if (!messageIds.length) {
-    return ''
-  }
-
-  const firstMessageId = messageIds[0];
-
-  const message = getMessage(firstMessageId);
-
-  if (!message) {
-    return '';
-  }
-
-  if (message.message.type === 'chat-text') {
-    return message.message.mamId ?? '';
-  } else if (message.message.type === 'chat-audio') {
-    return message.message.mamId ?? '';
+    if (message && message.type !== 'typing' && message.mamId) {
+      return message.mamId;
+    }
   }
 
   return '';
 };
 
+const MenuItem = ({
+  Icon,
+  strokeWidth,
+  label,
+  description,
+  isLoading,
+  onPress,
+}: {
+  Icon: typeof X,
+  strokeWidth: number,
+  label: string,
+  description: string,
+  isLoading: boolean,
+  onPress: () => void,
+}) => {
+  const { appTheme } = useAppTheme();
+  const { backgroundStyle, pressProps, hoverProps } = usePressableAnimation();
+
+  const skeletonStyle = isLoading && {
+    color: '#ddd',
+    backgroundColor: '#ddd',
+    borderRadius: 3,
+  };
+
+  return (
+    <Pressable
+      role="button"
+      disabled={isLoading}
+      onPress={onPress}
+      {...pressProps}
+      {...hoverProps}
+    >
+      <Animated.View
+        style={[
+          { flexDirection: 'row', gap: 10, padding: 20, borderRadius: 5 },
+          backgroundStyle,
+        ]}
+      >
+        <Icon
+          style={[{ flexShrink: 0 }, skeletonStyle]}
+          stroke={isLoading ? '#ddd' : appTheme.secondaryColor}
+          strokeWidth={strokeWidth}
+          height={18}
+          width={18}
+        />
+        <View style={{ gap: 5, flexShrink: 1 }}>
+          <DefaultText
+            style={[
+              { fontSize: 16, fontWeight: '600', color: '#777' },
+              skeletonStyle,
+            ]}
+          >
+            {label}
+          </DefaultText>
+          <DefaultText style={[{ color: '#aaa' }, skeletonStyle]}>
+            {description}
+          </DefaultText>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+};
+
 const Menu = ({
   name,
   personUuid,
+  onPressDelete,
   closeFn,
 }: {
   name: string | undefined,
   personUuid: string,
+  onPressDelete: (() => void) | undefined,
   closeFn: () => void,
 }) => {
   const [isUpdating, setIsUpdating] = useState(false);
@@ -161,60 +225,24 @@ const Menu = ({
     const data: ReportModalInitialData = {
       name,
       personUuid,
-      context: 'Conversation Screen'
+      context: 'Conversation Screen',
+      canDeleteConversation: onPressDelete !== undefined,
     };
 
     notify('open-report-modal', data);
-  }, [name, personUuid, closeFn]);
-
-  const pressableStyle: ViewStyle = {
-    flexDirection: 'row',
-    gap: 10,
-  };
-
-  const iconContainerStyle: ViewStyle = {
-    flexGrow: 1,
-  };
-
-  const iconStyle = {
-    backgroundColor: isLoading ? '#ddd' : 'transparent',
-    borderRadius: 3,
-  };
-
-  const labelContainerStyle: ViewStyle = {
-    gap: 5,
-    flexShrink: 1,
-  };
-
-  const labelStyle: TextStyle = {
-    fontSize: 16,
-    fontWeight: '600',
-    color: isLoading ? '#ddd' : '#777',
-    backgroundColor: isLoading ? '#ddd' : undefined,
-    borderRadius: 3,
-  };
-
-  const subLabelStyle: TextStyle = {
-    color: isLoading ? '#ddd' : '#aaa',
-    backgroundColor: isLoading ? '#ddd' : undefined,
-    borderRadius: 3,
-  };
-
-  const iconStroke = isLoading ? "transparent" : appTheme.secondaryColor;
-
-  const borderRadius = 10;
+  }, [name, personUuid, onPressDelete, closeFn]);
 
   return (
-    <View
+    <Animated.View
+      entering={FadeIn.duration(POPOVER_FADE_MS)}
+      exiting={FadeOut.duration(POPOVER_FADE_MS)}
       style={{
         position: 'absolute',
         top: 45,
         right: 5,
-        padding: 25,
-        gap: 40,
-        flexDirection: 'column',
+        padding: 5,
         backgroundColor: appTheme.primaryColor,
-        borderRadius: borderRadius,
+        borderRadius: 10,
         borderWidth: 1,
         borderColor: '#999',
         zIndex: 999,
@@ -222,63 +250,43 @@ const Menu = ({
         maxWidth: 350,
       }}
     >
-      <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressSkip}>
-        {isSkipped &&
-          <View style={iconContainerStyle}>
-            <RotateCcw
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={4}
-              height={18}
-              width={18}
-            />
-          </View>
+      <MenuItem
+        Icon={isSkipped ? RotateCcw : X}
+        strokeWidth={4}
+        label={isSkipped ? 'Undo skip' : 'Skip'}
+        description={isSkipped ?
+          'Unblocks them and moves the conversation out of your archive' :
+          'Blocks them from seeing your profile or messaging you, and ' +
+          'moves the conversation to your archive'
         }
-        {!isSkipped &&
-          <View style={iconContainerStyle}>
-            <X
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={4}
-              height={18}
-              width={18}
-            />
-          </View>
-        }
-        <View style={labelContainerStyle}>
-          <DefaultText style={labelStyle}>
-            {isSkipped ? 'Undo skip' : 'Skip'}
-          </DefaultText>
-          <DefaultText style={subLabelStyle}>
-            {isSkipped ?
-              'Unblocks them and moves the conversation out of your archive' :
-              'Blocks them from seeing your profile or messaging you, and ' +
-              'moves the conversation to your archive'
-            }
-          </DefaultText>
-        </View>
-      </Pressable>
+        isLoading={isLoading}
+        onPress={onPressSkip}
+      />
       {!isSkipped &&
-        <Pressable role="button" style={pressableStyle} onPress={isLoading ? undefined : onPressReport}>
-          <View style={iconContainerStyle}>
-            <Flag
-              style={iconStyle}
-              stroke={iconStroke}
-              strokeWidth={3}
-              height={18}
-              width={18}
-            />
-          </View>
-          <View style={labelContainerStyle}>
-            <DefaultText style={labelStyle}>
-              Report
-            </DefaultText>
-            <DefaultText style={subLabelStyle}>
-              Blocks them, moves the conversation to your archive, and
-              notifies moderators
-            </DefaultText>
-          </View>
-        </Pressable>
+        <MenuItem
+          Icon={Flag}
+          strokeWidth={3}
+          label="Report"
+          description={
+            'Blocks them, moves the conversation to your archive, and ' +
+            'notifies moderators'
+          }
+          isLoading={isLoading}
+          onPress={onPressReport}
+        />
+      }
+      {onPressDelete &&
+        <MenuItem
+          Icon={Trash2}
+          strokeWidth={3}
+          label="Delete"
+          description={isSkipped ?
+            'Removes the conversation for good' :
+            'Removes the conversation for good, and blocks them if you want'
+          }
+          isLoading={isLoading}
+          onPress={() => { closeFn(); onPressDelete(); }}
+        />
       }
       {isUpdating &&
         <View
@@ -297,7 +305,7 @@ const Menu = ({
           <LogoActivityIndicator size="large" color={appTheme.brandColor} />
         </View>
       }
-    </View>
+    </Animated.View>
   );
 };
 
@@ -311,6 +319,7 @@ const ConversationScreenNavBar = ({
   photoBlurhash,
   name,
   isOnline,
+  onPressDelete,
 }: {
   navigation: NativeStackNavigationProp<RootParamList>,
   handle: string,
@@ -321,6 +330,7 @@ const ConversationScreenNavBar = ({
   photoBlurhash: string | null | undefined,
   name: string | undefined,
   isOnline: boolean,
+  onPressDelete: (() => void) | undefined,
 }) => {
   const { appTheme } = useAppTheme();
   const [showMenu, setShowMenu] = useState(false);
@@ -354,13 +364,7 @@ const ConversationScreenNavBar = ({
 
   return (
     <TopNavBar containerStyle={styles.navBar}>
-      <TopNavBarButton
-        onPress={() => navigation.goBack()}
-        iconName="arrow-back"
-        accessibilityLabel="Back"
-        position="left"
-        secondary={true}
-      />
+      <BackButton onPress={() => navigation.goBack()} position="left" />
       <Pressable
         onPress={onPressName}
         link={isAvailableUser ? { href: `/${profileHandle}` } : undefined}
@@ -384,6 +388,7 @@ const ConversationScreenNavBar = ({
             source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
             placeholder={photoBlurhash && { blurhash: photoBlurhash }}
             transition={150}
+            recyclingKey={photoUuid}
             style={{
               width: 30,
               height: 30,
@@ -446,6 +451,7 @@ const ConversationScreenNavBar = ({
         <Menu
           name={name}
           personUuid={personUuid}
+          onPressDelete={onPressDelete}
           closeFn={() => setShowMenu(false)}
         />
       }
@@ -462,9 +468,6 @@ const useOpenedFromInboxOrUrl = (routeKey: string): boolean =>
 
     return !home || getTopRouteName(home.state) === 'Inbox';
   });
-
-const hintedPersonUuid = (handle: string): string | undefined =>
-  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 const offerNotificationsAfterSending = (name: string | undefined) =>
   offerNotificationsOnce({
@@ -497,11 +500,21 @@ const useOfferNotificationsOnReceivedMessage = (
   }, [isFocused, hasReceivedMessage, name]);
 };
 
+const useHasSentMessage = (messageIds: string[] | null): boolean =>
+  useDerivedEvent(
+    messageEventKey(_.last(messageIds) ?? ''),
+    () => (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent'),
+    [messageIds],
+  );
+
 const MAX_MS_SINCE_INTRO_REPLY = 24 * 60 * 60 * 1000;
 
 const MIN_HIGH_MATCH_PERCENTAGE = 80;
 
 const MIN_MESSAGES_IN_LONG_SITTING = 10;
+
+const hintedPersonUuid = (handle: string): string | undefined =>
+  isUuid(handle) ? handle : getProspectHint(handle)?.personUuid;
 
 const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootParamList, 'Conversation Screen'>) => {
   const { appTheme } = useAppTheme();
@@ -514,13 +527,14 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isOnline, setIsOnline] = useState(false);
 
   const [messageIds, setMessageIds] = useState<string[] | null>(null);
-  const hasFetchedAll = useRef(false);
+  const [oldestMessageId, setOldestMessageId] = useState<string>();
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
 
   const scrollOffsetRef = useRef(0);
   const layoutMeasurementRef = useRef({ height: 0 });
+  const contentHeightRef = useRef(0);
 
   // Descriptive details (name, photo, availability, skipped state) are not
   // passed through route params (URL-safe). They are populated from an
@@ -543,16 +557,27 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   // The prospect's url_slug, resolved from /conversation-prospect; used to link
   // to their profile by username rather than uuid.
   const [urlSlug, setUrlSlug] = useState<string | null>(null);
+  const [prospect, setProspect] =
+    useState<ConversationProspectResponse | null>(null);
+  const [isError, setIsError] = useState(false);
   const [justSkipped, setJustSkipped] =
     useState<'skipped' | 'reported' | null>(null);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const justDeleted = isDeleted && !messageIds?.length;
 
   // If the user navigates to the conversation screen via a deep link, but the
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   const [messagesPersonUuid, setMessagesPersonUuid] = useState(personUuid);
+  const [wasEmpty, setWasEmpty] = useState(false);
   if (messagesPersonUuid !== personUuid) {
     setMessagesPersonUuid(personUuid);
     setMessageIds(null);
+    setWasEmpty(false);
+  }
+
+  if (messageIds?.length === 0 && !wasEmpty) {
+    setWasEmpty(true);
   }
 
   const markUnavailable = useCallback(() => {
@@ -576,6 +601,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       setSkipped(j.person_uuid, { isSkipped: !!j.is_skipped, networkState: 'settled' });
     }
     setUrlSlug(j.url_slug ?? null);
+    setProspect(j);
     setPersonUuid(j.person_uuid ?? hintedPersonUuid(handle));
     setProspectHint(handle, hint);
   }, [handle]);
@@ -592,22 +618,29 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     const hint = getProspectHint(handle) ?? {};
     setPersonUuid(hintedPersonUuid(handle));
     setJustSkipped(null);
+    setIsDeleted(false);
     setName(hint.name);
     setPhotoUuid(hint.photoUuid);
     setPhotoBlurhash(hint.photoBlurhash);
     setIsAvailableUser(hint.isAvailableUser ?? true);
     setUrlSlug(null);
+    setProspect(null);
+    setIsError(false);
 
     let cancelled = false;
     (async () => {
       const response = await api<ConversationProspectResponse>('get', `/conversation-prospect/${handle}`);
       if (cancelled) return;
-      if (!response.ok) {
+      if (response.clientError) {
         // Hard-deleted prospects 404 here. Mark them unavailable so the
         // "this user is no longer reachable" UI renders on a cold-start
         // deep-link to `/chat/<handle>` (where there's no inbox-item
         // hint to seed `isAvailableUser` from).
         markUnavailable();
+        return;
+      }
+      if (!response.ok) {
+        setIsError(true);
         return;
       }
       applyProspect(response.json ?? {});
@@ -628,7 +661,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [navigation, name]);
 
   // Load & persist draft message for this conversation (after personUuid available)
-  const [draft, saveDraft] = useDraftMessage(personUuid);
+  const [draft, saveDraft, clearDraft] = useDraftMessage(personUuid);
 
   const listRef = useRef<ScrollView>(null);
 
@@ -753,7 +786,11 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [messageIds]);
 
   const maybeLoadNextPage = useCallback(async () => {
-    if (hasFetchedAll.current || !personUuid) {
+    if (
+      !personUuid ||
+      !messageIds?.length ||
+      messageIds[0] === oldestMessageId
+    ) {
       return;
     }
 
@@ -769,16 +806,21 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     isFetchingNextPage.current = false;
 
-    if (fetchedMessageIds !== 'timeout') {
+    if (
+      fetchedMessageIds !== 'timeout' &&
+      messageIdsRef.current?.[0] === messageIds[0]
+    ) {
       // Prevents the list from moving up to the newly added speech bubbles and
       // triggering another fetch
       if (listRef.current) listRef.current.scrollTo({ y: 2, animated: false });
 
-      setMessageIds([...(fetchedMessageIds ?? []), ...(messageIds ?? [])]);
+      setMessageIds((current) => current?.[0] === messageIds[0] ?
+        [...fetchedMessageIds, ...current] :
+        current);
 
-      hasFetchedAll.current = !(fetchedMessageIds && fetchedMessageIds.length);
+      if (!fetchedMessageIds.length) setOldestMessageId(messageIds[0]);
     }
-  }, [messageIds]);
+  }, [messageIds, oldestMessageId]);
 
   const isCloseToTop = ({contentOffset}: NativeScrollEvent) => contentOffset.y < 1;
 
@@ -833,28 +875,66 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [lastMessageId, personUuid]);
 
+  useLayoutEffect(() => listen<DeletedConversation>(
+    EV_CONVERSATION_DELETED,
+    (deleted) => {
+      if (!deleted || deleted.personUuid !== personUuid) return;
+
+      messageIdsRef.current = [];
+      setMessageIds([]);
+      clearDraft();
+
+      if (showInboxPanel) {
+        setIsDeleted(true);
+        setJustSkipped(deleted.justSkipped ?? null);
+      } else if (navigation.isFocused()) {
+        notifyIconToast(
+          'Conversation deleted',
+          (color) => <Trash2 stroke={color} height={20} width={20} />,
+        );
+        navigation.popToTop();
+      }
+    },
+  ), [personUuid, showInboxPanel, navigation, clearDraft]);
+
   const onPostSkip = useCallback((wasReported: boolean) => {
     if (showInboxPanel) {
       setJustSkipped(wasReported ? 'reported' : 'skipped');
-    } else {
+    } else if (navigation.isFocused()) {
       navigation.popToTop();
     }
   }, [showInboxPanel, navigation]);
 
   const { isSkipped, isPosting } = useSkipped(personUuid, onPostSkip);
 
-  const skippedNotice = isSkipped && justSkipped;
-  const SkippedIcon = skippedNotice === 'reported' ? Flag : X;
+  const hasSentMessage = useHasSentMessage(messageIds);
+
+  const onPressDelete = personUuid && (conversation || hasSentMessage)
+    ? () => openDeleteConversationModal({
+      personUuid,
+      name,
+      isAvailableUser,
+      isSkipped,
+    })
+    : undefined;
+
+  const closedOutcome = getClosedConversationOutcome({
+    isDeleted: justDeleted,
+    isSkipped,
+    justSkipped,
+  });
 
   const undoSkipButton = (
     <ButtonWithCenteredText
       secondary={true}
       borderColor={appTheme.secondaryColor}
       loading={isPosting}
-      containerStyle={styles.undoSkipButton}
+      containerStyle={styles.barButton}
       onPress={async () => {
         if (personUuid && !await postSkipped(personUuid, false)) {
           notify<React.FC>('toast', SomethingWentWrongToast);
+        } else {
+          setIsDeleted(false);
         }
       }}
     >
@@ -917,15 +997,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [personUuid, isActive]);
 
-  // Scroll to end when last message changes
+  const hasLoadedMessages = messageIds !== null;
+  const openedAtMessageId = useRef<string>(undefined);
+
+  useLayoutEffect(() => {
+    openedAtMessageId.current = lastMessageId;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, [hasLoadedMessages]);
+
+  // Scroll to end when a new message is added
   useEffect(() => {
+    if (lastMessageId === openedAtMessageId.current) return;
+
     (async () => {
       await delay(500);
       if (listRef.current) {
         listRef.current.scrollToEnd({ animated: true });
       }
     })();
-  }, [_.last(messageIds)]);
+  }, [lastMessageId]);
 
 
   // Listen for new messages
@@ -943,17 +1033,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, [personUuid, isFocused]);
 
-  const noticeStyle: TextStyle = {
-    maxWidth: 600,
-    width: '100%',
-    alignSelf: 'center',
-    textAlign: 'center',
-    padding: 5,
-    paddingTop: 10,
-    paddingBottom: 10,
-    backgroundColor: appTheme.interactiveBorderColor,
-    fontFamily: 'Trueno',
-  };
+  const hasMessages = !!messageIds?.length;
+
+  const isLoading =
+    messageIds === null ||
+    messageIds.length === 0 && !prospect && isAvailableUser;
+
+  const isAtStart =
+    messageIds !== null &&
+    (messageIds.length < MESSAGES_PER_PAGE ||
+      messageIds[0] === oldestMessageId);
 
   if (Platform.OS === 'web') {
     // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -982,12 +1071,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   return (
     <SidePanelLayout
       style={styles.layout}
-      left={showInboxPanel &&
-        <SidePanelCard style={styles.sidePanel}>
-          <InboxPanel openPersonUuid={personUuid} />
-        </SidePanelCard>
-      }
-      right={showProfilePanel && !profile.notFound && !skippedNotice &&
+      left={showInboxPanel && <InboxPanel openPersonUuid={personUuid} />}
+      right={showProfilePanel && !profile.notFound && !profile.isError && !closedOutcome &&
         <ProspectProfilePanel
           handle={handle}
           data={profile.data}
@@ -1012,22 +1097,21 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           photoBlurhash={photoBlurhash}
           name={name}
           isOnline={isOnline}
+          onPressDelete={onPressDelete}
         />
-        {messageIds === null &&
-          <View style={{flexGrow: 1, justifyContent: 'center', alignItems: 'center'}}>
-            <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-          </View>
-        }
-        {messageIds !== null && personUuid &&
+        {isLoading && <LoadingOrError isError={isError} />}
+        {!isLoading && personUuid &&
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
             onContentSizeChange={(_, contentHeight) => {
               const distanceToBottom = (
-                contentHeight - (
+                contentHeightRef.current - (
                   scrollOffsetRef.current + layoutMeasurementRef.current.height
                 )
               );
+
+              contentHeightRef.current = contentHeight;
 
               if (listRef.current && distanceToBottom < 100) {
                 listRef.current.scrollToEnd({ animated: true });
@@ -1050,62 +1134,26 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               gap: 10,
             }}
           >
-            {messageIds.length === 0 &&
-              <>
-                <ImageBackground
-                  source={photoUuid && { uri: `${IMAGES_URL}/450-${photoUuid}.jpg` }}
-                  placeholder={photoBlurhash && { blurhash: photoBlurhash }}
-                  transition={150}
-                  style={{
-                    height: 200,
-                    width: 200,
-                    margin: 2,
-                    borderRadius: 999,
-                    borderColor: 'white',
-                    backgroundColor: photoUuid ? 'white' : appTheme.avatarBackgroundColor,
-                    overflow: 'hidden',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                    alignSelf: 'center',
-                  }}
-                >
-                  {!photoUuid &&
-                    <Ionicons
-                      style={{
-                        fontSize: 40,
-                        color: appTheme.avatarColor,
-                      }}
-                      name={'person'}
+            {isAtStart && (prospect || isAvailableUser) &&
+              <View style={hasMessages ? styles.smallStart : styles.start}>
+                {name && prospect &&
+                  <Animated.View
+                    entering={FadeIn.duration(220)}
+                    needsOffscreenAlphaCompositing={true}
+                    style={styles.start}
+                  >
+                    <ConversationStart
+                      name={name}
+                      photoUuid={photoUuid ?? null}
+                      photoBlurhash={photoBlurhash ?? null}
+                      viewerPhotoUuid={prospect.viewer_photo_uuid ?? null}
+                      viewerPhotoBlurhash={prospect.viewer_photo_blurhash ?? null}
+                      matchPercentage={prospect.match_percentage ?? null}
+                      hasMessages={hasMessages}
                     />
-                  }
-                </ImageBackground>
-                {name &&
-                  <>
-                    <DefaultText
-                      style={{
-                        marginTop: 20,
-                        marginBottom: 10,
-                        fontFamily: 'Trueno',
-                        textAlign: 'center',
-                        marginLeft: '15%',
-                        marginRight: '15%',
-                      }}
-                    >
-                      This is the start of your conversation with {name}
-                    </DefaultText>
-                    <DefaultText
-                      style={{
-                        textAlign: 'center',
-                        marginLeft: '10%',
-                        marginRight: '10%',
-                      }}
-                    >
-                      Intros on Duolicious have to be totally unique! Try
-                      asking {name} about something interesting on their profile...
-                    </DefaultText>
-                  </>
+                  </Animated.View>
                 }
-              </>
+              </View>
             }
             {messageIds.length > 0 && [... new Set(messageIds)].map((messageId, i, uniqueMessageIds) => {
               const [previousMessage, message] = [
@@ -1126,6 +1174,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
                     name={name}
                     avatarUuid={photoUuid}
                     isLastMessage={i === uniqueMessageIds.length - 1}
+                    doRiseIn={wasEmpty && i === 0}
                   />
                 </Fragment>
               );
@@ -1143,7 +1192,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             </View>
           </ScrollView>
         }
-        {isAvailableUser && !isSkipped && draft !== null &&
+        {isAvailableUser && !isSkipped && !justDeleted && draft !== null &&
           <Input
             initialValue={draft}
             onPressSend={onPressSend}
@@ -1154,7 +1203,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             onFocus={onFocus}
           />
         }
-        {isAvailableUser && isSkipped &&
+        {(isSkipped || !isAvailableUser) &&
           <View
             style={[
               styles.skippedBar,
@@ -1162,54 +1211,45 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             ]}
           >
             <DefaultText style={styles.skippedBarText}>
-              You skipped {name ?? 'this person'}, so you can’t message each
-              other.
+              {isAvailableUser
+                ? `You skipped ${name ?? 'this person'}, so you can’t message each other.`
+                : 'This person isn’t available right now. This often means their account is inactive or was deleted.'
+              }
             </DefaultText>
-            {undoSkipButton}
+            <View style={styles.barButtons}>
+              {isAvailableUser && undoSkipButton}
+              {onPressDelete &&
+                <ButtonWithCenteredText
+                  secondary={true}
+                  borderColor={RED}
+                  textColor={RED}
+                  containerStyle={styles.barButton}
+                  onPress={onPressDelete}
+                >
+                  Delete
+                </ButtonWithCenteredText>
+              }
+            </View>
           </View>
         }
-        {skippedNotice &&
+        {closedOutcome &&
           <View
             style={[
-              styles.skippedNoticeOverlay,
+              styles.noticeOverlay,
               styles.besidePanels,
               { backgroundColor: appTheme.primaryColor },
             ]}
           >
             <TopNavBar containerStyle={styles.navBar}>
-              <TopNavBarButton
-                onPress={() => navigation.goBack()}
-                iconName="arrow-back"
-                accessibilityLabel="Back"
-                position="left"
-                secondary={true}
-              />
+              <BackButton onPress={() => navigation.goBack()} position="left" />
             </TopNavBar>
-            <View style={styles.skippedNotice}>
-              <SkippedIcon
-                stroke={appTheme.brandColor}
-                strokeWidth={3}
-                height={48}
-                width={48}
-              />
-              <DefaultText style={styles.skippedNoticeTitle}>
-                You {skippedNotice} {name ?? 'them'}
-              </DefaultText>
-              <DefaultText style={{ textAlign: 'center', color: appTheme.hintColor }}>
-                {skippedNotice === 'reported' &&
-                  'Thanks for telling us. Our moderators will look into it. '}
-                {name ?? 'They'} can’t see your profile or message you. Your
-                conversation with them is now in your archive.
-              </DefaultText>
-              {skippedNotice === 'skipped' && undoSkipButton}
-            </View>
+            <ClosedConversationNotice
+              outcome={closedOutcome}
+              name={name}
+              isAvailableUser={isAvailableUser}
+              undoSkipButton={undoSkipButton}
+            />
           </View>
-        }
-        {!isAvailableUser &&
-          <DefaultText style={noticeStyle}>
-            This person isn’t available right now. This often means their account
-            is inactive or was deleted.
-          </DefaultText>
         }
       </SafeAreaView>
     </SidePanelLayout>
@@ -1235,22 +1275,20 @@ const styles = StyleSheet.create({
   sidePanel: {
     flex: 1,
   },
-  skippedNoticeOverlay: {
+  noticeOverlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000,
   },
-  skippedNotice: {
-    flex: 1,
-    maxWidth: 400,
-    alignSelf: 'center',
+  start: {
+    flexGrow: 1,
+    width: '100%',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    paddingBottom: 100,
   },
-  skippedNoticeTitle: {
-    fontSize: 20,
-    fontWeight: '700',
+  smallStart: {
+    minHeight: IS_SHORT_SCREEN ? 108 : 150,
+    width: '100%',
+    paddingBottom: IS_SHORT_SCREEN ? 0 : 20,
+    alignItems: 'center',
   },
   skippedBar: {
     maxWidth: 600,
@@ -1258,13 +1296,20 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     alignItems: 'center',
     paddingTop: 10,
-    paddingHorizontal: 20,
   },
   skippedBarText: {
     fontFamily: 'Trueno',
     textAlign: 'center',
+    paddingHorizontal: 20,
   },
-  undoSkipButton: {
+  barButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 10,
+    minHeight: 10,
+  },
+  barButton: {
     width: 160,
     height: 40,
   },

@@ -8,6 +8,7 @@ from PIL import Image
 from starlette.concurrency import run_in_threadpool
 
 import service.api.duotypes as t
+import service.api.responsetypes as r
 from service.api.facecheck.sql import Q_QUEUE_FACE_CHECK_JOB
 from service.api.person.images import bucket, process_image_as_jpeg
 from service.api.person.sql import (
@@ -20,7 +21,6 @@ from serviceshared.database import api_tx, person_tx
 from serviceshared.duoenv.api import LIVENESS_ROLE_ARN
 from serviceshared.duoenv.shared import LIVENESS_REGION
 from serviceshared.rekognition import rekognition, sts
-from serviceshared.util import Json
 from serviceshared.verification.messages import V_NOT_LIVE, V_QUEUED
 
 _redis = make_redis_client()
@@ -43,7 +43,9 @@ def _owner_key(session_id: str) -> str:
     return f'liveness-session:{session_id}'
 
 
-async def post_liveness_session(s: t.SessionInfo) -> Json | tuple[str, int]:
+async def post_liveness_session(
+    s: t.SessionInfo,
+) -> r.LivenessSession | tuple[str, int]:
     try:
         session = await asyncio.to_thread(
             rekognition.create_face_liveness_session)
@@ -62,10 +64,10 @@ async def post_liveness_session(s: t.SessionInfo) -> Json | tuple[str, int]:
     await _redis.set(_owner_key(session_id), str(s.person_id), ex=_SESSION_SECONDS)
 
     credentials = role['Credentials']
-    return dict(
+    return r.LivenessSession(
         session_id=session_id,
         region=LIVENESS_REGION,
-        credentials=dict(
+        credentials=r.LivenessCredentials(
             access_key_id=credentials['AccessKeyId'],
             secret_access_key=credentials['SecretAccessKey'],
             session_token=credentials['SessionToken'],
@@ -77,7 +79,7 @@ async def post_liveness_session(s: t.SessionInfo) -> Json | tuple[str, int]:
 async def post_liveness_verify(
     s: t.SessionInfo,
     session_id: str,
-) -> Json | tuple[str, int]:
+) -> r.VerificationProgress | tuple[str, int]:
     if await _redis.get(_owner_key(session_id)) != str(s.person_id):
         return '', 404
 
@@ -95,7 +97,7 @@ async def post_liveness_verify(
     confidence = float(result.get('Confidence', 0.0))
 
     if result['Status'] != 'SUCCEEDED' or confidence < MIN_LIVENESS_CONFIDENCE:
-        return dict(status='failure', message=V_NOT_LIVE)
+        return r.VerificationProgress(status='failure', message=V_NOT_LIVE)
 
     selfie = Image.open(io.BytesIO(result['ReferenceImage']['Bytes']))
 
@@ -121,4 +123,4 @@ async def post_liveness_verify(
     async with api_tx('READ COMMITTED') as tx:
         await tx.execute(Q_QUEUE_FACE_CHECK_JOB, params)
 
-    return dict(status='queued', message=V_QUEUED)
+    return r.VerificationProgress(status='queued', message=V_QUEUED)

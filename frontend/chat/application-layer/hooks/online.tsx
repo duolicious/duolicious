@@ -62,24 +62,33 @@ const presenceAt = (presence: OnlinePresence, now: number): OnlinePresence => {
 
 // Flush pending changes after the batch window expires.
 const flushBatch = () => {
+  const subscribed: string[] = [];
+  const unsubscribed: string[] = [];
+
   Object.entries(pendingDeltas).forEach(([personUuid, delta]) => {
     const currentCount = REFERENCE_COUNT_BY_PERSON_UUID[personUuid] ?? 0;
     const newCount = currentCount + delta;
 
     // If we cross the "offline to online" boundary, send subscribe event.
     if (currentCount === 0 && newCount > 0) {
-      const data = { duo_subscribe_online: { '@uuid': personUuid } };
-      send({ data });
+      subscribed.push(personUuid);
     }
     // If we cross the "online to offline" boundary, send unsubscribe event.
     else if (currentCount > 0 && newCount === 0) {
-      const data = { duo_unsubscribe_online: { '@uuid': personUuid } };
-      send({ data });
+      unsubscribed.push(personUuid);
     }
 
     // Update the global reference count.
     REFERENCE_COUNT_BY_PERSON_UUID[personUuid] = newCount;
   });
+
+  if (unsubscribed.length > 0) {
+    send({ data: { duo_unsubscribe_online: { uuids: unsubscribed } } });
+  }
+
+  if (subscribed.length > 0) {
+    send({ data: { duo_subscribe_online: { uuids: subscribed } } });
+  }
 
   // Clear pending deltas.
   Object.keys(pendingDeltas).forEach(key => delete pendingDeltas[key]);

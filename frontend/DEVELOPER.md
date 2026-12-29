@@ -120,6 +120,8 @@ make e2e-backend frontend-e2e
 
 The `seed` project fills the database with a fixed cast of members (it needs `psql` on your `PATH`), and `screens.spec.ts` and `onboarding.spec.ts` compare each screen against the PNGs in `playwright-tests/*-snapshots/`, on desktop and phone layouts. Screenshots render differently between machines, so the committed PNGs come from CI: when a screen changes on purpose, download the failed job's `playwright-report-…` artifact and copy each `test-results/**/<name>-actual.png` over the matching snapshot. New screens write their first PNG into `playwright-tests/*-snapshots/` in the same artifact.
 
+`gestures.spec.ts` checks what taps, long presses, swipes and clicks do in a conversation. It makes its own members, so it doesn't need the `seed` project: `make e2e-backend frontend-e2e PROJECTS='gestures-desktop gestures-phone'`. It only runs in Chrome. `make android-gestures`, described below, covers the Android app, but changes to gestures still need trying in Safari on an iPhone and in the iPhone app.
+
 From `frontend/`, run tests and capture traces:
 ```bash
 npx playwright test --trace on
@@ -138,6 +140,8 @@ The flows in `maestro/` drive a release build of the Android app with [Maestro](
 ```bash
 make e2e-backend android-apk android-e2e
 ```
+`make android-gestures` then runs `maestro/gestures/`, which checks what taps, long presses and swipes do in a conversation, on the emulator `android-e2e` set up.
+
 The APK reaches the test stack through `adb reverse`, so it only works on an emulator or device connected to the machine running the stack.
 
 The flows also screenshot the screens `screens.spec.ts` and `onboarding.spec.ts` cover, in light and dark, except the face check, the paywall and the desktop-only shots. `maestro/compare-screenshots.ts` then compares each one with its PNG in `maestro/screenshots/`, using Playwright's image comparison with the web suite's tolerance, since the emulator draws some screens slightly differently on each launch. First it paints over the parts of Android's system bars that change from run to run: the clock and every status icon except the battery, and the navigation handle. To keep the rest steady, `make android-apk` sets `DUO_SCREENSHOT_MODE=1`, which makes the app load `screenshot-mode/screenshot-mode.ts` at startup. Like the web suite's `stable-page.ts`, it makes `Math.random` repeatable, reports 1,234 active members, shows every clock time as 12:00 pm and hides text carets. `make android-e2e` sets the emulator's clock to 2 hours after the seed, in a time zone that puts the seed around noon, as the web suite does with Playwright's clock. It also turns off animations, the spell checker and the dialogs Android shows when an app stops responding. The committed PNGs come from CI's emulator (API 34, `google_apis`, x86_64, Pixel 7): when a screen changes on purpose, download the failed job's `maestro-output` artifact and copy each `maestro-output/test-results/**/<name>-actual.png` over the matching PNG in `maestro/screenshots/`. New screens write their first PNG into `maestro/screenshots/` in the same artifact. Locally, Playwright's report of the comparison lands in `maestro-output/report/`. If your emulator's status bar is shorter than CI's 136 px, every screenshot differs; `adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole` gives it CI's height.

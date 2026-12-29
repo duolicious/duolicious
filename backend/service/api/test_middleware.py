@@ -1,11 +1,13 @@
 import unittest
+from unittest.mock import Mock, patch
 
 from fastapi import FastAPI
 from starlette.requests import Request
 from starlette.responses import Response
+from starlette.testclient import TestClient
 from starlette.types import Message, Scope
 
-from service.api.asgi import _handle_too_large
+from service.api.asgi import _handle_too_large, app
 from service.api.middleware import (
     MaxBodySizeMiddleware,
     RequestEntityTooLarge,
@@ -105,6 +107,16 @@ class Test(unittest.IsolatedAsyncioTestCase):
             [b'x'],
             headers=[(b'content-length', b'999')])
         self.assertEqual(status, 413)
+
+    @patch('service.api.routing.make_response', side_effect=RuntimeError)
+    def test_unhandled_exception(self, _: Mock) -> None:
+        response = TestClient(app, raise_server_exceptions=False).get(
+            '/health', headers={'Origin': 'https://web.duolicious.app'})
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('access-control-allow-origin', response.headers)
+
+        with self.assertRaises(RuntimeError):
+            TestClient(app).get('/health')
 
 
 if __name__ == '__main__':

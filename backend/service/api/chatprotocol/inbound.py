@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import regex
 
-from service.api.chatprotocol.jid import jid_to_username, to_bare_jid
+from service.api.chatprotocol.jid import jid_to_username
 from service.api.chatprotocol.mam_id import decode_mam_id
 from service.api.chatprotocol.message import (
     AUDIO_MESSAGE_BODY,
@@ -29,6 +29,7 @@ from service.api.chatprotocol.element import (
     Element,
     element_from_json,
 )
+from serviceshared.constants import MAX_ONLINE_SUBSCRIPTIONS
 
 
 @dataclass(frozen=True)
@@ -43,12 +44,12 @@ class Ping:
 
 @dataclass(frozen=True)
 class SubscribeOnline:
-    uuid: str
+    uuids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class UnsubscribeOnline:
-    uuid: str
+    uuids: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -229,8 +230,8 @@ def _try_mam(el: Element) -> MamQuery | None:
             if value is not None and value.text:
                 with_username = value.text
 
-    with_bare = to_bare_jid(with_username) if with_username else None
-    if not with_bare:
+    with_username = jid_to_username(with_username)
+    if not with_username:
         return None
 
     before_el = el.descendant('before')
@@ -243,7 +244,7 @@ def _try_mam(el: Element) -> MamQuery | None:
 
     return MamQuery(
         query_id=query_id,
-        with_username=with_bare,
+        with_username=with_username,
         before=before,
         max=max_,
     )
@@ -255,11 +256,17 @@ def _try_mark_displayed(el: Element) -> MarkDisplayed | None:
     if el.find('displayed') is None:
         return None
 
-    to_username, *_ = (el.get('to') or '').split('@')
+    to_username = jid_to_username(el.get('to'))
     if not to_username:
         return None
 
     return MarkDisplayed(to_username=to_username)
+
+
+def _uuids(el: Element) -> tuple[str, ...]:
+    texts = [el.get('uuid'), *(child.text for child in el.findall('uuids'))]
+    uuids = [jid_to_username(text) for text in texts]
+    return tuple(u for u in uuids if u)[:MAX_ONLINE_SUBSCRIPTIONS]
 
 
 def _interpret(el: Element) -> Inbound | None:
@@ -270,12 +277,12 @@ def _interpret(el: Element) -> Inbound | None:
         return Ping()
 
     if el.tag == 'duo_subscribe_online':
-        uuid_ = el.get('uuid')
-        return SubscribeOnline(uuid=uuid_) if uuid_ else None
+        uuids = _uuids(el)
+        return SubscribeOnline(uuids=uuids) if uuids else None
 
     if el.tag == 'duo_unsubscribe_online':
-        uuid_ = el.get('uuid')
-        return UnsubscribeOnline(uuid=uuid_) if uuid_ else None
+        uuids = _uuids(el)
+        return UnsubscribeOnline(uuids=uuids) if uuids else None
 
     if el.tag == 'duo_register_push_token':
         return RegisterPushToken(token=el.get('token'))

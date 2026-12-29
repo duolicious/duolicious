@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from service.api.async_lru_cache import AsyncLruCache
 from serviceshared.database import api_tx, row_str
 
@@ -17,7 +19,7 @@ WITH session_summary AS (
     ON
         person.id = duo_session.person_id
     WHERE
-        person.uuid = uuid_or_null(%(username)s)
+        person.uuid = %(username)s
     AND
         duo_session.signed_in
 )
@@ -37,7 +39,7 @@ WHERE
 @AsyncLruCache(ttl=2 * 60)  # 2 minutes
 async def fetch_push_tokens(username: str) -> list[str]:
     async with api_tx('read committed') as tx:
-        await tx.execute(Q_SELECT_PUSH_TOKENS, dict(username=username))
+        await tx.execute(Q_SELECT_PUSH_TOKENS, dict(username=UUID(username)))
         rows = await tx.fetchall()
 
     return list({row_str(row, 'token') for row in rows})

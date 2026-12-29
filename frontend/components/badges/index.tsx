@@ -19,6 +19,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTooltip } from '../tooltip';
 import { WithDeferredMount } from '../with-deferred-mount';
+import { RED } from '../../constants/constants';
 
 const size = 20;
 
@@ -446,7 +447,7 @@ const VoiceBio = () => {
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: 999,
-        backgroundColor: '#d10000',
+        backgroundColor: RED,
       }}
       {...props}
     >

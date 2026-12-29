@@ -3,9 +3,9 @@
 flask_limiter has no FastAPI equivalent, so we reimplement the slice of its API
 the app uses directly on top of the `limits` library it wrapped: a fixed-window
 strategy over Redis. We use `limits`' async storage (the `async+redis://`
-scheme, backed by coredis) so `Limiter.hit` awaits the Redis round-trip on the
+scheme, backed by redis-py) so `Limiter.hit` awaits the Redis round-trip on the
 event loop instead of blocking. Limits are enforced as route dependencies (see
-the factories below) or inline from a handler (`check`, `check_ip_and_account`).
+the factories below) or inline from a handler (`check`, `check_ip_and_account_limits`).
 
 Every limit string the app enforces is named as a policy constant here, so the
 values can be retuned in one place rather than hunting literals in the routes.
@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from limits import parse_many
 from limits.aio.strategies import FixedWindowRateLimiter
 from limits.storage import storage_from_string
+from redis.asyncio import BlockingConnectionPool
 from starlette.requests import HTTPConnection, Request
 
 from serviceshared.antiabuse.antispam.signupemail import normalize_email
@@ -90,7 +91,11 @@ class Limiter:
         self._default_key_func = key_func
         self._default_limits = default_limits
         self._default_exempt_when = default_limits_exempt_when
-        self._strategy = FixedWindowRateLimiter(storage_from_string(storage_uri))
+        self._strategy = FixedWindowRateLimiter(storage_from_string(
+            storage_uri,
+            implementation='redispy',
+            connection_pool=BlockingConnectionPool.from_url(  # type: ignore[arg-type]
+                storage_uri.removeprefix('async+'), max_connections=10)))
 
     async def check(
         self,
@@ -99,6 +104,7 @@ class Limiter:
         scope: ScopeArg = None,
         key_func: KeyFunc | None = None,
         exempt_when: ExemptWhen | None = None,
+        cost: int = 1,
     ) -> None:
         """Enforce `limit_value`, raising `RateLimitExceeded` if the bucket is
         spent."""
@@ -110,7 +116,8 @@ class Limiter:
         key = key_func(request) if key_func else _get_remote_address(request)
 
         for item in parse_many(value):
-            if not await self._strategy.hit(item, scope_str or '', key):
+            if not await self._strategy.hit(
+                    item, scope_str or '', key, cost=cost):
                 raise RateLimitExceeded()
 
     async def check_default(self, request: Request, endpoint_name: str) -> None:
@@ -158,6 +165,14 @@ export_data_rate_limit = "3 per day"
 # stops a flapping client from reconnecting once a second indefinitely.
 chat_connect_rate_limit = "20 per minute"
 
+chat_request_rate_limit = "60 per minute"
+
+inbox_rate_limit = "30 per minute"
+
+online_status_rate_limit = "2000 per minute"
+
+max_refused_chat_requests = 100
+
 limiter = Limiter(
     _get_remote_address,
     default_limits=[default_limits],
@@ -201,20 +216,24 @@ def rate_limit(
     return dependency
 
 
-async def check_ip_and_account(
-    request: Request,
+async def check_ip_and_account_limits(
+    request: HTTPConnection,
     limit_value: LimitValue,
     scope: ScopeArg = None,
+    account_key: KeyFunc = limiter_account,
+    cost: int = 1,
 ) -> None:
     """Enforce `limit_value` twice for the current request: once keyed on the
     client IP and once on the authenticated account, each honouring its own
     mock-mode disable toggle. Called inline from handlers that rate-limit only
     some requests (uncached searches, reports)."""
     await limiter.check(
-        request, limit_value, scope=scope, exempt_when=disable_ip_rate_limit)
+        request, limit_value, scope=scope, exempt_when=_is_private_ip,
+        cost=cost)
     await limiter.check(
         request, limit_value, scope=scope,
-        key_func=limiter_account, exempt_when=disable_account_rate_limit)
+        key_func=account_key, exempt_when=disable_account_rate_limit,
+        cost=cost)
 
 
 async def check_otp_send_limits(request: Request, email: str) -> None:
@@ -273,8 +292,8 @@ def ip_and_account_rate_limit(
     limit_value: LimitValue,
     scope: ScopeArg = None,
 ) -> Callable[[Request], Awaitable[None]]:
-    """`check_ip_and_account` as a route dependency, for endpoints that always
+    """`check_ip_and_account_limits` as a route dependency, for endpoints that always
     apply the IP+account pair (rather than conditionally, inline)."""
     async def dependency(request: Request) -> None:
-        await check_ip_and_account(request, limit_value, scope)
+        await check_ip_and_account_limits(request, limit_value, scope)
     return dependency

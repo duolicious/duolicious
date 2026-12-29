@@ -1,9 +1,9 @@
 """Turn a handler's return value into a Starlette `Response`.
 
-Handlers return plain values -- dict/list (-> JSON), str (-> text/html), bytes
-(-> octet-stream), None (-> empty body), a `(body, status)` tuple, or a ready
-`Response` (e.g. a redirect or file download). JSON is serialised the way
-Flask's default provider did (Decimal/UUID -> str, dates -> HTTP-date, sorted
+Handlers return plain values -- a pydantic model or list of them (-> JSON),
+str (-> text/html), bytes (-> octet-stream), None (-> empty body), a
+`(body, status)` tuple, or a ready `Response` (e.g. a redirect or file
+download). JSON is laid out the way Flask's default provider did it (sorted
 keys, trailing newline), including its dev/prod split: pretty-printed
 (indent=2, matching `jq`) outside prod so the functionality test suite can diff
 against it, and compact in prod so responses don't pay for indentation
@@ -12,11 +12,8 @@ whitespace on the wire.
 
 import json
 from dataclasses import asdict, is_dataclass
-from datetime import date, datetime, timezone
-from decimal import Decimal
-from email.utils import format_datetime
-from uuid import UUID
 
+from pydantic import BaseModel
 from starlette.responses import Response
 
 _HTML_MIME = 'text/html; charset=utf-8'
@@ -28,20 +25,11 @@ from serviceshared.duoenv.api import ENV
 _PRETTY = ENV != 'prod'
 
 
-def _flask_json_default(o: object) -> object:
-    if isinstance(o, datetime):
-        if o.tzinfo is None:
-            o = o.replace(tzinfo=timezone.utc)
-        return format_datetime(o, usegmt=True)
-    if isinstance(o, date):
-        return format_datetime(
-            datetime(o.year, o.month, o.day, tzinfo=timezone.utc), usegmt=True)
-    if isinstance(o, (Decimal, UUID)):
-        return str(o)
+def _json_default(o: object) -> object:
+    if isinstance(o, BaseModel):
+        return o.model_dump(mode='json', by_alias=True, exclude_unset=True)
     if is_dataclass(o) and not isinstance(o, type):
         return asdict(o)
-    if hasattr(o, '__html__'):
-        return str(o.__html__())
     raise TypeError(
         f'Object of type {type(o).__name__} is not JSON serializable')
 
@@ -49,7 +37,7 @@ def _flask_json_default(o: object) -> object:
 def _json_dumps(obj: object) -> str:
     body = json.dumps(
         obj,
-        default=_flask_json_default,
+        default=_json_default,
         sort_keys=True,
         ensure_ascii=True,
         indent=2 if _PRETTY else None,

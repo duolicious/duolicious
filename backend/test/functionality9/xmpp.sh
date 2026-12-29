@@ -126,8 +126,6 @@ curl -sX GET http://localhost:3001/pop \
 
 q "delete from skipped where subject_person_id = $user2id and object_person_id = $user1id"
 
-sleep 5  # Wait for ttl cache to expire
-
 
 
 echo User 1 can message user 2
@@ -149,13 +147,13 @@ curl -sX GET http://localhost:3001/pop \
     body like '%hello user 2%'")" = 2 ]]
 
 [[ "$(q "select count(*) from inbox where \
-    luser = '${user1uuid}' and \
-    remote_bare_jid = '${user2uuid}@duolicious.app' and \
+    person_uuid = '${user1uuid}' and \
+    prospect_uuid = '${user2uuid}' and \
     box = 'chats'")" = 1 ]]
 
 [[ "$(q "select count(*) from inbox where \
-    luser = '${user2uuid}' and \
-    remote_bare_jid = '${user1uuid}@duolicious.app' and \
+    person_uuid = '${user2uuid}' and \
+    prospect_uuid = '${user1uuid}' and \
     box = 'inbox'")" = 1 ]]
 
 
@@ -170,13 +168,13 @@ curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id1b"'
 
 [[ "$(q "select count(*) from inbox where \
-    luser = '${user1uuid}' and \
-    remote_bare_jid = '${user2uuid}@duolicious.app' and \
+    person_uuid = '${user1uuid}' and \
+    prospect_uuid = '${user2uuid}' and \
     box = 'chats'")" = 1 ]]
 
 [[ "$(q "select count(*) from inbox where \
-    luser = '${user2uuid}' and \
-    remote_bare_jid = '${user1uuid}@duolicious.app' and \
+    person_uuid = '${user2uuid}' and \
+    prospect_uuid = '${user1uuid}' and \
     box = 'inbox' and \
     unread_count = 2")" = 1 ]]
 
@@ -298,8 +296,8 @@ curl -sX GET http://localhost:3001/pop \
     body like '%hello user 2%'")" = 4 ]]
 
 [[ "$(q "select count(*) from inbox where \
-    luser = '${user3uuid}' and \
-    remote_bare_jid = '${user1uuid}@duolicious.app' and \
+    person_uuid = '${user3uuid}' and \
+    prospect_uuid = '${user1uuid}' and \
     box = 'chats'")" = 1 ]]
 
 [[ "$(q " \
@@ -399,7 +397,7 @@ curl -sX GET http://localhost:3001/pop \
 
 echo user1\'s records are no longer on the server
 
-[[ "$(q "select count(*) from inbox where luser = '$user1uuid'")" = 0 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '$user1uuid'")" = 0 ]]
 [[ "$(q "select count(*) from person where uuid::text = '$user1uuid' and (intro_seconds > 0 or chat_seconds > 0)")" = 0 ]]
 [[ "$(q "select count(*) from duo_session where push_token = 'user-1-token'")" = 0 ]]
 
@@ -409,12 +407,12 @@ echo 'Banning user2 deletes them from the XMPP server (but not accessing the ban
 
 c GET "/admin/ban-link/${ban_token}"
 
-[[ "$(q "select count(*) from inbox where luser = '$user2uuid'")" = 1 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '$user2uuid'")" = 1 ]]
 [[ "$(q "select count(*) from person where uuid::text = '$user2uuid' and (intro_seconds > 0 or chat_seconds > 0)")" = 0 ]]
 [[ "$(q "select count(*) from duo_session where push_token = 'user-2-token'")" = 1 ]]
 
 c GET "/admin/ban/${ban_token}"
 
-[[ "$(q "select count(*) from inbox where luser = '$user2uuid'")" = 0 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '$user2uuid'")" = 0 ]]
 [[ "$(q "select count(*) from person where uuid::text = '$user2uuid' and (intro_seconds > 0 or chat_seconds > 0)")" = 0 ]]
 [[ "$(q "select count(*) from duo_session where push_token = 'user-2-token'")" = 0 ]]

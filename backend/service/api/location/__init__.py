@@ -1,4 +1,5 @@
-from serviceshared.database import api_tx
+import service.api.responsetypes as r
+from serviceshared.database import api_tx, row_str
 from service.api.async_lru_cache import AsyncLruCache
 import math
 import os
@@ -95,10 +96,7 @@ async def init_db() -> None:
         await tx.execute(Q_INSERT_LOCATIONS, dict(locations=locations))
 
 @AsyncLruCache(maxsize=26**3)
-async def get_search_locations(q: str | None) -> object:
-    if q is None:
-        return []
-
+async def get_search_locations(q: str) -> list[str]:
     normalized_whitespace = ' '.join(q.split())
 
     if len(normalized_whitespace) < 1:
@@ -112,7 +110,7 @@ async def get_search_locations(q: str | None) -> object:
     async with api_tx('READ COMMITTED') as tx:
         row_tx = await tx.execute(Q_SEARCH_LOCATIONS, params)
         rows = await row_tx.fetchall()
-        return [row['long_friendly'] for row in rows]
+        return [row_str(row, 'long_friendly') for row in rows]
 
 GRID_METRES = 5000
 METRES_PER_DEGREE = 111_320
@@ -123,7 +121,7 @@ def snap_to_grid(lat: float, lon: float) -> dict[str, float]:
     lon_step = step / max(math.cos(math.radians(snapped_lat)), 1e-9)
     return dict(lat=snapped_lat, lon=round(lon / lon_step) * lon_step)
 
-async def get_reverse_geocode(lat: float, lon: float) -> object:
+async def get_reverse_geocode(lat: float, lon: float) -> r.Location:
     async with api_tx('READ COMMITTED') as tx:
         row = await tx.require_one(Q_REVERSE_GEOCODE, snap_to_grid(lat, lon))
-        return dict(location=row['long_friendly'])
+        return r.Location(location=row['long_friendly'])

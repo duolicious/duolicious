@@ -79,12 +79,10 @@ const DefaultModal = ({
   }
 
   return (
-    <View
-      style={styles.wrapper}
-      pointerEvents={visible ? 'auto' : 'none'}
-    >
+    <View style={styles.wrapper}>
       {/* Animated container to handle the 'fade' effect */}
       <Animated.View
+        pointerEvents={visible ? 'auto' : 'none'}
         style={[
           styles.container,
           {

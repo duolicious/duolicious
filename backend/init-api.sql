@@ -56,20 +56,6 @@ END;
 $$ LANGUAGE plpgsql IMMUTABLE STRICT;
 
 
-CREATE OR REPLACE FUNCTION uuid_or_null(str text)
-  RETURNS uuid
-  LANGUAGE sql
-  IMMUTABLE
-  PARALLEL SAFE
-  STRICT
-AS $$
-    SELECT CASE
-        WHEN str ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        THEN str::uuid
-    END
-$$;
-
-
 CREATE OR REPLACE FUNCTION iso8601_utc(ts timestamp)
   RETURNS text
   LANGUAGE sql
@@ -369,6 +355,10 @@ CREATE TABLE IF NOT EXISTS person (
     chats_notification SMALLINT REFERENCES immediacy(id) NOT NULL DEFAULT 1,
     intros_notification SMALLINT REFERENCES immediacy(id) NOT NULL DEFAULT 2,
     visitors_notification SMALLINT REFERENCES immediacy(id) NOT NULL DEFAULT 4,
+
+    -- Inbox Settings
+    hide_rude_intros BOOLEAN NOT NULL DEFAULT TRUE,
+    hidden_words TEXT[] NOT NULL DEFAULT '{}',
 
     -- Privacy Settings
     show_my_location_id SMALLINT REFERENCES yes_country_only_no(id) NOT NULL DEFAULT 1,
@@ -980,7 +970,7 @@ CREATE INDEX IF NOT EXISTS idx__person__sign_up_time
     ON person(sign_up_time);
 CREATE INDEX IF NOT EXISTS idx__person__email
     ON person(email);
-CREATE INDEX IF NOT EXISTS idx__person__uuid
+CREATE UNIQUE INDEX IF NOT EXISTS uidx__person__uuid
     ON person(uuid);
 CREATE UNIQUE INDEX IF NOT EXISTS idx__person__url_slug
     ON person(url_slug)
@@ -1876,8 +1866,9 @@ CREATE INDEX IF NOT EXISTS idx__mam_message__audio_uuid
     (audio_uuid);
 
 CREATE TABLE IF NOT EXISTS inbox (
-    luser VARCHAR(250)               NOT NULL,
-    remote_bare_jid VARCHAR(250)     NOT NULL,
+    person_uuid UUID                 NOT NULL
+        REFERENCES person(uuid) ON DELETE CASCADE,
+    prospect_uuid UUID               NOT NULL,
     msg_id VARCHAR(250),
     box VARCHAR(64)                  NOT NULL DEFAULT 'inbox',
     timestamp BIGINT                 NOT NULL,
@@ -1885,8 +1876,8 @@ CREATE TABLE IF NOT EXISTS inbox (
     displayed_at TIMESTAMP,
     body TEXT                        NOT NULL,
     -- Direction of the last message, mirroring `mam_message.direction`:
-    --   I - incoming, remote_bare_jid is a value from From.
-    --   O - outgoing, remote_bare_jid is a value from To.
+    --   I - incoming, prospect_uuid is the sender.
+    --   O - outgoing, prospect_uuid is the recipient.
     direction mam_direction          NOT NULL,
     -- The conversation's live reaction; NULL when the last activity is a message.
     reaction TEXT,
@@ -1894,16 +1885,17 @@ CREATE TABLE IF NOT EXISTS inbox (
     reaction_body TEXT,
     hidden BOOLEAN                   NOT NULL DEFAULT FALSE,
     intro_score REAL,
-    PRIMARY KEY(luser, remote_bare_jid)
+    deleted_up_to BIGINT             NOT NULL DEFAULT 0,
+    PRIMARY KEY(person_uuid, prospect_uuid)
 );
 
 CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__timestamp
-    ON inbox(luser, timestamp);
+    idx__inbox__person_uuid__timestamp
+    ON inbox(person_uuid, timestamp);
 
 CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__box
-    ON inbox(luser, box);
+    idx__inbox__person_uuid__box
+    ON inbox(person_uuid, box);
 
 CREATE TABLE IF NOT EXISTS intro_hash (
     hash TEXT PRIMARY KEY,

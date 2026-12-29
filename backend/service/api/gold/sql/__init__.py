@@ -61,7 +61,7 @@ FROM (
             ON
                 person.id = person_ref.person_id
             WHERE
-                person.uuid = uuid_or_null(%(person_uuid)s::TEXT)
+                person.uuid = %(person_uuid)s
         )
     ) AS ref
 ) AS attribution

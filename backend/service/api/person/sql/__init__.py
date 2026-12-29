@@ -512,7 +512,7 @@ WITH prospect_base AS (
     FROM person AS prospect
     WHERE
         (
-            uuid = uuid_or_null(%(prospect_handle)s::TEXT)
+            uuid = %(prospect_uuid)s
         OR
             -- Slugs are always minted lower-case, so match exactly: a
             -- mixed-case handle resolves only as a uuid, never a slug. This
@@ -527,7 +527,7 @@ WITH prospect_base AS (
     -- (a uuid for one person, a url_slug for another); prefer the exact-uuid
     -- match so a uuid handle always resolves to its owner, and LIMIT to one.
     ORDER BY
-        (uuid = uuid_or_null(%(prospect_handle)s::TEXT)) DESC NULLS LAST
+        (uuid = %(prospect_uuid)s) DESC NULLS LAST
     LIMIT 1
 ), viewer_rel AS MATERIALIZED (
     -- Tiny (one row, two booleans). MATERIALIZED so the planner evaluates
@@ -816,17 +816,18 @@ LEFT JOIN star_sign ON star_sign.id = prospect.star_sign_id
 """
 
 # Slim variant of `Q_SELECT_PROSPECT_PROFILE` for the chat header. Returns just
-# the fields the conversation screen renders (name, primary photo, skipped
-# state) and deliberately does NOT write to `visited` — opening someone's
-# chat is not the same as viewing their profile, so it shouldn't surface them
-# in the prospect's "Visitors" tab.
+# the fields the conversation screen renders (name, both people's primary
+# photos, match percentage, skipped state) and deliberately does NOT write to
+# `visited` — opening someone's chat is not the same as viewing their profile,
+# so it shouldn't surface them in the prospect's "Visitors" tab.
 Q_SELECT_CONVERSATION_PROSPECT = f"""
 WITH prospect AS (
     SELECT
         person.id,
         person.uuid,
         person.name,
-        person.url_slug
+        person.url_slug,
+        person.answer_vector
     FROM
         person
     LEFT JOIN LATERAL (
@@ -837,7 +838,7 @@ WITH prospect AS (
         TRUE
     WHERE
         (
-            uuid = uuid_or_null(%(prospect_handle)s::TEXT)
+            uuid = %(prospect_uuid)s
         OR
             url_slug = %(prospect_handle)s
         )
@@ -857,7 +858,7 @@ WITH prospect AS (
             person.id = %(person_id)s
     )
     ORDER BY
-        (uuid = uuid_or_null(%(prospect_handle)s::TEXT)) DESC NULLS LAST
+        (uuid = %(prospect_uuid)s) DESC NULLS LAST
     LIMIT 1
 ), primary_photo AS (
     SELECT
@@ -867,6 +868,17 @@ WITH prospect AS (
         photo
     JOIN
         prospect ON prospect.id = photo.person_id
+    ORDER BY
+        photo.position
+    LIMIT 1
+), viewer_photo AS (
+    SELECT
+        photo.uuid,
+        photo.blurhash
+    FROM
+        photo
+    WHERE
+        photo.person_id = %(person_id)s
     ORDER BY
         photo.position
     LIMIT 1
@@ -895,7 +907,21 @@ SELECT
         'url_slug',       (SELECT url_slug       FROM prospect),
         'photo_uuid',     (SELECT photo_uuid     FROM primary_photo),
         'photo_blurhash', (SELECT photo_blurhash FROM primary_photo),
-        'is_skipped',     (SELECT j              FROM is_skipped)
+        'is_skipped',     (SELECT j              FROM is_skipped),
+        'viewer_photo_uuid',     (SELECT uuid     FROM viewer_photo),
+        'viewer_photo_blurhash', (SELECT blurhash FROM viewer_photo),
+        'match_percentage', (
+            SELECT
+                match_percentage(
+                    person.answer_vector,
+                    prospect.answer_vector
+                )
+            FROM
+                person,
+                prospect
+            WHERE
+                person.id = %(person_id)s
+        )
     ) AS j
 WHERE
     EXISTS (SELECT 1 FROM prospect)
@@ -903,6 +929,8 @@ WHERE
 
 Q_CHECK_SESSION_TOKEN = f"""
 SELECT
+    id AS person_id,
+    uuid AS person_uuid,
     name,
     {has_gold_sql('person.id')} AS has_gold,
     (SELECT name FROM unit WHERE unit.id = person.unit_id) AS units
@@ -920,7 +948,7 @@ USING
 WHERE
     person.id = skipped.object_person_id
 AND
-    person.uuid = uuid_or_null(%(prospect_uuid)s)
+    person.uuid = %(prospect_uuid)s
 AND
     subject_person_id = %(subject_person_id)s
 """
@@ -1010,10 +1038,7 @@ WHERE
 """
 
 Q_DELETE_ACCOUNT = """
-WITH deleted_inbox AS (
-    DELETE FROM inbox
-    WHERE luser = %(person_uuid)s
-), deleted_mam_message AS (
+WITH deleted_mam_message AS (
     DELETE FROM mam_message
     WHERE person_id = %(person_id)s
     RETURNING audio_uuid
@@ -2387,7 +2412,7 @@ SELECT
 
 Q_ADMIN_TOKEN_TO_UUID = """
 SELECT
-    person.uuid::text AS person_uuid
+    person.uuid AS person_uuid
 FROM
     person
 JOIN

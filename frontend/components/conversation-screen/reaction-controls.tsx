@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Platform,
-  StyleProp,
   View,
-  ViewStyle,
 } from 'react-native';
 import { Pressable } from '../pressable';
 import Animated, {
@@ -162,7 +160,7 @@ const ReactionMenu = ({
       >
         {showModalBar &&
           <Pressable
-            onPressIn={onDismiss}
+            onPressOut={onDismiss}
             style={{
               position: 'absolute',
               top: 0,
@@ -248,25 +246,20 @@ const ReactionMenu = ({
 const ReactionChip = ({
   emoji,
   onPress,
-  style,
 }: {
   emoji: string,
   onPress?: () => void,
-  style?: StyleProp<ViewStyle>,
 }) => {
   const { appTheme } = useAppTheme();
   return (
     <Pressable
       role={onPress ? 'button' : undefined}
       onPress={onPress}
-      style={[
-        {
-          ...reactionPillChrome(appTheme),
-          paddingVertical: 1,
-          ...(Platform.OS === 'web' && onPress ? { cursor: 'pointer' } : {}),
-        },
-        style,
-      ]}
+      style={{
+        ...reactionPillChrome(appTheme),
+        paddingVertical: 1,
+        ...(Platform.OS === 'web' && onPress ? { cursor: 'pointer' } : {}),
+      }}
     >
       <DefaultText style={{ fontSize: 14 }}>{emoji}</DefaultText>
     </Pressable>

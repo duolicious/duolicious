@@ -10,6 +10,7 @@ from service.cron.cronutil import (
 import asyncio
 import random
 import time
+from uuid import UUID
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 from serviceshared.antiabuse.lodgereport import skip_and_report
@@ -91,8 +92,8 @@ All false examples:
 
 
 class Bio(BaseModel):
-    subject_uuid: str
-    object_uuid: str
+    subject_uuid: UUID
+    object_uuid: UUID
     about: str
     safe_violations: list[Violation]
 

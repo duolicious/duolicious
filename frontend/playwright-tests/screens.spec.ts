@@ -4,7 +4,10 @@ import {
   Seed,
   api,
   blake,
+  createPerson,
+  emery,
   readSeed,
+  sendMessage,
   signIn,
   steadyTimeZone,
   viewer,
@@ -77,6 +80,14 @@ for (const theme of ['light', 'dark']) {
     await visit(page, '/qa', 'Answer Publicly', `${theme}-qa`);
     await visit(page, '/search', 'Blake, 26', `${theme}-search`);
     await visit(page, '/search/filters', 'Other Basics', `${theme}-search-filters`);
+
+    await page.getByRole('button', { name: /^Gender/ }).click();
+    await page.getByRole('checkbox', { name: 'Man', exact: true }).first().click();
+    await page.getByRole('checkbox', { name: 'Non-binary' }).first().click();
+    await tap(page, 'Continue');
+    await expect(page.getByText('You need to select at least one option')).toHaveCSS('opacity', '1');
+    await snap(page, `${theme}-gender-filter-error`);
+
     await visit(page, '/search/filters/qa', 'added any Q&A filters', `${theme}-qa-filters`);
     await visit(page, '/search/filters/two-way', 'Making a filter two-way', `${theme}-two-way-filters`);
 
@@ -94,6 +105,7 @@ for (const theme of ['light', 'dark']) {
     await snap(page, `${theme}-inbox-chats`);
 
     await visit(page, `/chat/${seed.uuids.emery}`, 'Definitely sourdough', `${theme}-conversation`);
+    await visit(page, `/chat/${blake}`, 'This is the start of your conversation', `${theme}-empty-conversation`);
 
     await visit(page, `/${blake}`, 'Engineer', `${theme}-prospect-profile`);
     await page.locator('a[href^="/gallery/"]').filter({ visible: true }).first().click();
@@ -152,7 +164,7 @@ for (const theme of ['light', 'dark']) {
   faceCheckTest(`face check without a camera in the ${theme} theme`, async ({ page }) => {
     await page.route(
       (url) => url.pathname === '/liveness-session',
-      (route) => route.fulfill({ status: 500 }),
+      (route) => route.fulfill({ status: 502 }),
       { times: 1 },
     );
 
@@ -188,6 +200,67 @@ faceCheckTest.describe(() => {
     });
   }
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`screens that fail to load in the ${theme} theme`, async ({ page }) => {
+    test.setTimeout(240_000);
+
+    const seed = readSeed();
+    const blake = seed.uuids.blake;
+    let failingPaths: string[] = [];
+
+    const visitFailing = async (path: string, ...apiPaths: string[]) => {
+      failingPaths = apiPaths;
+      await page.goto(path);
+    };
+    const snapError = async (name: string) => {
+      await shown(page, 'Something went wrong');
+      await snap(page, `${theme}-${name}-error`);
+    };
+
+    await signInPage(page, seed, theme);
+    await page.route(
+      (url) => failingPaths.some((path) => url.pathname.startsWith(path)),
+      (route) => route.fulfill({ status: 502 }),
+    );
+
+    await visitFailing('/qa', '/next-questions');
+    await snapError('qa');
+
+    await visitFailing('/search/filters', '/search-filters');
+    await snapError('search-filters');
+
+    await visitFailing('/search/filters/two-way', '/search-filters');
+    await snapError('two-way-filters');
+
+    await visitFailing('/search/filters/qa', '/search-filters');
+    await snapError('qa-filters');
+
+    await visitFailing('/search/filters/qa', '/search-filter-questions');
+    await page.getByPlaceholder('Search questions...').filter({ visible: true }).fill('music');
+    await snapError('qa-filters-search');
+
+    await visitFailing(`/chat/${blake}`, '/conversation-prospect', '/prospect-profile');
+    await snapError('empty-conversation');
+
+    await visitFailing(`/${blake}`, '/prospect-profile');
+    await snapError('prospect-profile');
+
+    await visitFailing(`/in-depth/${blake}`, '/compare-');
+    await snapError('in-depth');
+    await tap(page, 'Personality');
+    await snapError('in-depth-personality');
+
+    await visitFailing('/profile', '/profile-info');
+    await snapError('profile');
+
+    await visitFailing('/profile', '/search-locations');
+    await tap(page, 'Location');
+    await tap(page, 'Manually enter my location');
+    await page.getByPlaceholder('Type a location...').fill('New York');
+    await snapError('location');
+  });
+}
 
 const PAYWALL_ARMS = [
   'carousel',
@@ -259,6 +332,53 @@ test('back button anchored to the profile photo', async ({ page }, testInfo) => 
 });
 
 for (const theme of ['light', 'dark']) {
+  test(`filtering intros in the ${theme} theme`, async ({ page }, testInfo) => {
+    const seed = readSeed();
+    const session = await signInPage(page, seed, theme);
+    const riley = await createPerson({
+      ...emery,
+      email: `riley-${theme}-${Date.now()}@example.com`,
+      name: 'Riley',
+      answers: [],
+    });
+
+    const openFilterMenu = async () => {
+      await page.getByRole('button', { name: 'Filters', exact: true }).click();
+      await shown(page, 'Use my search filters');
+    };
+    const editSearchFilters = async (name: string) => {
+      await openFilterMenu();
+      await tap(page, 'Edit my search filters');
+      await shown(page, 'Gender');
+      await snap(page, name);
+    };
+
+    try {
+      await page.goto('/inbox');
+      await openFilterMenu();
+      await snap(page, `${theme}-inbox-filter-menu`);
+
+      await page.getByRole('switch', { name: 'Use my search filters' }).click();
+      await shown(page, 'Edit my search filters');
+      await snap(page, `${theme}-inbox-filter-menu-search-filters-on`);
+      await page.keyboard.press('Escape');
+      await sendMessage(riley, session, `Your sourdough looks amazing! I’ve only ever made croissants, and they always come out flat. Any tips for attempt number ${Date.now()}?`);
+      await shown(page, 'Outside your search filters');
+      await snap(page, `${theme}-inbox-intros-grouped`);
+
+      await editSearchFilters(`${theme}-inbox-search-filters`);
+
+      if (testInfo.project.name === 'desktop') {
+        await page.goto(`/chat/${seed.uuids.emery}`);
+        await editSearchFilters(`${theme}-conversation-search-filters`);
+      }
+    } finally {
+      await api('POST', `/delete-conversation/by-uuid/${riley.uuid}`, session);
+    }
+  });
+}
+
+for (const theme of ['light', 'dark']) {
   test(`skipping someone in the ${theme} theme`, async ({ page }, testInfo) => {
     const seed = readSeed();
     const session = await signInPage(page, seed, theme);
@@ -295,6 +415,101 @@ for (const theme of ['light', 'dark']) {
 }
 
 for (const theme of ['light', 'dark']) {
+  test(`deleting conversations in the ${theme} theme`, async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+
+    const hasInboxPanel = testInfo.project.name === 'desktop';
+    const session = await signInPage(page, readSeed(), theme);
+    const quinn = await createPerson({
+      ...emery,
+      email: `quinn-${theme}-${Date.now()}@example.com`,
+      name: 'Quinn',
+      answers: [],
+    });
+
+    await sendMessage(quinn, session, `This is intro number ${Date.now()}`);
+    await sendMessage(session, quinn, 'Let’s start over');
+    await api('POST', `/delete-conversation/by-uuid/${quinn.uuid}`, session);
+    await sendMessage(quinn, session, 'You there?');
+    await sendMessage(session, quinn, 'Hi Quinn, sorry I missed you');
+    await sendMessage(quinn, session, 'Wow, OK. Knew you’d be like this');
+
+    const chat = `/chat/${quinn.uuid}`;
+    const openChatMenu = async (readyText: string) => {
+      await page.goto(chat);
+      await shown(page, readyText);
+      await tap(page, '\uf2d4');
+    };
+    const quinnIsInInbox = async (isInInbox: boolean, message: string) => {
+      await page.goto('/inbox');
+      await page.getByRole('radio', { name: /^Chats/ }).click();
+      await shown(page, 'Definitely sourdough');
+      await expect(page.getByText(message).filter({ visible: true })).toHaveCount(isInInbox ? 1 : 0);
+    };
+
+    await openChatMenu('Knew you’d be like this');
+    await snap(page, `${theme}-conversation-menu`);
+    await tap(page, 'Report');
+    await shown(page, 'Delete the conversation too');
+    await snap(page, `${theme}-report-conversation`);
+    await tap(page, 'Cancel');
+    await tap(page, '\uf2d4');
+    await tap(page, 'Delete');
+    await shown(page, 'Delete and skip');
+    await snap(page, `${theme}-delete-conversation`);
+    await tap(page, 'Skip Quinn too');
+    await shown(page, 'If Quinn messages you again, a new conversation will start');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await expect(page).toHaveURL(hasInboxPanel ? chat : '/inbox');
+    if (hasInboxPanel) {
+      await snap(page, `${theme}-conversation-deleted`);
+    }
+    await quinnIsInInbox(false, 'Knew you’d be like this');
+
+    await sendMessage(quinn, session, 'Me again');
+    await quinnIsInInbox(true, 'Me again');
+
+    await openChatMenu('Me again');
+    await expect(page.getByText('Knew you’d be like this')).toHaveCount(0);
+    await tap(page, 'Delete');
+    await tap(page, 'Delete and skip');
+    await shown(page, hasInboxPanel ? 'You skipped Quinn, so they' : 'Conversation deleted');
+    await page.goto(chat);
+    await shown(page, 'This is the start of your conversation with Quinn');
+
+    await tap(page, 'Undo skip');
+    await expect(composer(page)).toBeVisible();
+    await sendMessage(quinn, session, 'Still here');
+    await shown(page, 'Still here');
+    await api('POST', `/skip/by-uuid/${quinn.uuid}`, session);
+    await page.goto(chat);
+    await shown(page, 'so you can’t message each other');
+    await tap(page, 'Delete');
+    await shown(page, 'Quinn will stay skipped');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await page.goto(chat);
+    await shown(page, 'This is the start of your conversation with Quinn');
+
+    await tap(page, 'Undo skip');
+    await expect(composer(page)).toBeVisible();
+    await sendMessage(quinn, session, 'Bye then');
+    await shown(page, 'Bye then');
+    await api('DELETE', '/account', quinn);
+    await page.goto(chat);
+    await shown(page, 'This person isn’t available right now');
+    await tap(page, 'Delete');
+    await tap(page, 'Delete');
+    await shown(page, 'Conversation deleted');
+    await quinnIsInInbox(false, 'Bye then');
+    await page.getByRole('button', { name: 'Archive' }).click();
+    await shown(page, 'archived conversations to show');
+    await expect(page.getByText('Bye then')).toHaveCount(0);
+  });
+}
+
+for (const theme of ['light', 'dark']) {
   test(`sending feedback in the ${theme} theme`, async ({ page }) => {
     await signInPage(page, readSeed(), theme);
 
@@ -308,6 +523,20 @@ for (const theme of ['light', 'dark']) {
 
     await tap(page, 'Submit');
     await shown(page, 'Thanks for your feedback!');
+  });
+}
+
+for (const theme of ['light', 'dark']) {
+  test(`picking an emoji in the ${theme} theme`, async ({ page }) => {
+    const seed = readSeed();
+    await signInPage(page, seed, theme);
+    await page.goto(`/chat/${seed.uuids.emery}`);
+    await shown(page, 'favourite thing to bake');
+
+    await page.getByText('favourite thing to bake').filter({ visible: true }).last().click({ delay: 600 });
+    await page.getByRole('button', { name: 'More reactions' }).click();
+    await expect(page.getByPlaceholder('Search emojis')).toBeVisible();
+    await snap(page, `${theme}-emoji-picker`);
   });
 }
 

@@ -17,6 +17,7 @@ import { japi } from '../api/api';
 import { LocationValue } from '../data/option-groups';
 import * as _ from "lodash";
 import { useAppTheme } from '../app-theme/app-theme';
+import { SOMETHING_WENT_WRONG } from './toast';
 
 type Props = {
   onChange: (value: LocationValue) => void
@@ -150,7 +151,7 @@ const ManualEntry = ({ value, onChange, onPressAutomatic, color }: {
               )}
               {!loading && !items?.length &&
                 <DefaultText style={{ padding: 15, textAlign: 'center'}} >
-                  No results
+                  {items ? 'No results' : SOMETHING_WENT_WRONG}
                 </DefaultText>
               }
             </ScrollView>

@@ -7,6 +7,7 @@ subscriptions for a recipient when a push is about to be sent.
 """
 import json
 from urllib.parse import urlparse
+from uuid import UUID
 from service.api.async_lru_cache import AsyncLruCache
 from serviceshared.database import api_tx, row_str
 from serviceshared.util import Json
@@ -28,7 +29,7 @@ JOIN
 ON
     person.id = duo_session.person_id
 WHERE
-    person.uuid = uuid_or_null(%(username)s)
+    person.uuid = %(username)s
 AND
     duo_session.signed_in
 AND
@@ -68,7 +69,7 @@ async def fetch_web_push_subscriptions(
     async with api_tx('read committed') as tx:
         await tx.execute(
             Q_SELECT_WEB_PUSH_SUBSCRIPTIONS,
-            dict(username=username))
+            dict(username=UUID(username)))
         rows = await tx.fetchall()
 
     return [

@@ -1,3 +1,5 @@
+const RED = '#d10909';
+
 const ONLINE_COLOR = '#23a55a';
 
 const ONLINE_RECENTLY_COLOR = '#a5ffce';
@@ -33,5 +35,6 @@ export {
   ONLINE_RECENTLY_COLOR,
   ONLINE_RECENTLY_WINDOW_MS,
   PLAY_STORE_URL,
+  RED,
   SHEET_Z_INDEX,
 };

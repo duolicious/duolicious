@@ -12,6 +12,7 @@ from serviceshared.antiabuse.minorconfession.stage2 import (
 from serviceshared.antiabuse.sql import BOT_ACCOUNT_SQL, safe_violations_sql
 from serviceshared.batcher import Batcher
 from serviceshared.database import api_tx
+from uuid import UUID
 import asyncio
 import logging
 
@@ -20,8 +21,8 @@ logger = logging.getLogger(__name__)
 Q_SELECT_CONVERSATIONS = f"""
 WITH bot_account AS ({BOT_ACCOUNT_SQL})
 SELECT
-    bot_account.uuid::TEXT AS subject_uuid,
-    person.uuid::TEXT AS object_uuid,
+    bot_account.uuid AS subject_uuid,
+    person.uuid AS object_uuid,
     job.to_username AS other_uuid,
     person.about,
     EXTRACT(YEAR FROM age(person.date_of_birth))::INT AS claimed_age,
@@ -59,15 +60,15 @@ SELECT
     ) AS before
 FROM
     unnest(
-        %(from_usernames)s::TEXT[],
+        %(from_uuids)s::UUID[],
         %(to_usernames)s::TEXT[],
         %(mam_message_ids)s::BIGINT[],
         %(bodies)s::TEXT[]
-    ) AS job(from_username, to_username, mam_message_id, body)
+    ) AS job(from_uuid, to_username, mam_message_id, body)
 JOIN
     person
 ON
-    person.uuid = uuid_or_null(job.from_username)
+    person.uuid = job.from_uuid
 CROSS JOIN
     bot_account
 WHERE
@@ -85,7 +86,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
 
     async with api_tx('read committed') as tx:
         await tx.execute(Q_SELECT_CONVERSATIONS, dict(
-            from_usernames=[job.from_username for job in passed],
+            from_uuids=[UUID(job.from_username) for job in passed],
             to_usernames=[job.to_username for job in passed],
             mam_message_ids=[
                 microseconds_to_mam_message_id(job.timestamp_microseconds)
@@ -94,7 +95,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
         ))
         rows = await tx.fetchall()
 
-    reported: set[str] = set()
+    reported: set[UUID] = set()
 
     for row in rows:
         before = [(message['is_me'], message['body']) for message in row['before']]
@@ -124,7 +125,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
                     for is_me, body in before],
                 dict(sent_by='accused (flagged message)', body=row['body']),
             ],
-            other_uuid=row['other_uuid'],
+            other_uuid=UUID(row['other_uuid']),
         )
 
 
