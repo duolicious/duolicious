@@ -1,5 +1,5 @@
 """
-Reads and writes the message archive (MAM).
+Reads and writes the message archive.
 
 `chat_message.question_id` has no foreign key on purpose: messages are inserted
 in shared batches, so one bad reference would abort the whole batch. The chat
@@ -16,14 +16,14 @@ from service.api.chat.chatutil import (
     format_datetime,
     format_timestamp,
 )
-from service.api.chatprotocol.inbound import MamQuery
-from service.api.chatprotocol.mam_id import (
-    decode_mam_id,
-    encode_mam_id,
+from service.api.chatprotocol.inbound import HistoryQuery
+from service.api.chatprotocol.chat_message_id import (
+    decode_chat_message_id,
+    encode_chat_message_id,
 )
 from service.api.chatprotocol.outbound import (
-    MamFin,
-    MamResult,
+    HistoryEnd,
+    HistoryResult,
     Outbound,
     ReadReceipt,
     answer_to_wire,
@@ -180,7 +180,7 @@ AND
 
 
 @dataclass(frozen=True)
-class StoreMamMessageJob:
+class StoreChatMessageJob:
     timestamp_microseconds: int
     from_username: str
     to_username: str
@@ -192,7 +192,7 @@ class StoreMamMessageJob:
 
 
 async def get_conversation(
-    query: MamQuery,
+    query: HistoryQuery,
     from_username: str,
 ) -> list[Outbound]:
     return await _get_conversation(
@@ -202,10 +202,13 @@ async def get_conversation(
     )
 
 
-async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob]) -> None:
+async def process_store_chat_message_batch(
+    tx: Tx,
+    batch: list[StoreChatMessageJob],
+) -> None:
     params_seq = [
         dict(
-            id=microseconds_to_mam_message_id(message.timestamp_microseconds),
+            id=microseconds_to_chat_message_id(message.timestamp_microseconds),
             to_uuid=uuid.UUID(message.to_username),
             from_uuid=uuid.UUID(message.from_username),
             audio_uuid=message.audio_uuid,
@@ -221,11 +224,11 @@ async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob
 
 
 async def _get_conversation(
-    query: MamQuery,
+    query: HistoryQuery,
     from_username: str,
     to_username: str
 ) -> list[Outbound]:
-    before_id = decode_mam_id(query.before) if query.before else None
+    before_id = decode_chat_message_id(query.before) if query.before else None
 
     params = dict(
         from_uuid=uuid.UUID(from_username),
@@ -254,12 +257,12 @@ async def _get_conversation(
         if reaction is not None:
             reaction_from = 'self' if row['direction'] == 'I' else 'other'
 
-        messages.append(MamResult(
+        messages.append(HistoryResult(
             viewer_username=from_username,
             query_id=query.query_id,
-            result_id=encode_mam_id(row_id),
+            result_id=encode_chat_message_id(row_id),
             forwarded_id=str(uuid.uuid4()),
-            stamp=mam_message_id_to_timestamp(row_id),
+            stamp=chat_message_id_to_timestamp(row_id),
             msg_from_username=msg_from,
             msg_to_username=msg_to,
             stanza_id=row['stanza_id'],
@@ -285,7 +288,7 @@ async def _get_conversation(
     if receipt:
         messages.append(receipt)
 
-    messages.append(MamFin(
+    messages.append(HistoryEnd(
         viewer_username=from_username,
         query_id=query.query_id,
     ))
@@ -314,24 +317,24 @@ async def _maybe_read_receipt(viewer: str, partner: str) -> Outbound | None:
     )
 
 
-def microseconds_to_mam_message_id(microseconds: int) -> int:
+def microseconds_to_chat_message_id(microseconds: int) -> int:
     return microseconds << 8
 
 
-def mam_message_id_to_microseconds(mam_message_id: int) -> int:
-    return mam_message_id >> 8
+def chat_message_id_to_microseconds(chat_message_id: int) -> int:
+    return chat_message_id >> 8
 
 
-def sibling_mam_id(mam_message_id: int) -> int:
+def sibling_chat_message_id(chat_message_id: int) -> int:
     """
     The id of the *other* archive copy of the same message. A message is stored
     as two rows whose ids differ only in the low bit: the sender copy is
-    `microseconds_to_mam_message_id(...)` and the recipient copy is that `+ 1`
+    `microseconds_to_chat_message_id(...)` and the recipient copy is that `+ 1`
     (see `Q_INSERT_MESSAGE`). Toggling the low bit therefore maps either copy to
     its sibling.
     """
-    return mam_message_id ^ 1
+    return chat_message_id ^ 1
 
 
-def mam_message_id_to_timestamp(id: int) -> str:
-    return format_timestamp(mam_message_id_to_microseconds(id))
+def chat_message_id_to_timestamp(id: int) -> str:
+    return format_timestamp(chat_message_id_to_microseconds(id))

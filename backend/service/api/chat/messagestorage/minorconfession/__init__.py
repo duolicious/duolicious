@@ -1,6 +1,6 @@
-from service.api.chat.messagestorage.mam import (
-    StoreMamMessageJob,
-    microseconds_to_mam_message_id,
+from service.api.chat.messagestorage.chatmessage import (
+    StoreChatMessageJob,
+    microseconds_to_chat_message_id,
 )
 from serviceshared.antiabuse.lodgereport import skip_and_report
 from serviceshared.antiabuse.minorconfession.stage1 import (
@@ -51,7 +51,7 @@ SELECT
             AND
                 prospect_uuid = job.to_uuid
             AND
-                id < job.mam_message_id
+                id < job.chat_message_id
             ORDER BY
                 id DESC
             LIMIT
@@ -62,9 +62,9 @@ FROM
     unnest(
         %(from_uuids)s::UUID[],
         %(to_uuids)s::UUID[],
-        %(mam_message_ids)s::BIGINT[],
+        %(chat_message_ids)s::BIGINT[],
         %(bodies)s::TEXT[]
-    ) AS job(from_uuid, to_uuid, mam_message_id, body)
+    ) AS job(from_uuid, to_uuid, chat_message_id, body)
 JOIN
     person
 ON
@@ -76,7 +76,7 @@ WHERE
 """
 
 
-async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
+async def _process_batch(batch: list[StoreChatMessageJob]) -> None:
     passed = [
         job for job in batch
         if await asyncio.to_thread(may_confess_minor, job.message_body)]
@@ -88,8 +88,8 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
         await tx.execute(Q_SELECT_CONVERSATIONS, dict(
             from_uuids=[UUID(job.from_username) for job in passed],
             to_uuids=[UUID(job.to_username) for job in passed],
-            mam_message_ids=[
-                microseconds_to_mam_message_id(job.timestamp_microseconds)
+            chat_message_ids=[
+                microseconds_to_chat_message_id(job.timestamp_microseconds)
                 for job in passed],
             bodies=[job.message_body for job in passed],
         ))
@@ -129,7 +129,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
         )
 
 
-minor_confession_batcher = Batcher[StoreMamMessageJob](
+minor_confession_batcher = Batcher[StoreChatMessageJob](
     process_fn=_process_batch,
     flush_interval=1,
     max_batch_size=1000,

@@ -57,7 +57,7 @@ class AudioMessage(BaseMessage):
 @dataclass(frozen=True)
 class ReactionMessage:
     stanza_id: str
-    target_mam_message_id: int
+    target_chat_message_id: int
     emoji: str
 
 

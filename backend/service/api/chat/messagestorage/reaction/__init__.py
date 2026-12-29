@@ -8,9 +8,9 @@ as a text bubble. Reactions are keyed on the server-assigned `chat_message.id`
 
 A message is archived as two rows whose ids differ only in the low bit -- the
 sender copy is `microseconds << 8` and the recipient copy is that value `+ 1`
-(see `Q_INSERT_MESSAGE` in `service/api/chat/messagestorage/mam`). So the partner's
-copy of any message is `id ^ 1`. A reaction updates both copies by their
-`(person_id, id)` primary key.
+(see `Q_INSERT_MESSAGE` in `service/api/chat/messagestorage/chatmessage`). So
+the partner's copy of any message is `id ^ 1`. A reaction updates both copies by
+their `(person_id, id)` primary key.
 
 A user may only react to the *other* person's messages, so the reactor's update
 is guarded by `direction = 'I'`. Each message therefore has at most one
@@ -22,7 +22,7 @@ client, so a reaction can't be aimed at an arbitrary third party.
 
 The target row is guaranteed to already exist: a message is delivered to the
 recipient only by the batcher's post-flush callback (see `Batcher._process_batch`),
-so no client can learn a message's `mam_id` until after its rows are committed.
+so no client can learn a message's id until after its rows are committed.
 A missing target therefore means a genuinely absent or own-message reaction, not
 a not-yet-flushed one.
 """
@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from serviceshared.database import Tx, api_tx
-from service.api.chat.messagestorage.mam import sibling_mam_id
+from service.api.chat.messagestorage.chatmessage import sibling_chat_message_id
 
 
 Q_FETCH_REACTION_TARGET = """
@@ -173,7 +173,7 @@ async def fetch_reaction_target(
     )
 
 
-async def set_mam_reaction(
+async def set_chat_message_reaction(
     tx: Tx,
     reactor_username: str,
     partner_username: str,
@@ -194,7 +194,7 @@ async def set_mam_reaction(
     is still updated so their app behaves normally, but the partner's copy is
     left untouched.
     """
-    partner_copy_id = sibling_mam_id(reactor_copy_id)
+    partner_copy_id = sibling_chat_message_id(reactor_copy_id)
     reaction = emoji if emoji else None
 
     if deliver_to_recipient:

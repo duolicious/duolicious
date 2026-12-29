@@ -103,7 +103,7 @@ def beh_counts_query(everyone: bool) -> str:
 
     `messages_received` counts the recipient's own archive copies, so
     messages from shadow-banned senders (never delivered) do not count.
-    The mam id encodes the timestamp in its high bits, so the cutoff is
+    The message id encodes the timestamp in its high bits, so the cutoff is
     applied to `id` directly (`cutoff_mid`), keeping the scan on the primary
     key.
     """

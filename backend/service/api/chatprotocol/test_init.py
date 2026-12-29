@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from service.api.chatprotocol.mam_id import decode_mam_id
+from service.api.chatprotocol.chat_message_id import decode_chat_message_id
 from service.api.chatprotocol.message import (
     AudioMessage,
     ChatMessage,
@@ -12,7 +12,7 @@ from service.api.chatprotocol import outbound
 from serviceshared.constants import LSERVER, MAX_ONLINE_SUBSCRIPTIONS
 from service.api.chatprotocol.inbound import (
     InboxSnapshotQuery,
-    MamQuery,
+    HistoryQuery,
     MarkDisplayed,
     MarkVisitorsChecked,
     Ping,
@@ -34,8 +34,8 @@ from service.api.chatprotocol.outbound import (
     IncomingChat,
     IncomingReaction,
     IncomingTyping,
-    MamFin,
-    MamResult,
+    HistoryEnd,
+    HistoryResult,
     MessageBlocked,
     MessageDelivered,
     MessageNotUnique,
@@ -137,20 +137,20 @@ OUTBOUND_SAMPLES = [
     ReactionBlocked(stanza_id='id1'),
     ReadReceipt(from_username=U1, to_username=U2),
     ReadReceipt(from_username=U1, to_username=U2, stamp='2020-01-01T00:00:00.000000Z'),
-    MamResult(
+    HistoryResult(
         viewer_username=U1, query_id='7', result_id='ABCD', forwarded_id='fwd',
         stamp='2020-01-01T00:00:00.000000Z', msg_from_username=U1,
         msg_to_username=U2, stanza_id='id1', body='hi'),
-    MamResult(
+    HistoryResult(
         viewer_username=U1, query_id='7', result_id='ABCD', forwarded_id='fwd',
         stamp='2020-01-01T00:00:00.000000Z', msg_from_username=U1,
         msg_to_username=U2, stanza_id='id1', body='hi', audio_uuid='au'),
-    MamResult(
+    HistoryResult(
         viewer_username=U1, query_id='7', result_id='ABCD', forwarded_id='fwd',
         stamp='2020-01-01T00:00:00.000000Z', msg_from_username=U1,
         msg_to_username=U2, stanza_id='id1', body='hi',
         reaction='\U0001f44d', reaction_from='self'),
-    MamFin(viewer_username=U1, query_id='7'),
+    HistoryEnd(viewer_username=U1, query_id='7'),
     InboxSnapshot(payload=_INBOX_PAYLOAD),
     InboxEntry(payload=_INBOX_CONVERSATION),
     AuthSuccess(),
@@ -283,38 +283,38 @@ class TestInboundParsing(unittest.TestCase):
         js = (
             f'{{"duo_reaction": {{"@to": "{U2}@{LSERVER}", "@id": "r1", '
             f'"@mam_id": "ABCD", "@emoji": "❤️"}}}}')
-        target_mam_message_id = decode_mam_id('ABCD')
-        assert target_mam_message_id is not None
+        target_chat_message_id = decode_chat_message_id('ABCD')
+        assert target_chat_message_id is not None
         self.assertEqual(
             parse_incoming(js),
             ReactionMessage(
                 stanza_id='r1',
-                target_mam_message_id=target_mam_message_id,
+                target_chat_message_id=target_chat_message_id,
                 emoji='❤️'))
 
     def test_reaction_target_is_mam_id_not_to_jid(self) -> None:
         js = ('{"duo_reaction": {"@id": "r1", "@mam_id": "ABCD", '
               '"@emoji": "❤️"}}')
-        target_mam_message_id = decode_mam_id('ABCD')
-        assert target_mam_message_id is not None
+        target_chat_message_id = decode_chat_message_id('ABCD')
+        assert target_chat_message_id is not None
         self.assertEqual(
             parse_incoming(js),
             ReactionMessage(
                 stanza_id='r1',
-                target_mam_message_id=target_mam_message_id,
+                target_chat_message_id=target_chat_message_id,
                 emoji='❤️'))
 
     def test_reaction_clear(self) -> None:
         js = (
             f'{{"duo_reaction": {{"@to": "{U2}@{LSERVER}", "@id": "r1", '
             f'"@mam_id": "ABCD", "@emoji": ""}}}}')
-        target_mam_message_id = decode_mam_id('ABCD')
-        assert target_mam_message_id is not None
+        target_chat_message_id = decode_chat_message_id('ABCD')
+        assert target_chat_message_id is not None
         self.assertEqual(
             parse_incoming(js),
             ReactionMessage(
                 stanza_id='r1',
-                target_mam_message_id=target_mam_message_id,
+                target_chat_message_id=target_chat_message_id,
                 emoji=''))
 
     def test_reaction_rejects_bad_mam_id(self) -> None:
@@ -344,7 +344,7 @@ class TestInboundParsing(unittest.TestCase):
         self.assertEqual(parse_incoming(js), MarkDisplayed(to_username=U2))
         self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
-    def test_mam_query(self) -> None:
+    def test_history_query(self) -> None:
         js = (
             f'{{"iq": {{"@type": "set", "@id": "7", "query": '
             f'{{"@xmlns": "urn:xmpp:mam:2", "@queryid": "7", "x": '
@@ -354,7 +354,7 @@ class TestInboundParsing(unittest.TestCase):
             f'"before": ""}}}}}}}}')
         self.assertEqual(
             parse_incoming(js),
-            MamQuery(query_id='7', with_username=U2, before=None, max='3'))
+            HistoryQuery(query_id='7', with_username=U2, before=None, max='3'))
         self.assertIsNone(parse_incoming(js.replace(U2, '123')))
 
     def test_query_visitors(self) -> None:

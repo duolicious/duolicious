@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import regex
 
 from service.api.chatprotocol.jid import jid_to_username
-from service.api.chatprotocol.mam_id import decode_mam_id
+from service.api.chatprotocol.chat_message_id import decode_chat_message_id
 from service.api.chatprotocol.message import (
     AUDIO_MESSAGE_BODY,
     AudioMessage,
@@ -63,7 +63,7 @@ class RegisterWebPushSubscription:
 
 
 @dataclass(frozen=True)
-class MamQuery:
+class HistoryQuery:
     query_id: str
     with_username: str
     before: str | None
@@ -97,7 +97,7 @@ Inbound = (
     | UnsubscribeOnline
     | RegisterPushToken
     | RegisterWebPushSubscription
-    | MamQuery
+    | HistoryQuery
     | InboxSnapshotQuery
     | MarkDisplayed
     | VisitorsQuery
@@ -141,19 +141,19 @@ def reaction_from_element(el: Element) -> ReactionMessage | None:
     stanza_id = stanza_id if stanza_id and len(stanza_id) <= 250 else None
 
     mam_id = el.get('mam_id')
-    target_mam_message_id = decode_mam_id(mam_id) if mam_id else None
+    target_chat_message_id = decode_chat_message_id(mam_id) if mam_id else None
     emoji = el.get('emoji') or ''
 
     if not stanza_id:
         return None
-    if target_mam_message_id is None:
+    if target_chat_message_id is None:
         return None
     if not _is_valid_reaction_emoji(emoji):
         return None
 
     return ReactionMessage(
         stanza_id=stanza_id,
-        target_mam_message_id=target_mam_message_id,
+        target_chat_message_id=target_chat_message_id,
         emoji=emoji,
     )
 
@@ -214,7 +214,7 @@ def message_from_element(el: Element) -> Message | None:
     return None
 
 
-def _try_mam(el: Element) -> MamQuery | None:
+def _try_history_query(el: Element) -> HistoryQuery | None:
     query = el if el.tag == 'query' else el.descendant('query')
     if query is None:
         return None
@@ -242,7 +242,7 @@ def _try_mam(el: Element) -> MamQuery | None:
     )
     max_ = max_el.text if max_el is not None and max_el.text else None
 
-    return MamQuery(
+    return HistoryQuery(
         query_id=query_id,
         with_username=with_username,
         before=before,
@@ -302,9 +302,9 @@ def _interpret(el: Element) -> Inbound | None:
     if el.tag == 'duo_reaction':
         return reaction_from_element(el)
 
-    mam = _try_mam(el)
-    if mam is not None:
-        return mam
+    history_query = _try_history_query(el)
+    if history_query is not None:
+        return history_query
 
     mark_displayed = _try_mark_displayed(el)
     if mark_displayed is not None:

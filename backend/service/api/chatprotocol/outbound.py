@@ -405,7 +405,7 @@ class ReactionBlocked(Outbound):
 
 @_register
 @dataclass(frozen=True)
-class MamResult(Outbound):
+class HistoryResult(Outbound):
     viewer_username: str
     query_id: str
     result_id: str
@@ -472,7 +472,7 @@ class MamResult(Outbound):
 
 @_register
 @dataclass(frozen=True)
-class MamFin(Outbound):
+class HistoryEnd(Outbound):
     viewer_username: str
     query_id: str
 

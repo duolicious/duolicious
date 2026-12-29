@@ -4,12 +4,12 @@ from service.api.chat.messagestorage.inbox import (
         process_upsert_conversation_batch,
         set_inbox_reaction,
 )
-from service.api.chat.messagestorage.mam import (
-        process_store_mam_message_batch,
-        StoreMamMessageJob)
+from service.api.chat.messagestorage.chatmessage import (
+        process_store_chat_message_batch,
+        StoreChatMessageJob)
 from service.api.chat.messagestorage.minorconfession import (
         minor_confession_batcher)
-from service.api.chat.messagestorage.reaction import set_mam_reaction
+from service.api.chat.messagestorage.reaction import set_chat_message_reaction
 from service.api.chat.messagestorage.setmessaged import (
         process_set_messaged_batch,
         SetMessagedJob)
@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class StoreMessageJob:
-    store_mam_message_job: StoreMamMessageJob
+    store_chat_message_job: StoreChatMessageJob
     upsert_conversation_job: UpsertConversationJob
     messaged_job: SetMessagedJob
 
@@ -46,7 +46,7 @@ def store_message(
         timestamp_microseconds = now_microseconds()
 
     job = StoreMessageJob(
-        store_mam_message_job=StoreMamMessageJob(
+        store_chat_message_job=StoreChatMessageJob(
             timestamp_microseconds=timestamp_microseconds,
             from_username=from_username,
             to_username=to_username,
@@ -119,7 +119,7 @@ async def store_reaction(
 
     async with api_tx('read committed') as tx:
         await lock_people(tx, ids=[reactor_id, partner_id])
-        stored = await set_mam_reaction(
+        stored = await set_chat_message_reaction(
             tx,
             reactor_username=reactor_username,
             partner_username=partner_username,
@@ -178,8 +178,8 @@ async def store_reaction(
 
 
 async def _process_store_message_batch(batch: list[StoreMessageJob]) -> None:
-    store_mam_message_jobs = [
-            job.store_mam_message_job
+    store_chat_message_jobs = [
+            job.store_chat_message_job
             for job in batch]
 
     upsert_conversation_jobs = [
@@ -196,11 +196,11 @@ async def _process_store_message_batch(batch: list[StoreMessageJob]) -> None:
             for job in messaged_jobs
             for person_id in (job.from_id, job.to_id)
         })
-        await process_store_mam_message_batch(tx, store_mam_message_jobs)
+        await process_store_chat_message_batch(tx, store_chat_message_jobs)
         await process_upsert_conversation_batch(tx, upsert_conversation_jobs)
         await process_set_messaged_batch(tx, messaged_jobs)
 
-    for job in store_mam_message_jobs:
+    for job in store_chat_message_jobs:
         minor_confession_batcher.enqueue(job)
 
 _store_message_batcher = Batcher[StoreMessageJob](
