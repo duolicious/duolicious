@@ -69,6 +69,7 @@ const RenderGifItem = ({
     <View style={styles.gifItemContainer}>
       <Pressable role="button" aria-label="GIF" onPress={() => onPress(gifUrl)}>
         <AutoResizingGif
+          key={previewUrl}
           priority={priority}
           uri={previewUrl}
           activityIndicator="default"
