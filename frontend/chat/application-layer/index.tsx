@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { getRandomString } from '../../random/string';
-import { deleteFromArray, assert } from '../../util/util';
+import { assert } from '../../util/util';
 import { GIF_MESSAGE, isGifUrl } from '../../util/gif';
 import { listen, notify, lastEvent } from '../../events/events';
 import { getAndRegisterPushToken } from '../../notifications/notifications';
@@ -357,67 +357,7 @@ const jidToBareJid = (jid: string): string =>
 const personUuidToJid = (personUuid: string): string =>
   `${personUuid}@duolicious.app`;
 
-const setInboxSent = (recipientPersonUuid: string, message: string) => {
-  const i = cloneInboxForUpdate();
-  if (!i) return;
-
-  const chatsConversation =
-    i.chats.conversationsMap[recipientPersonUuid] as Conversation | undefined;
-  const introsConversation =
-    i.intros.conversationsMap[recipientPersonUuid] as Conversation | undefined;
-
-  const updatedConversation: Conversation = {
-    personUuid: recipientPersonUuid,
-    urlSlug: null,
-    name: '',
-    matchPercentage: 0,
-    matchScore: 0,
-    photoUuid: null,
-    isAvailableUser: true,
-    location: 'archive',
-    photoBlurhash: '',
-    isVerified: false,
-    introScore: null,
-    matchesSearchFilters: true,
-    ...chatsConversation,
-    ...introsConversation,
-    hidden: false,
-    hiddenWord: null,
-    lastMessage: message,
-    lastMessageRead: true,
-    lastMessageTimestamp: new Date(),
-  };
-
-  // It's a new conversation. It stays hidden until someone replies, unless the
-  // server pushes it to a sender who sees unreplied conversations in Chats
-  if (!chatsConversation && !introsConversation) {
-    updatedConversation.location = 'nowhere';
-  }
-  // It was an intro before the new message. Move it to chats
-  else if (!chatsConversation) {
-    updatedConversation.location = 'chats';
-
-    i.chats.conversationsMap[recipientPersonUuid] = updatedConversation;
-    i.chats.conversations = Object.values(i.chats.conversationsMap);
-
-    // Remove conversation from intros
-    deleteFromArray(i.intros.conversations, introsConversation);
-    delete i.intros.conversationsMap[recipientPersonUuid];
-  }
-  // It was a chat before the new message. Update the chat.
-  else {
-    Object.assign(chatsConversation, updatedConversation);
-  }
-
-  // We could've returned `i` instead of a shallow copy. But then it
-  // wouldn't trigger re-renders when passed to a useState setter.
-  notify<Inbox>('inbox', {...i});
-};
-
-// Merges a complete conversation (pushed by the server as `duo_inbox_entry`
-// when a message arrives) into the inbox. The server's copy is authoritative,
-// so there's nothing left to fetch, even when the sender is a new person.
-const setInboxRecieved = (conversation: Conversation) => {
+const setInboxConversation = (conversation: Conversation) => {
   const inbox = cloneInboxForUpdate();
   if (!inbox) return;
 
@@ -429,6 +369,26 @@ const setInboxRecieved = (conversation: Conversation) => {
   notify<Inbox>('inbox', conversationsToInbox(conversations));
 };
 
+const setInboxSent = (recipientPersonUuid: string, message: string) => {
+  const inbox = getInbox();
+  if (!inbox) return;
+
+  const conversation = allConversations(inbox)
+    .find((c) => c.personUuid === recipientPersonUuid);
+
+  if (!conversation) return;
+
+  setInboxConversation({
+    ...conversation,
+    location: conversation.location === 'intros' ? 'chats' : conversation.location,
+    hidden: false,
+    hiddenWord: null,
+    lastMessage: message,
+    lastMessageRead: true,
+    lastMessageTimestamp: new Date(),
+  });
+};
+
 const onReceiveInboxEntry = (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (doc?.duo_inbox_entry === undefined) {
     return;
@@ -438,7 +398,9 @@ const onReceiveInboxEntry = (doc: any) => { // eslint-disable-line @typescript-e
     const conversation = conversationFromWire(doc.duo_inbox_entry);
 
     if (conversation) {
-      setInboxRecieved(conversation);
+      // The server's copy is complete, so there's nothing left to fetch, even
+      // when the sender is a new person.
+      setInboxConversation(conversation);
     }
   } catch { }
 };
