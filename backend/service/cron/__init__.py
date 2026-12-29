@@ -8,6 +8,7 @@ logging.basicConfig(
     format='%(levelname)s:     %(asctime)s %(name)s: %(message)s',
 )
 
+from service.cron.chatmessagecopy import copy_chat_messages
 from service.cron.checkphotos import check_photos_forever
 from service.cron.clubcounts import fold_club_count_deltas_forever
 from service.cron.clubembeddings import (
@@ -110,6 +111,8 @@ async def main() -> None:
             refresh_club_seo_forever(),
 
             refresh_spotify_forever(),
+
+            copy_chat_messages(),
         )
         asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, jobs.cancel)
 
