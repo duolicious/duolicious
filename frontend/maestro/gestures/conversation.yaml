@@ -126,6 +126,22 @@ appId: app.duolicious
       - assertNotVisible: Delivered.*
 
 - runFlow:
+    label: Picking a reaction found by searching keeps your place
+    commands:
+      - longPressOn: voice message.*
+      - tapOn: More reactions
+      - tapOn: Search emojis
+      - inputText: trophy
+      - tapOn: 🏆
+      - extendedWaitUntil:
+          notVisible:
+            id: android:id/inputArea
+          timeout: 10000
+      - assertVisible: You and Robin
+      - tapOn: 🏆
+      - assertNotVisible: 🏆
+
+- runFlow:
     label: Tapping a link only opens it
     commands:
       - tapOn: https://example.com/android
