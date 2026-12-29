@@ -94,6 +94,16 @@ describe('chat websocket app-state handling', () => {
     expect(socket.closeCalls).toBe(1);
   });
 
+  test('closes a connection which opens after the app is backgrounded', () => {
+    const socket = currentSocket();
+
+    setAppState('background');
+    socket.readyState = FakeWebSocket.OPEN;
+    socket.onopen?.();
+
+    expect(socket.readyState).not.toBe(FakeWebSocket.OPEN);
+  });
+
   test('keeps the connection through a transient inactive state', () => {
     const socket = currentSocket();
 
