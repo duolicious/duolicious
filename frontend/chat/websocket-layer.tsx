@@ -104,6 +104,7 @@ const connectChatWebSocket = (): void => {
 
   _ws.onopen = () => {
     if (ws !== _ws) {
+      _ws.close();
       return;
     }
 
