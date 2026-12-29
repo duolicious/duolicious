@@ -1120,7 +1120,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
               stayAtBottom({ animated: true });
               contentHeightRef.current = contentHeight;
             }}
-            scrollEventThrottle={0}
+            scrollEventThrottle={16}
             maintainVisibleContentPosition={{
               minIndexForVisible: 0
             }}
