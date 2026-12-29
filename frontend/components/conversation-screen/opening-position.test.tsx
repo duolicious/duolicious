@@ -79,6 +79,18 @@ test('the keyboard opening is followed only from the bottom', async () => {
   expect(scrolls()).toHaveLength(1);
 });
 
+test('the keyboard reopening is followed after closing at the bottom', async () => {
+  await open();
+  await resize(300);
+  await grow(1000);
+  await scrollTo(700, 1000);
+  await resize(300);
+  scrolls().length = 0;
+  await resize(100);
+
+  expect(scrolls()).toEqual([[{ animated: false }]]);
+});
+
 test('the keyboard covering a chat too short to scroll is followed', async () => {
   await open();
   await resize(100);
