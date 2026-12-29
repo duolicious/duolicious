@@ -12,32 +12,80 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DO $$
+CREATE OR REPLACE FUNCTION
+    copy_to_chat_message()
+RETURNS TRIGGER AS $$
 BEGIN
-    IF EXISTS (
-        SELECT 1 FROM pg_attribute
-        WHERE attrelid = 'person'::regclass
-        AND attname = 'personality'
-        AND NOT attisdropped
-    ) THEN
-        ALTER TABLE person
-            DROP COLUMN personality,
-            DROP COLUMN presence_score,
-            DROP COLUMN absence_score,
-            DROP COLUMN IF EXISTS answer_vector_trial;
+    INSERT INTO chat_message (
+        id,
+        person_id,
+        prospect_uuid,
+        direction,
+        question_id,
+        audio_uuid,
+        body,
+        stanza_id,
+        reaction
+    )
+    VALUES (
+        NEW.id,
+        NEW.person_id,
+        NEW.remote_bare_jid::UUID,
+        NEW.direction,
+        NEW.question_id,
+        NEW.audio_uuid,
+        NEW.body,
+        NEW.stanza_id,
+        NEW.reaction
+    )
+    ON CONFLICT (person_id, id) DO UPDATE SET
+        reaction = EXCLUDED.reaction;
 
-        ALTER TABLE question
-            DROP COLUMN presence_given_yes,
-            DROP COLUMN presence_given_no,
-            DROP COLUMN absence_given_yes,
-            DROP COLUMN absence_given_no;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ BEGIN
+    IF to_regclass('chat_message') IS NOT NULL THEN
+        RETURN;
     END IF;
+
+    CREATE TRIGGER
+        trigger_copy_to_chat_message
+    AFTER INSERT OR UPDATE OF reaction ON
+        mam_message
+    FOR EACH ROW WHEN (
+        pg_trigger_depth() = 0
+    ) EXECUTE FUNCTION
+        copy_to_chat_message();
+
+    CREATE TABLE chat_message (
+        id BIGINT NOT NULL,
+        person_id INT NOT NULL
+            REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        prospect_uuid UUID NOT NULL,
+        direction mam_direction NOT NULL,
+        question_id SMALLINT,
+        audio_uuid TEXT,
+        body TEXT NOT NULL,
+        stanza_id TEXT NOT NULL,
+        reaction TEXT,
+        PRIMARY KEY (person_id, id)
+    );
+
+    CREATE INDEX idx__chat_message__person_id__prospect_uuid__id
+        ON chat_message(person_id, prospect_uuid, id);
+
+    CREATE INDEX idx__chat_message__audio_uuid
+        ON chat_message(audio_uuid)
+        WHERE audio_uuid IS NOT NULL;
+
+    CREATE TABLE chat_message_copy (
+        person_id INT NOT NULL,
+        remote_bare_jid TEXT NOT NULL,
+        id BIGINT NOT NULL,
+        finished BOOLEAN NOT NULL
+    );
+
+    INSERT INTO chat_message_copy VALUES (0, '', 0, FALSE);
 END $$;
-
-DROP FUNCTION IF EXISTS
-    trait_ratio(INT[], INT[], INT),
-    match_percentage(FLOAT, VECTOR, VECTOR, VECTOR, VECTOR),
-    unrounded_match_percentage(FLOAT, VECTOR, VECTOR, VECTOR, VECTOR),
-    answer_vector_weight(BOOLEAN);
-
-DROP TABLE IF EXISTS answer_vector_blend;
