@@ -17,6 +17,9 @@ const scrolls = () => list().instance.scrollToEnd.mock.calls;
 
 const wait = () => act(async () => { jest.runOnlyPendingTimers(); });
 
+const rest = (ms = 1000) =>
+  act(async () => { jest.advanceTimersByTime(ms); });
+
 const grow = (height: number) =>
   act(async () => list().props.onContentSizeChange(100, height));
 
@@ -25,11 +28,16 @@ const resize = (height: number) =>
     nativeEvent: { layout: { height } },
   }));
 
-const scrollTo = (y: number, height: number, viewportHeight = 100) =>
+const scrollTo = (
+  y: number,
+  height: number,
+  viewportHeight = 100,
+  width = 100,
+) =>
   act(async () => list().props.onScroll({
     nativeEvent: {
       contentOffset: { y },
-      contentSize: { height },
+      contentSize: { width, height },
       layoutMeasurement: { height: viewportHeight },
     },
   }));
@@ -80,21 +88,16 @@ test('a message that grows is followed only from the bottom', async () => {
   expect(scrolls()).toHaveLength(2);
 });
 
-test('GIFs that load one after another are followed', async () => {
+test.each([
+  ['shorter', 900, 150, 100],
+  ['longer', 1200, 300, 100],
+  ['wider', 1000, 300, 200],
+])('the chat moving up as it gets %s is followed', async (_, height, viewportHeight, width) => {
   await openLongChat();
-  await grow(1200);
-  await scrollTo(750, 1400, 300);
-  await grow(1400);
-
-  expect(scrolls()).toEqual([[{ animated: true }], [{ animated: true }]]);
-});
-
-test('a chat that shrinks while it opens is followed', async () => {
-  await open();
-  await scrollTo(700, 1000, 300);
-  await scrollTo(600, 900, 150);
+  await grow(height);
+  await scrollTo(600, height, viewportHeight, width);
   scrolls().length = 0;
-  await grow(900);
+  await grow(1400);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
 });
@@ -149,6 +152,9 @@ test('the keyboard is followed on the way to a new message', async () => {
   await scrollTo(100, 1000, 300);
   await receive('m3');
   await wait();
+  await scrollTo(90, 1000, 300);
+  await wait();
+  await scrollTo(80, 1000, 300);
   await scrollTo(200, 1000, 300);
   scrolls().length = 0;
   await resize(100);
@@ -156,10 +162,41 @@ test('the keyboard is followed on the way to a new message', async () => {
   expect(scrolls()).toEqual([[{ animated: false }]]);
 });
 
+test.each([
+  ['during', 100, [[{ animated: false }]]],
+  ['long after', 1000, []],
+])('the keyboard opening %s an unfinished scroll to a new message', async (_, ms, calls) => {
+  await openLongChat();
+  await scrollTo(100, 1000, 300);
+  await rest();
+  await receive('m3');
+  await wait();
+  await wait();
+  await scrollTo(200, 1000, 300);
+  await rest(ms);
+  scrolls().length = 0;
+  await resize(100);
+
+  expect(scrolls()).toEqual(calls);
+});
+
+test('scrolling up in one step keeps your place long after a new message', async () => {
+  await openLongChat();
+  await receive('m3');
+  await wait();
+  await rest();
+  scrolls().length = 0;
+  await scrollTo(550, 1000, 300);
+  await resize(100);
+
+  expect(scrolls()).toEqual([]);
+});
+
 test('the keyboard is followed in a chat opened after scrolling up another', async () => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
   await switchTo('ali');
+  await rest();
   scrolls().length = 0;
   await resize(100);
 
@@ -172,33 +209,19 @@ test('the keyboard reopening is followed after closing at the bottom', async () 
   await scrollTo(900, 1000);
   await scrollTo(700, 1000);
   await resize(300);
-  await wait();
+  await rest();
   scrolls().length = 0;
   await resize(100);
 
   expect(scrolls()).toEqual([[{ animated: false }]]);
 });
 
-test('the keyboard reopening keeps your place if a message grew meanwhile', async () => {
+test('the keyboard is followed after a GIF shrinks and leaves you at the bottom', async () => {
   await openLongChat();
+  await scrollTo(550, 1000, 300);
+  await grow(900);
+  await rest();
   await resize(100);
-  await scrollTo(900, 1000);
-  await scrollTo(700, 1000);
-  await grow(1400);
-  await resize(300);
-  await wait();
-  scrolls().length = 0;
-  await resize(100);
-
-  expect(scrolls()).toEqual([]);
-});
-
-test('the keyboard covering a chat too short to scroll is followed', async () => {
-  await open();
-  await resize(100);
-  await grow(90);
-  scrolls().length = 0;
-  await resize(50);
 
   expect(scrolls()).toEqual([[{ animated: false }]]);
 });
@@ -210,15 +233,6 @@ test('the list getting taller doesn’t scroll it', async () => {
   await resize(200);
 
   expect(scrolls()).toEqual([]);
-});
-
-test('a message that grows after the list gets taller is followed', async () => {
-  await openLongChat();
-  await scrollTo(500, 1000, 500);
-  await resize(500);
-  await grow(1200);
-
-  expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
 test('scrolling is reported while it happens', async () => {
@@ -276,10 +290,20 @@ test('a profile covering the chat keeps your place', async () => {
   await scrollTo(200, 1000, 300);
   await grow(0);
   await resize(0);
-  await wait();
+  await rest();
   await scrollTo(0, 0, 0);
   await grow(1000);
   await resize(300);
 
   expect(scrolls()).toEqual([]);
+});
+
+test('a message that grows behind a profile is followed', async () => {
+  await openLongChat();
+  await grow(0);
+  await resize(0);
+  await rest();
+  await grow(1200);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });

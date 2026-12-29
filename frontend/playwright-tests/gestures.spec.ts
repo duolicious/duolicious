@@ -350,6 +350,7 @@ test.describe('mouse', () => {
     await input.fill('a\nb\nc\nd');
     await expect(upsell(page)).toBeInViewport({ ratio: 1 });
     await input.fill('');
+    await input.blur();
     await page.setViewportSize({ width: 1280, height: 400 });
     await expect(upsell(page)).toBeInViewport({ ratio: 1 });
 

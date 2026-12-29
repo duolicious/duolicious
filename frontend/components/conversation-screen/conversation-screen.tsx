@@ -533,7 +533,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isFocused, setIsFocused] = useState(true);
 
   const isFollowingRef = useRef(true);
-  const scrollOffsetRef = useRef(0);
+  const changedAtRef = useRef(0);
+  const lastScrollRef = useRef({ y: 0, width: 0, height: 0 });
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
 
@@ -806,7 +807,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     ) {
       // Prevents the list from moving up to the newly added speech bubbles and
       // triggering another fetch
-      if (scrollOffsetRef.current < 2) {
+      if (lastScrollRef.current.y < 2) {
         listRef.current?.scrollTo({ y: 2, animated: false });
       }
 
@@ -830,19 +831,33 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   };
 
   const isNearBottom = (viewportHeight: number) =>
-    contentHeightRef.current - scrollOffsetRef.current - viewportHeight < 100;
+    contentHeightRef.current - lastScrollRef.current.y - viewportHeight < 100;
+
+  const measureIfStill = () => {
+    if (Date.now() - changedAtRef.current > 500) {
+      isFollowingRef.current = isNearBottom(viewportHeightRef.current);
+      lastScrollRef.current.height = contentHeightRef.current;
+    }
+    changedAtRef.current = Date.now();
+  };
 
   const onScroll = useCallback(({nativeEvent}: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { contentOffset: { y }, contentSize, layoutMeasurement } = nativeEvent;
+    const {
+      contentOffset: { y },
+      contentSize: { width, height },
+      layoutMeasurement,
+    } = nativeEvent;
 
     if (!layoutMeasurement.height) return;
 
-    const hasScrolledUp =
-      y < scrollOffsetRef.current &&
-      contentSize.height - y > contentHeightRef.current - scrollOffsetRef.current;
+    measureIfStill();
 
-    scrollOffsetRef.current = y;
-    contentHeightRef.current = contentSize.height;
+    const last = lastScrollRef.current;
+    const hasScrolledUp =
+      y < last.y && width === last.width && height === last.height;
+
+    lastScrollRef.current = { y, width, height };
+    contentHeightRef.current = height;
     isFollowingRef.current =
       isNearBottom(layoutMeasurement.height) ||
       isFollowingRef.current && !hasScrolledUp;
@@ -855,6 +870,13 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       hasFinishedFirstLoad.current = true;
     }
   }, [maybeLoadNextPage]);
+
+  const followNewest = ({ animated }: { animated: boolean }) => {
+    isFollowingRef.current = true;
+    changedAtRef.current = Date.now();
+    lastScrollRef.current.height = 0;
+    listRef.current?.scrollToEnd({ animated });
+  };
 
   const stayAtBottom = ({ animated }: { animated: boolean }) => {
     const scroll = () => {
@@ -1023,8 +1045,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   useLayoutEffect(() => {
     openedAtMessageId.current = lastMessageId;
-    isFollowingRef.current = true;
-    listRef.current?.scrollToEnd({ animated: false });
+    contentHeightRef.current = 0;
+    followNewest({ animated: false });
   }, [hasLoadedMessages]);
 
   // Scroll to end when a new message is added
@@ -1033,8 +1055,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     (async () => {
       await delay(500);
-      isFollowingRef.current = true;
-      listRef.current?.scrollToEnd({ animated: true });
+      followNewest({ animated: true });
+      requestAnimationFrame(() => followNewest({ animated: true }));
     })();
   }, [lastMessageId]);
 
@@ -1126,17 +1148,20 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             ref={listRef}
             onScroll={onScroll}
             onLayout={({ nativeEvent: { layout: { height } } }) => {
+              if (!height) return;
+
+              measureIfStill();
               if (height < viewportHeightRef.current) {
                 stayAtBottom({ animated: false });
               }
               viewportHeightRef.current = height;
-              requestAnimationFrame(() => {
-                isFollowingRef.current ||= isNearBottom(height);
-              });
             }}
             onContentSizeChange={(_, height) => {
+              if (!height) return;
+
+              measureIfStill();
+              contentHeightRef.current = height;
               stayAtBottom({ animated: true });
-              contentHeightRef.current = Math.max(height, contentHeightRef.current);
             }}
             scrollEventThrottle={16}
             maintainVisibleContentPosition={{
