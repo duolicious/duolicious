@@ -12,23 +12,32 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DROP FUNCTION IF EXISTS
-    match_percentage(BOOLEAN, VECTOR, VECTOR, VECTOR, VECTOR);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_attribute
+        WHERE attrelid = 'person'::regclass
+        AND attname = 'personality'
+        AND NOT attisdropped
+    ) THEN
+        ALTER TABLE person
+            DROP COLUMN personality,
+            DROP COLUMN presence_score,
+            DROP COLUMN absence_score,
+            DROP COLUMN IF EXISTS answer_vector_trial;
 
-CREATE OR REPLACE FUNCTION match_percentage(
-    answer_vector_1 VECTOR,
-    answer_vector_2 VECTOR
-)
-RETURNS SMALLINT AS $$
-    SELECT CLAMP(0, 99, 50 * (1 + CASE
-        WHEN answer_vector_1 <#> answer_vector_2 > 0
-        THEN LEAST(
-            -0.64 * (answer_vector_1 <#> answer_vector_2),
-            tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
-        )
-        ELSE LEAST(
-            -3.37 * (answer_vector_1 <#> answer_vector_2),
-            tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
-        )
-    END))::SMALLINT;
-$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
+        ALTER TABLE question
+            DROP COLUMN presence_given_yes,
+            DROP COLUMN presence_given_no,
+            DROP COLUMN absence_given_yes,
+            DROP COLUMN absence_given_no;
+    END IF;
+END $$;
+
+DROP FUNCTION IF EXISTS
+    trait_ratio(INT[], INT[], INT),
+    match_percentage(FLOAT, VECTOR, VECTOR, VECTOR, VECTOR),
+    unrounded_match_percentage(FLOAT, VECTOR, VECTOR, VECTOR, VECTOR),
+    answer_vector_weight(BOOLEAN);
+
+DROP TABLE IF EXISTS answer_vector_blend;
