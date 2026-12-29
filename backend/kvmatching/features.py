@@ -95,7 +95,8 @@ class Features:
             self.pref_last_online_id)
         self.pref_two_way = self._pref_two_way(people)
 
-        self.personality = self._personality()
+        self.answer_vector = np.stack(
+            self.people["answer_vector"].to_list()).astype(np.float32)
         self.about = self._about()
         (self.intros_received, self.intros_replied, self.intros_sent,
          self.messages_received) = self._counters()
@@ -200,14 +201,6 @@ class Features:
     def _pref_two_way(self, p: pd.DataFrame) -> FloatArray:
         v = p[PREF_TWO_WAY + ["has_club_filter"]].fillna(False).to_numpy(bool)
         return v.astype(np.float32)
-
-    def _personality(self) -> FloatArray:
-        s = self.people["personality"].to_numpy()
-        out = np.zeros((self.n, 47), dtype=np.float32)
-        for i, values in enumerate(s):
-            if values is not None:
-                out[i] = values
-        return out
 
 
 class TensorFeatures:

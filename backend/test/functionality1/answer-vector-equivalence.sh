@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# A user's personality vector must come out identical regardless of *how* their
+# A user's answer vector must come out identical regardless of *how* their
 # answers reach their profile:
 #
 #   1. one at a time, via authenticated POST /answer; versus
@@ -10,9 +10,7 @@
 #      back in (/check-otp).
 #
 # Each user answers the same fixed questions the same way, so their stored
-# `presence_score`, `absence_score`, `count_answers` and `personality` vectors
-# must match exactly. (`sign_in`, `answer` and `snapshot_user_personality` come from
-# ../util/setup.sh.)
+# `answer_vector`, `answer_vector_sum` and `count_answers` must match exactly.
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 cd "$script_dir"
@@ -23,7 +21,7 @@ set -xe
 
 # The shared answer set: question_id, answer, public. A mix of yes/no and
 # public/private, plus a skip (null) which is stored but doesn't count towards
-# the personality.
+# the answer vector.
 ANSWERS=(
   "1 true  true"
   "2 false true"
@@ -104,13 +102,20 @@ sign_in_with_answers () {
   jc POST /check-otp -d '{ "otp": "000000" }' > /dev/null
 }
 
-# Fail (printing a diff) unless two users have identical stored vectors.
-assert_same_personality () {
-  diff <(snapshot_user_personality "$1" snapshot) <(snapshot_user_personality "$2" snapshot)
+stored_answers () {
+  q "
+    select count_answers, answer_vector_sum, answer_vector
+    from person where email = '$1'"
 }
 
-# A new user's sign-up answers produce the same personality as answering one at
-# a time.
+# Fail (printing a diff) unless two users have identical stored vectors.
+assert_same_answer_vector () {
+  [[ "$(q "select count_answers from person where email = '$1'")" = 6 ]]
+  diff <(stored_answers "$1") <(stored_answers "$2")
+}
+
+# A new user's sign-up answers produce the same answer vector as answering one
+# at a time.
 onboarding_flush_matches_one_at_a_time () {
   reset_db
 
@@ -119,11 +124,11 @@ onboarding_flush_matches_one_at_a_time () {
 
   onboard_with_answers newbie@example.com
 
-  assert_same_personality baseline@example.com newbie@example.com
+  assert_same_answer_vector baseline@example.com newbie@example.com
 }
 
 # An existing user's sign-up answers, flushed at /check-otp, produce the same
-# personality as answering one at a time.
+# answer vector as answering one at a time.
 signin_flush_matches_one_at_a_time () {
   reset_db
 
@@ -133,7 +138,7 @@ signin_flush_matches_one_at_a_time () {
   ../util/create-user.sh returning 0
   sign_in_with_answers returning@example.com
 
-  assert_same_personality baseline@example.com returning@example.com
+  assert_same_answer_vector baseline@example.com returning@example.com
 }
 
 onboarding_flush_matches_one_at_a_time

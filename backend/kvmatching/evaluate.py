@@ -162,7 +162,7 @@ class Scorer:
 
 
 def prod_scorer(f: Features, device: torch.device) -> Scorer:
-    return Scorer(f.personality, f.personality, device)
+    return Scorer(f.answer_vector, f.answer_vector, device)
 
 
 def served_lists(sc: Scorer, ed: EvalData, k: int, mode: str,

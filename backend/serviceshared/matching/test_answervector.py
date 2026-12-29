@@ -6,11 +6,11 @@ import numpy
 
 from serviceshared.matching.answervector import (
     IntArray,
+    answer_count_weight,
     answer_vector,
     from_answers,
     given,
 )
-from serviceshared.matching.personality import answer_count_weight
 
 
 def accumulate(answers: Iterable[tuple[int, bool | None]]) -> IntArray:

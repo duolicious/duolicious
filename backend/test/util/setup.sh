@@ -324,24 +324,6 @@ answer () {
   }' > /dev/null
 }
 
-# Print one user's stored personality vectors in a stable, diffable form, with
-# every line prefixed by `label`. Pass the same label for two users to compare
-# them with `diff`.
-# Example: diff <(snapshot_user_personality a@x snap) <(snapshot_user_personality b@x snap)
-snapshot_user_personality () {
-  local email=$1
-  local label=$2
-
-  echo "$label count_answers=$(q "
-    select count_answers from person where email = '$email'")"
-  echo "$label presence_score=$(q "
-    select presence_score::text from person where email = '$email'")"
-  echo "$label absence_score=$(q "
-    select absence_score::text from person where email = '$email'")"
-  echo "$label personality=$(q "
-    select personality::text from person where email = '$email'")"
-}
-
 # Lookup an internal numeric person id by email.
 # Example: user1id=$(get_id 'user1@example.com')
 get_id () {

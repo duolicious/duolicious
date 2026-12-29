@@ -12,7 +12,7 @@ ANSWER_VECTOR_MODEL = MATCHING / 'answer_vector.npz'
 MODEL = MATCHING / 'traits.npz'
 
 # These match serviceshared/matching/traits.py and answer_count_weight in
-# serviceshared/matching/personality.py.
+# serviceshared/matching/answervector.py.
 MIN_ANSWERS = 50
 FULL_WEIGHT_ANSWERS = 250
 

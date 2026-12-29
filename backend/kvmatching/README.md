@@ -1,8 +1,8 @@
 # Key-value matching model
 
 Trains the matching model that ranks by *behaviour* — who messaged whom, and
-who skipped whom — rather than by the profile similarity the personality
-vectors and club embeddings already score. This is a training pipeline, not a
+who skipped whom — rather than by the similarity that answer vectors
+and club embeddings already score. This is a training pipeline, not a
 service: a developer runs it by hand against a copy of the production
 database. `serviceshared/kvmatching` is the same model at serving time, and
 builds the features both sides read.
@@ -17,7 +17,7 @@ that
 and the mutual score sums both directions. Hence "key-value": each person is
 both a key and a value, and folding the scalars in as extra dimensions makes
 the pair score one inner product, served from pgvector like the existing
-`personality` column. Both encoders are denoising VAEs (`model.py`) trained
+`answer_vector` column. Both encoders are denoising VAEs (`model.py`) trained
 jointly on profile reconstruction and a directional pair loss over real
 behaviour.
 
