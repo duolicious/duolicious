@@ -19,6 +19,8 @@ const wait = () => act(async () => { jest.runOnlyPendingTimers(); });
 const grow = (height: number) =>
   act(async () => list().props.onContentSizeChange(100, height));
 
+const resize = () => act(async () => list().props.onLayout());
+
 const scrollTo = (y: number, height: number) =>
   act(async () => list().props.onScroll({
     nativeEvent: {
@@ -55,6 +57,21 @@ test('a message that grows is followed only from the bottom', async () => {
 
   await scrollTo(400, 800);
   await grow(1100);
+
+  expect(scrolls()).toHaveLength(1);
+});
+
+test('the keyboard opening is followed only from the bottom', async () => {
+  await open();
+  await grow(500);
+  await scrollTo(400, 500);
+  scrolls().length = 0;
+  await resize();
+
+  expect(scrolls()).toEqual([[{ animated: false }]]);
+
+  await scrollTo(200, 500);
+  await resize();
 
   expect(scrolls()).toHaveLength(1);
 });

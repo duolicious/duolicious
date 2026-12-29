@@ -150,3 +150,10 @@ appId: app.duolicious
           stopApp: false
       - assertVisible: Type a message...
       - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Tapping the message box keeps your place
+    commands:
+      - tapOn: Type a message...
+      - runFlow: ../subflows/hide-keyboard.yaml
+      - assertVisible: You and Robin

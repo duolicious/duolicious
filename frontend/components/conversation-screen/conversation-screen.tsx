@@ -533,7 +533,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const [isFocused, setIsFocused] = useState(true);
 
   const scrollOffsetRef = useRef(0);
-  const layoutMeasurementRef = useRef({ height: 0 });
+  const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
 
   // Descriptive details (name, photo, availability, skipped state) are not
@@ -778,13 +778,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
 
-  const onFocus = useCallback(async () => {
-    if (listRef.current && (messageIds ?? []).length !== 0) {
-      await delay(200);
-      listRef.current.scrollToEnd({ animated: true });
-    }
-  }, [messageIds]);
-
   const maybeLoadNextPage = useCallback(async () => {
     if (
       !personUuid ||
@@ -835,7 +828,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const onScroll = useCallback(({nativeEvent}: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffsetRef.current = nativeEvent.contentOffset.y;
-    layoutMeasurementRef.current = nativeEvent.layoutMeasurement;
+    viewportHeightRef.current = nativeEvent.layoutMeasurement.height;
 
     if (isCloseToTop(nativeEvent) && hasFinishedFirstLoad.current) {
       maybeLoadNextPage();
@@ -845,6 +838,18 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       hasFinishedFirstLoad.current = true;
     }
   }, [maybeLoadNextPage]);
+
+  const stayAtBottom = ({ animated }: { animated: boolean }) => {
+    const distanceToBottom = (
+      contentHeightRef.current - (
+        scrollOffsetRef.current + viewportHeightRef.current
+      )
+    );
+
+    if (distanceToBottom < 100) {
+      listRef.current?.scrollToEnd({ animated });
+    }
+  };
 
   const lastMessageId = _.last(messageIds);
 
@@ -1104,18 +1109,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
+            onLayout={() => stayAtBottom({ animated: false })}
             onContentSizeChange={(_, contentHeight) => {
-              const distanceToBottom = (
-                contentHeightRef.current - (
-                  scrollOffsetRef.current + layoutMeasurementRef.current.height
-                )
-              );
-
+              stayAtBottom({ animated: true });
               contentHeightRef.current = contentHeight;
-
-              if (listRef.current && distanceToBottom < 100) {
-                listRef.current.scrollToEnd({ animated: true });
-              }
             }}
             scrollEventThrottle={0}
             maintainVisibleContentPosition={{
@@ -1200,7 +1197,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
-            onFocus={onFocus}
           />
         }
         {(isSkipped || !isAvailableUser) &&
