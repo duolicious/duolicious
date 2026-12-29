@@ -66,12 +66,12 @@ echo "$receipt" | grep -q duo_message_delivered \
   || { echo "Expected the recipient's archive to stay empty"; exit 1; }
 
 # The sender's chats list shows the conversation
-[[ "$(q "select count(*) from inbox where luser like '${user1uuid}%'")" -ge 1 ]] \
+[[ "$(q "select count(*) from inbox where person_uuid = '${user1uuid}'")" -ge 1 ]] \
   || { echo "Expected the sender to have an inbox row"; exit 1; }
 
 # The recipient's inbox never gains an entry (so the notification cron, which
 # reads `inbox`, never fires for it either)
-[[ "$(q "select count(*) from inbox where luser like '${user2uuid}%'")" -eq 0 ]] \
+[[ "$(q "select count(*) from inbox where person_uuid = '${user2uuid}'")" -eq 0 ]] \
   || { echo "Expected the recipient to have no inbox row"; exit 1; }
 
 
@@ -90,5 +90,5 @@ echo "$receipt" | grep -q duo_message_delivered \
   || { echo "Expected the recipient's archive to receive the message"; exit 1; }
 
 # The recipient now has an inbox entry
-[[ "$(q "select count(*) from inbox where luser like '${user2uuid}%'")" -ge 1 ]] \
+[[ "$(q "select count(*) from inbox where person_uuid = '${user2uuid}'")" -ge 1 ]] \
   || { echo "Expected the recipient to have an inbox row"; exit 1; }

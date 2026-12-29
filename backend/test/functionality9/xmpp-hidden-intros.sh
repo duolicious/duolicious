@@ -102,8 +102,8 @@ received=$(curl -sX GET "http://localhost:3001/pop?id=recipient")
 [[ "$(entry_fields "$received")" == "intros|true|true" ]]
 [[ "$(count_pushes_to 'recipient-token')" -eq 0 ]]
 [[ "$(q "select unread_count from inbox
-         where luser = '${recipientuuid}'
-         and remote_bare_jid = '${senderuuid}@duolicious.app'")" -eq 0 ]]
+         where person_uuid = '${recipientuuid}'
+         and prospect_uuid = '${senderuuid}'")" -eq 0 ]]
 [[ "$(message_checks_for "$recipientuuid")" -eq 0 ]]
 
 

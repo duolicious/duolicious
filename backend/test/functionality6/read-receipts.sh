@@ -102,7 +102,7 @@ mark_displayed "$user2uuid" "$user2token" "$user1uuid"
 displayed_at=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ -n "$displayed_at" ]] || { echo "Expected inbox.displayed_at to be set, got '$displayed_at'"; exit 1; }
 
@@ -140,7 +140,7 @@ sleep 2
 displayed_at_after_reopen=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ "$displayed_at_after_reopen" == "$first_displayed_at" ]] \
   || { echo "Expected displayed_at to be unchanged on re-read, was '${first_displayed_at}', now '${displayed_at_after_reopen}'"; exit 1; }
@@ -157,7 +157,7 @@ sleep 2
 displayed_at_after_new=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ "$displayed_at_after_new" > "$first_displayed_at" ]] \
   || { echo "Expected displayed_at to advance after reading a new message, was '${first_displayed_at}', now '${displayed_at_after_new}'"; exit 1; }
@@ -180,7 +180,7 @@ mark_displayed "$user2uuid" "$user2token" "$user3uuid"
 displayed_at=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user3uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user3uuid}'
 ")
 [[ -n "$displayed_at" ]] || { echo "Expected inbox.displayed_at to be set, got '$displayed_at'"; exit 1; }
 

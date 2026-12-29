@@ -54,7 +54,7 @@ schedule_checks () {
      from (
        select person.id, case box when 'inbox' then 'intro' else 'chat' end,
          to_timestamp(inbox.timestamp / 1000000.0)
-       from inbox join person on person.uuid::text = inbox.luser
+       from inbox join person on person.uuid = inbox.person_uuid
        union all
        select object_person_id, 'visitor', updated_at from visited
      ) as event (person_id, kind, event_at)

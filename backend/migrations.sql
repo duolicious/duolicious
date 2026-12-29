@@ -11,3 +11,28 @@
 --
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
+
+DO $$ BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+        AND table_name = 'inbox'
+        AND column_name = 'luser'
+    ) THEN
+        RETURN;
+    END IF;
+
+    DROP TRIGGER trigger_fill_inbox_ids ON inbox;
+
+    ALTER TABLE inbox
+        DROP COLUMN luser,
+        DROP COLUMN remote_bare_jid;
+
+    ALTER TABLE inbox
+        ADD CONSTRAINT inbox_pkey
+        PRIMARY KEY USING INDEX idx__inbox__person_uuid__prospect_uuid;
+END $$;
+
+DROP FUNCTION IF EXISTS fill_inbox_ids();
+DROP FUNCTION IF EXISTS uuid_or_null(text);

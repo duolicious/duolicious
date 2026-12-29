@@ -1134,6 +1134,6 @@ chat_auth_as hyphenless "${user4uuid//-/}" "$user4token"
 send_message_as hyphenless "$user4uuid" "$user2uuid" "sent without hyphens"
 
 [[ "$(q "select count(*) from mam_message where person_id = ${user4id}")" = 2 ]]
-[[ "$(q "select count(*) from inbox where luser = '${user4uuid}'")" = 2 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '${user4uuid}'")" = 2 ]]
 [[ "$(q "select count(*) from inbox
-         where remote_bare_jid = '${user4uuid}@duolicious.app'")" = 2 ]]
+         where prospect_uuid = '${user4uuid}'")" = 2 ]]

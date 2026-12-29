@@ -93,20 +93,6 @@ END;
 $$ LANGUAGE plpgsql IMMUTABLE STRICT;
 
 
-CREATE OR REPLACE FUNCTION uuid_or_null(str text)
-  RETURNS uuid
-  LANGUAGE sql
-  IMMUTABLE
-  PARALLEL SAFE
-  STRICT
-AS $$
-    SELECT CASE
-        WHEN str ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        THEN str::uuid
-    END
-$$;
-
-
 CREATE OR REPLACE FUNCTION iso8601_utc(ts timestamp)
   RETURNS text
   LANGUAGE sql
@@ -1918,8 +1904,9 @@ CREATE INDEX IF NOT EXISTS idx__mam_message__audio_uuid
     (audio_uuid);
 
 CREATE TABLE IF NOT EXISTS inbox (
-    luser VARCHAR(250)               NOT NULL,
-    remote_bare_jid VARCHAR(250)     NOT NULL,
+    person_uuid UUID                 NOT NULL
+        REFERENCES person(uuid) ON DELETE CASCADE,
+    prospect_uuid UUID               NOT NULL,
     msg_id VARCHAR(250),
     box VARCHAR(64)                  NOT NULL DEFAULT 'inbox',
     timestamp BIGINT                 NOT NULL,
@@ -1927,8 +1914,8 @@ CREATE TABLE IF NOT EXISTS inbox (
     displayed_at TIMESTAMP,
     body TEXT                        NOT NULL,
     -- Direction of the last message, mirroring `mam_message.direction`:
-    --   I - incoming, remote_bare_jid is a value from From.
-    --   O - outgoing, remote_bare_jid is a value from To.
+    --   I - incoming, prospect_uuid is the sender.
+    --   O - outgoing, prospect_uuid is the recipient.
     direction mam_direction          NOT NULL,
     -- The conversation's live reaction; NULL when the last activity is a message.
     reaction TEXT,
@@ -1937,23 +1924,8 @@ CREATE TABLE IF NOT EXISTS inbox (
     hidden BOOLEAN                   NOT NULL DEFAULT FALSE,
     intro_score REAL,
     deleted_up_to BIGINT             NOT NULL DEFAULT 0,
-    person_uuid UUID                 NOT NULL
-        REFERENCES person(uuid) ON DELETE CASCADE,
-    prospect_uuid UUID               NOT NULL,
-    PRIMARY KEY(luser, remote_bare_jid)
+    PRIMARY KEY(person_uuid, prospect_uuid)
 );
-
-CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__timestamp
-    ON inbox(luser, timestamp);
-
-CREATE INDEX IF NOT EXISTS
-    idx__inbox__luser__box
-    ON inbox(luser, box);
-
-CREATE UNIQUE INDEX IF NOT EXISTS
-    idx__inbox__person_uuid__prospect_uuid
-    ON inbox(person_uuid, prospect_uuid);
 
 CREATE INDEX IF NOT EXISTS
     idx__inbox__person_uuid__timestamp
@@ -1962,29 +1934,6 @@ CREATE INDEX IF NOT EXISTS
 CREATE INDEX IF NOT EXISTS
     idx__inbox__person_uuid__box
     ON inbox(person_uuid, box);
-
-CREATE OR REPLACE FUNCTION
-    fill_inbox_ids()
-RETURNS TRIGGER AS $$
-BEGIN
-    IF NEW.person_uuid IS NULL THEN
-        NEW.person_uuid := NEW.luser::UUID;
-        NEW.prospect_uuid := split_part(NEW.remote_bare_jid, '@', 1)::UUID;
-    ELSE
-        NEW.luser := NEW.person_uuid;
-        NEW.remote_bare_jid := NEW.prospect_uuid || '@duolicious.app';
-    END IF;
-
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE TRIGGER
-    trigger_fill_inbox_ids
-BEFORE INSERT ON
-    inbox
-FOR EACH ROW EXECUTE FUNCTION
-    fill_inbox_ids();
 
 CREATE TABLE IF NOT EXISTS intro_hash (
     hash TEXT PRIMARY KEY,

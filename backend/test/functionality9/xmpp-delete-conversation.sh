@@ -82,7 +82,7 @@ c POST "/delete-conversation/by-uuid/${user2uuid}"
 
 [[ "$(inbox_messages user1)" == "" ]]
 [[ "$(conversation_messages user1 "$user2uuid")" == "" ]]
-[[ "$(q "select count(*) from inbox where luser = '${user1uuid}' and unread_count > 0")" == 0 ]]
+[[ "$(q "select count(*) from inbox where person_uuid = '${user1uuid}' and unread_count > 0")" == 0 ]]
 
 [[ "$(inbox_messages user2)" == "chats true rude from 2" ]]
 [[ "$(conversation_messages user2 "$user1uuid")" == "intro from 2,reply from 1,rude from 2" ]]
@@ -125,7 +125,7 @@ send_message_as user1 "$user1uuid" "$user2uuid" "new from 1"
 
 echo "Deleting removes a last message that's newer than its inbox entry"
 
-q "update inbox set timestamp = timestamp - 1 where luser = '${user1uuid}'"
+q "update inbox set timestamp = timestamp - 1 where person_uuid = '${user1uuid}'"
 c POST "/delete-conversation/by-uuid/${user2uuid}"
 
 [[ "$(inbox_messages user1)" == "" ]]
@@ -134,7 +134,7 @@ c POST "/delete-conversation/by-uuid/${user2uuid}"
 
 echo "A conversation with no inbox entry can be deleted"
 
-q "delete from inbox where luser = '${user1uuid}'"
+q "delete from inbox where person_uuid = '${user1uuid}'"
 [[ "$(conversation_messages user1 "$user2uuid")" == *"new from 1" ]]
 
 c POST "/delete-conversation/by-uuid/${user2uuid}"
@@ -161,7 +161,7 @@ jc POST "/skip/by-uuid/${user3uuid}" -d '{ "delete_conversation": true }'
 
 [[ "$(inbox_messages user1)" == "" ]]
 [[ "$(q "select count(intro_score) from inbox
-         where luser = '${user1uuid}'")" == 0 ]]
+         where person_uuid = '${user1uuid}'")" == 0 ]]
 [[ "$(q "select reported from skipped
          where subject_person_id = ${user1id}
          and object_person_id = ${user3id}")" == f ]]
@@ -203,7 +203,7 @@ echo "Deleting a conversation that never existed does nothing"
 c POST "/delete-conversation/by-uuid/00000000-0000-4000-8000-000000000000"
 
 [[ "$(q "select count(*) from inbox
-         where remote_bare_jid like '00000000-%'")" == 0 ]]
+         where prospect_uuid = '00000000-0000-4000-8000-000000000000'")" == 0 ]]
 
 
 echo "An ID that isn't a UUID is rejected"
@@ -222,8 +222,8 @@ q "insert into inbox (person_uuid, prospect_uuid, timestamp, unread_count, body,
    on conflict do nothing"
 
 [[ "$(q "select count(*) from inbox
-         where luser = '${user1uuid}'
-         and remote_bare_jid = '${user2uuid}@duolicious.app'")" == 1 ]]
+         where person_uuid = '${user1uuid}'
+         and prospect_uuid = '${user2uuid}'")" == 1 ]]
 
 q "delete from person where uuid = '${user1uuid}'"
 
