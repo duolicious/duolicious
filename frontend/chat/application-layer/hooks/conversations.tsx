@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { compareArrays } from '../../../util/util';
 import { japi } from '../../../api/api';
@@ -379,23 +379,31 @@ const withComputedConversations = (
   };
 };
 
+const getConversationsState = (): ConversationsState =>
+  withComputedConversations(getInboxSettings(), getInbox());
+
 const useConversations = (): ConversationsState => {
-  const settings = useInboxSettings();
+  const [state, setState] = useState(getConversationsState);
 
-  const [state, setState] = useState(
-    () => withComputedConversations(settings, getInbox()));
+  useEffect(() => { loadInboxSettings(); }, []);
 
-  useEffect(() => {
-    const update = () => setState((oldState) => {
-      const newState = withComputedConversations(settings, getInbox());
+  useLayoutEffect(() => {
+    const update = () => {
+      const newState = getConversationsState();
 
-      return _.isEqual(oldState, newState) ? oldState : newState;
-    });
+      setState((oldState) =>
+        _.isEqual(oldState, newState) ? oldState : newState);
+    };
 
     update();
 
-    return listen<Inbox | null>('inbox', update);
-  }, [settings]);
+    const unlisteners = [
+      listen(EV_INBOX_SETTINGS, update),
+      listen('inbox', update),
+    ];
+
+    return () => unlisteners.forEach((unlisten) => unlisten());
+  }, []);
 
   useEffect(() => {
     reportIntroTestExposure(
