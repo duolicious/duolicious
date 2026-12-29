@@ -1630,7 +1630,7 @@ async def get_export_data(token: UUID) -> Response | tuple[str, int]:
 
     # Add a human-readable timestamp derived from the message id. The message
     # text itself is exported verbatim via the `body` column.
-    for row in raw_data['mam_message'] or []:
+    for row in raw_data['chat_message'] or []:
         row['timestamp'] = datetime.fromtimestamp(
             (row['id'] >> 8) / 1_000_000,
             tz=timezone.utc,

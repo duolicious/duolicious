@@ -2,8 +2,8 @@
 Card data for chat messages that reply to a quiz question. This is the choke
 point for what each participant may see: the viewer's own answer is returned
 unfiltered (it's theirs), the partner's only through the shared
-`ANSWER_VISIBLE_TO_OTHERS` predicate -- the same one the MAM fetch path
-(`Q_SELECT_MESSAGE`) and the feed apply.
+`ANSWER_VISIBLE_TO_OTHERS` predicate -- the same one the message-history fetch
+path (`Q_SELECT_MESSAGE`) and the feed apply.
 
 Question text and topic never change, so `fetch_question` caches hits forever;
 misses aren't cached, in case the question is created later.

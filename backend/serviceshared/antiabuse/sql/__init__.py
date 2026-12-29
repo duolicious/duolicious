@@ -70,28 +70,28 @@ LIMIT
 Q_LAST_MESSAGES = """
 WITH last_messages AS (
     SELECT
-        mam_message.id AS id,
+        chat_message.id AS id,
         CASE
-        WHEN mam_message.direction = 'O'
+        WHEN chat_message.direction = 'O'
             THEN 'reporter'
             ELSE 'accused'
         END AS sent_by,
         body
     FROM
-        mam_message
+        chat_message
     JOIN
         person
     ON
-        person.id = mam_message.person_id
+        person.id = chat_message.person_id
     AND
         person.uuid = %(subject_uuid)s
     WHERE
-        mam_message.remote_bare_jid IN (
-            %(subject_uuid)s::TEXT,
-            %(object_uuid)s::TEXT
+        chat_message.prospect_uuid IN (
+            %(subject_uuid)s,
+            %(object_uuid)s
         )
     ORDER BY
-        mam_message.id DESC
+        chat_message.id DESC
     LIMIT 25
 )
 SELECT

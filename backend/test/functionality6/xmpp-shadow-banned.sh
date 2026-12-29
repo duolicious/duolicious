@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -58,11 +58,11 @@ echo "$receipt" | grep -q duo_message_delivered \
   || { echo "Expected the shadow-banned sender to get a delivery receipt"; exit 1; }
 
 # The sender's own archive keeps the outgoing copy
-[[ "$(q "select count(*) from mam_message where person_id = ${user1id}")" -ge 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user1id}")" -ge 1 ]] \
   || { echo "Expected the sender's archive to keep the message"; exit 1; }
 
 # The recipient's archive never receives a copy
-[[ "$(q "select count(*) from mam_message where person_id = ${user2id}")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user2id}")" -eq 0 ]] \
   || { echo "Expected the recipient's archive to stay empty"; exit 1; }
 
 # The sender's chats list shows the conversation
@@ -83,10 +83,10 @@ echo "$receipt" | grep -q duo_message_delivered \
   || { echo "Expected the normal sender to get a delivery receipt"; exit 1; }
 
 # Both archives now hold a copy
-[[ "$(q "select count(*) from mam_message where person_id = ${user3id}")" -ge 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user3id}")" -ge 1 ]] \
   || { echo "Expected the sender's archive to keep the message"; exit 1; }
 
-[[ "$(q "select count(*) from mam_message where person_id = ${user2id}")" -ge 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user2id}")" -ge 1 ]] \
   || { echo "Expected the recipient's archive to receive the message"; exit 1; }
 
 # The recipient now has an inbox entry

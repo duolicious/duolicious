@@ -24,13 +24,13 @@ FROM (
     SELECT
         max(id) >> 8 AS timestamp
     FROM
-        mam_message
+        chat_message
     WHERE
         person_id = (
             SELECT id FROM person WHERE uuid = %(subject_uuid)s
         )
     AND
-        remote_bare_jid = %(object_uuid)s::TEXT
+        prospect_uuid = %(object_uuid)s
     UNION ALL
     SELECT
         timestamp

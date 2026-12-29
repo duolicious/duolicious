@@ -97,34 +97,34 @@ WITH {_TARGET}, message AS (
         target.person_id,
         target.hours,
         target.sign_up_time,
-        mam_message.id,
-        mam_message.direction,
-        mam_message.remote_bare_jid,
-        mam_message.body,
-        mam_message.audio_uuid IS NOT NULL AS is_audio,
+        chat_message.id,
+        chat_message.direction,
+        chat_message.prospect_uuid,
+        chat_message.body,
+        chat_message.audio_uuid IS NOT NULL AS is_audio,
         row_number() OVER (
             PARTITION BY
                 target.person_id,
                 target.hours,
-                mam_message.remote_bare_jid
+                chat_message.prospect_uuid
             ORDER BY
-                mam_message.id
+                chat_message.id
         ) = 1 AS first_in_chat
     FROM
         target
     JOIN
-        mam_message
+        chat_message
     ON
-        mam_message.person_id = target.person_id
+        chat_message.person_id = target.person_id
     WHERE
-        mam_message.id <
+        chat_message.id <
             (extract(EPOCH FROM target.as_of) * 1e6)::BIGINT << 8
 )
 SELECT
     message.person_id,
     message.hours,
     message.direction = 'O' AS sent,
-    message.remote_bare_jid,
+    message.prospect_uuid,
     message.body,
     message.is_audio,
     message.first_in_chat,

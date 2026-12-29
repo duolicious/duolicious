@@ -15,7 +15,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -423,7 +423,7 @@ diff -u --color <(echo "$actual_conversation_1_3") <(echo "$expected_conversatio
 
 say "Audio files are only removed after the last user deletes their account"
 
-mapfile -t remaining_audio_uuids_0 < <(q "select distinct audio_uuid from mam_message")
+mapfile -t remaining_audio_uuids_0 < <(q "select distinct audio_uuid from chat_message")
 [ "${#remaining_audio_uuids_0[@]}" -eq 2 ]
 wait_for_audio_creation_by_uuid "${remaining_audio_uuids_0[@]}"
 
@@ -433,7 +433,7 @@ wait_for_audio_creation_by_uuid "${remaining_audio_uuids_0[@]}"
 assume_role user1
 c DELETE /account
 
-mapfile -t remaining_audio_uuids_1 < <(q "select distinct audio_uuid from mam_message")
+mapfile -t remaining_audio_uuids_1 < <(q "select distinct audio_uuid from chat_message")
 [ "${#remaining_audio_uuids_1[@]}" -eq 2 ]
 wait_for_audio_creation_by_uuid "${remaining_audio_uuids_1[@]}"
 
@@ -443,7 +443,7 @@ wait_for_audio_creation_by_uuid "${remaining_audio_uuids_1[@]}"
 assume_role user2
 c DELETE /account
 
-mapfile -t remaining_audio_uuids_2 < <(q "select distinct audio_uuid from mam_message")
+mapfile -t remaining_audio_uuids_2 < <(q "select distinct audio_uuid from chat_message")
 deleted_uuids_2=$(
   set_difference \
     "$(printf "%s\n" "${remaining_audio_uuids_2[@]}")" \
@@ -459,7 +459,7 @@ wait_for_audio_creation_by_uuid "${remaining_audio_uuids_2[@]}"
 assume_role user3
 c DELETE /account
 
-mapfile -t remaining_audio_uuids_3 < <(q "select distinct audio_uuid from mam_message")
+mapfile -t remaining_audio_uuids_3 < <(q "select distinct audio_uuid from chat_message")
 deleted_uuids_3=$(
   set_difference \
     "$(printf "%s\n" "${remaining_audio_uuids_3[@]}")" \

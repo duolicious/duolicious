@@ -1805,6 +1805,8 @@ EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
 
+CREATE DOMAIN message_direction AS mam_direction;
+
 CREATE TABLE IF NOT EXISTS mam_message(
   -- Message UID (64 bits)
   -- A server-assigned UID that MUST be unique within the archive.
@@ -1910,6 +1912,50 @@ FOR EACH ROW WHEN (
 ) EXECUTE FUNCTION
     copy_to_chat_message();
 
+CREATE OR REPLACE FUNCTION
+    copy_to_mam_message()
+RETURNS TRIGGER AS $$
+BEGIN
+    INSERT INTO mam_message (
+        id,
+        from_jid,
+        remote_bare_jid,
+        direction,
+        person_id,
+        audio_uuid,
+        body,
+        stanza_id,
+        reaction,
+        question_id
+    )
+    VALUES (
+        NEW.id,
+        '',
+        NEW.prospect_uuid,
+        NEW.direction,
+        NEW.person_id,
+        NEW.audio_uuid,
+        NEW.body,
+        NEW.stanza_id,
+        NEW.reaction,
+        NEW.question_id
+    )
+    ON CONFLICT (person_id, id) DO UPDATE SET
+        reaction = EXCLUDED.reaction;
+
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE TRIGGER
+    trigger_copy_to_mam_message
+AFTER INSERT OR UPDATE OF reaction ON
+    chat_message
+FOR EACH ROW WHEN (
+    pg_trigger_depth() = 0
+) EXECUTE FUNCTION
+    copy_to_mam_message();
+
 CREATE TABLE IF NOT EXISTS inbox (
     person_uuid UUID                 NOT NULL
         REFERENCES person(uuid) ON DELETE CASCADE,
@@ -1920,7 +1966,7 @@ CREATE TABLE IF NOT EXISTS inbox (
     unread_count INT                 NOT NULL,
     displayed_at TIMESTAMP,
     body TEXT                        NOT NULL,
-    -- Direction of the last message, mirroring `mam_message.direction`:
+    -- Direction of the last message, mirroring `chat_message.direction`:
     --   I - incoming, prospect_uuid is the sender.
     --   O - outgoing, prospect_uuid is the recipient.
     direction mam_direction          NOT NULL,

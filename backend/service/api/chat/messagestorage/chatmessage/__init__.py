@@ -1,7 +1,7 @@
 """
-Reads and writes the message archive (MAM).
+Reads and writes the message archive.
 
-`mam_message.question_id` has no foreign key on purpose: messages are inserted
+`chat_message.question_id` has no foreign key on purpose: messages are inserted
 in shared batches, so one bad reference would abort the whole batch. The chat
 server validates question ids before storing instead. Card answers are joined
 fresh on every fetch, so a partner answer deleted or made private since the
@@ -16,14 +16,14 @@ from service.api.chat.chatutil import (
     format_datetime,
     format_timestamp,
 )
-from service.api.chatprotocol.inbound import MamQuery
-from service.api.chatprotocol.mam_id import (
-    decode_mam_id,
-    encode_mam_id,
+from service.api.chatprotocol.inbound import HistoryQuery
+from service.api.chatprotocol.chat_message_id import (
+    decode_chat_message_id,
+    encode_chat_message_id,
 )
 from service.api.chatprotocol.outbound import (
-    MamFin,
-    MamResult,
+    HistoryEnd,
+    HistoryResult,
     Outbound,
     ReadReceipt,
     answer_to_wire,
@@ -33,10 +33,9 @@ import uuid
 
 Q_INSERT_MESSAGE = """
 INSERT INTO
-    mam_message (
+    chat_message (
         id,
-        from_jid,
-        remote_bare_jid,
+        prospect_uuid,
         direction,
         audio_uuid,
         body,
@@ -50,9 +49,8 @@ INSERT INTO
 -- archive.
 SELECT
     %(id)s::BIGINT,
-    '', -- from_jid is ignored
-    %(to_username)s,
-    'O'::mam_direction,
+    %(to_uuid)s,
+    'O'::message_direction,
     %(audio_uuid)s,
     %(body)s,
     %(stanza_id)s,
@@ -61,9 +59,8 @@ SELECT
 UNION ALL
 SELECT
     %(id)s::BIGINT + 1,
-    '', -- from_jid is ignored
-    %(from_username)s,
-    'I'::mam_direction,
+    %(from_uuid)s,
+    'I'::message_direction,
     %(audio_uuid)s,
     %(body)s,
     %(stanza_id)s,
@@ -77,28 +74,28 @@ WHERE
 Q_SELECT_MESSAGE = f"""
 WITH page AS (
     SELECT
-        mam_message.id,
-        mam_message.direction,
-        mam_message.stanza_id,
-        mam_message.body,
-        mam_message.audio_uuid,
-        mam_message.reaction,
-        mam_message.question_id,
-        mam_message.person_id AS viewer_id
+        chat_message.id,
+        chat_message.direction,
+        chat_message.stanza_id,
+        chat_message.body,
+        chat_message.audio_uuid,
+        chat_message.reaction,
+        chat_message.question_id,
+        chat_message.person_id AS viewer_id
     FROM
-        mam_message
+        chat_message
     WHERE
-        mam_message.person_id = (
+        chat_message.person_id = (
             SELECT id FROM person WHERE uuid = %(from_uuid)s
         )
     AND
-        mam_message.remote_bare_jid = %(to_username)s
-    AND mam_message.id < COALESCE(
+        chat_message.prospect_uuid = %(to_uuid)s
+    AND chat_message.id < COALESCE(
         %(before_id)s,
         9223372036854775807
     )
     AND
-        mam_message.id >= COALESCE((
+        chat_message.id >= COALESCE((
             SELECT
                 (deleted_up_to + 1) << 8
             FROM
@@ -109,7 +106,7 @@ WITH page AS (
                 prospect_uuid = %(to_uuid)s
         ), 0)
     ORDER BY
-        mam_message.id DESC
+        chat_message.id DESC
     LIMIT
         LEAST(50, COALESCE(%(max)s, 50))
 ),
@@ -183,7 +180,7 @@ AND
 
 
 @dataclass(frozen=True)
-class StoreMamMessageJob:
+class StoreChatMessageJob:
     timestamp_microseconds: int
     from_username: str
     to_username: str
@@ -195,7 +192,7 @@ class StoreMamMessageJob:
 
 
 async def get_conversation(
-    query: MamQuery,
+    query: HistoryQuery,
     from_username: str,
 ) -> list[Outbound]:
     return await _get_conversation(
@@ -205,12 +202,13 @@ async def get_conversation(
     )
 
 
-async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob]) -> None:
+async def process_store_chat_message_batch(
+    tx: Tx,
+    batch: list[StoreChatMessageJob],
+) -> None:
     params_seq = [
         dict(
-            id=microseconds_to_mam_message_id(message.timestamp_microseconds),
-            to_username=message.to_username,
-            from_username=message.from_username,
+            id=microseconds_to_chat_message_id(message.timestamp_microseconds),
             to_uuid=uuid.UUID(message.to_username),
             from_uuid=uuid.UUID(message.from_username),
             audio_uuid=message.audio_uuid,
@@ -226,15 +224,14 @@ async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob
 
 
 async def _get_conversation(
-    query: MamQuery,
+    query: HistoryQuery,
     from_username: str,
     to_username: str
 ) -> list[Outbound]:
-    before_id = decode_mam_id(query.before) if query.before else None
+    before_id = decode_chat_message_id(query.before) if query.before else None
 
     params = dict(
         from_uuid=uuid.UUID(from_username),
-        to_username=to_username,
         to_uuid=uuid.UUID(to_username),
         before_id=before_id,
         max=query.max,
@@ -260,12 +257,12 @@ async def _get_conversation(
         if reaction is not None:
             reaction_from = 'self' if row['direction'] == 'I' else 'other'
 
-        messages.append(MamResult(
+        messages.append(HistoryResult(
             viewer_username=from_username,
             query_id=query.query_id,
-            result_id=encode_mam_id(row_id),
+            result_id=encode_chat_message_id(row_id),
             forwarded_id=str(uuid.uuid4()),
-            stamp=mam_message_id_to_timestamp(row_id),
+            stamp=chat_message_id_to_timestamp(row_id),
             msg_from_username=msg_from,
             msg_to_username=msg_to,
             stanza_id=row['stanza_id'],
@@ -291,7 +288,7 @@ async def _get_conversation(
     if receipt:
         messages.append(receipt)
 
-    messages.append(MamFin(
+    messages.append(HistoryEnd(
         viewer_username=from_username,
         query_id=query.query_id,
     ))
@@ -320,24 +317,24 @@ async def _maybe_read_receipt(viewer: str, partner: str) -> Outbound | None:
     )
 
 
-def microseconds_to_mam_message_id(microseconds: int) -> int:
+def microseconds_to_chat_message_id(microseconds: int) -> int:
     return microseconds << 8
 
 
-def mam_message_id_to_microseconds(mam_message_id: int) -> int:
-    return mam_message_id >> 8
+def chat_message_id_to_microseconds(chat_message_id: int) -> int:
+    return chat_message_id >> 8
 
 
-def sibling_mam_id(mam_message_id: int) -> int:
+def sibling_chat_message_id(chat_message_id: int) -> int:
     """
     The id of the *other* archive copy of the same message. A message is stored
     as two rows whose ids differ only in the low bit: the sender copy is
-    `microseconds_to_mam_message_id(...)` and the recipient copy is that `+ 1`
+    `microseconds_to_chat_message_id(...)` and the recipient copy is that `+ 1`
     (see `Q_INSERT_MESSAGE`). Toggling the low bit therefore maps either copy to
     its sibling.
     """
-    return mam_message_id ^ 1
+    return chat_message_id ^ 1
 
 
-def mam_message_id_to_timestamp(id: int) -> str:
-    return format_timestamp(mam_message_id_to_microseconds(id))
+def chat_message_id_to_timestamp(id: int) -> str:
+    return format_timestamp(chat_message_id_to_microseconds(id))

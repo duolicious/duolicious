@@ -26,12 +26,12 @@ from service.api.chat.messagestorage.inbox import (
     get_inbox_snapshot,
     mark_displayed,
 )
-from service.api.chat.messagestorage.mam import (
+from service.api.chat.messagestorage.chatmessage import (
     get_conversation,
-    microseconds_to_mam_message_id,
-    sibling_mam_id,
+    microseconds_to_chat_message_id,
+    sibling_chat_message_id,
 )
-from service.api.chatprotocol.mam_id import encode_mam_id
+from service.api.chatprotocol.chat_message_id import encode_chat_message_id
 from service.api.chat.messagestorage import (
     store_message,
     store_reaction,
@@ -76,7 +76,7 @@ from service.api.chatprotocol.message import (
 )
 from service.api.chatprotocol import (
     InboxSnapshotQuery,
-    MamQuery,
+    HistoryQuery,
     MarkDisplayed,
     MarkVisitorsChecked,
     Ping,
@@ -345,7 +345,7 @@ async def _handle_reaction(
             ReactionBlocked(stanza_id=parsed.stanza_id)
         ])
 
-    reactor_copy_id = parsed.target_mam_message_id
+    reactor_copy_id = parsed.target_chat_message_id
 
     from_id = await fetch_id_from_username(from_username)
     if not from_id:
@@ -412,7 +412,8 @@ async def _handle_reaction(
             IncomingReaction(
                 from_username=from_username,
                 to_username=partner_username,
-                mam_id=encode_mam_id(sibling_mam_id(reactor_copy_id)),
+                mam_id=encode_chat_message_id(
+                    sibling_chat_message_id(reactor_copy_id)),
                 emoji=parsed.emoji,
                 stamp=stamp,
             )
@@ -509,7 +510,7 @@ async def process_text(
                 connection_uuid,
                 [RegistrationSuccessful()] if registered else [])
 
-    if isinstance(parsed, MamQuery):
+    if isinstance(parsed, HistoryQuery):
         return await redis_publish_many(
                 connection_uuid,
                 await get_conversation(parsed, from_username))
@@ -588,8 +589,9 @@ async def process_text(
     # Shadow-banned senders perceive the app as normal -- validation runs as
     # usual and their own client/storage behave normally -- but nothing they
     # send reaches the recipient: no real-time delivery, push notification, or
-    # recipient-side storage. Their own copy (MAM + chats list) is still stored
-    # so their conversation history persists when they navigate back to it.
+    # recipient-side storage. Their own copy (messages + chats list) is still
+    # stored so their conversation history persists when they navigate back to
+    # it.
     is_shadow_banned = await fetch_is_shadow_banned(from_id)
 
     is_blocked, block_reason, block_subreason = await _chat_interaction_blocked(
@@ -703,9 +705,10 @@ async def process_text(
                 if isinstance(maybe_message, AudioMessage)
                 else None)
 
-        sender_copy_id = microseconds_to_mam_message_id(sent_at_microseconds)
-        sender_mam_id = encode_mam_id(sender_copy_id)
-        recipient_mam_id = encode_mam_id(sibling_mam_id(sender_copy_id))
+        sender_copy_id = microseconds_to_chat_message_id(sent_at_microseconds)
+        sender_chat_message_id = encode_chat_message_id(sender_copy_id)
+        recipient_chat_message_id = encode_chat_message_id(
+            sibling_chat_message_id(sender_copy_id))
 
         card = (
             await fetch_card(
@@ -722,7 +725,7 @@ async def process_text(
             stanza_id=maybe_message.stanza_id,
             body=maybe_message.body,
             audio_uuid=audio_uuid,
-            mam_id=recipient_mam_id,
+            mam_id=recipient_chat_message_id,
             question_id=question_id if card else None,
             question=card.question if card else None,
             question_topic=card.topic if card else None,
@@ -748,7 +751,7 @@ async def process_text(
                 maybe_message.audio_uuid
                 if isinstance(maybe_message, AudioMessage)
                 else None),
-            mam_id=sender_mam_id,
+            mam_id=sender_chat_message_id,
         )
 
         # Don't deliver to the recipient when the sender is shadow-banned; the

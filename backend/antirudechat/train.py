@@ -26,8 +26,8 @@ MAX_TOKENS = 128
 
 Q_INTROS = """
 WITH recent AS (
-    SELECT person_id, remote_bare_jid, id, body
-    FROM mam_message
+    SELECT person_id, prospect_uuid, id, body
+    FROM chat_message
     WHERE direction = 'O'
     AND audio_uuid IS NULL
     AND length(body) BETWEEN 1 AND 600
@@ -37,9 +37,9 @@ SELECT body
 FROM recent
 WHERE NOT EXISTS (
     SELECT 1
-    FROM mam_message AS reply
+    FROM chat_message AS reply
     WHERE reply.person_id = recent.person_id
-    AND reply.remote_bare_jid = recent.remote_bare_jid
+    AND reply.prospect_uuid = recent.prospect_uuid
     AND reply.direction = 'I'
     AND reply.id < recent.id
 )

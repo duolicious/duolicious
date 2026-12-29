@@ -67,11 +67,11 @@ CROSS JOIN LATERAL (
     SELECT
         body
     FROM
-        mam_message
+        chat_message
     WHERE
         person_id = intro.recipient_id
     AND
-        remote_bare_jid = sender.uuid::TEXT
+        prospect_uuid = sender.uuid
     AND
         direction = 'I'
     ORDER BY

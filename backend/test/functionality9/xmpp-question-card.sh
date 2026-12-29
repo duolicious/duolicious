@@ -20,7 +20,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -94,9 +94,9 @@ echo "A quiz-card reply is stored with its question_id on both archive copies"
 body1="replying to your quiz card"
 send_question_card_as user1 "$user1uuid" "$user2uuid" "$body1" "$question_id"
 
-[[ "$(q "select question_id from mam_message where person_id = ${user1id}")" == "$question_id" ]] \
+[[ "$(q "select question_id from chat_message where person_id = ${user1id}")" == "$question_id" ]] \
   || { echo "Expected question_id on the sender's copy"; exit 1; }
-[[ "$(q "select question_id from mam_message where person_id = ${user2id}")" == "$question_id" ]] \
+[[ "$(q "select question_id from chat_message where person_id = ${user2id}")" == "$question_id" ]] \
   || { echo "Expected question_id on the recipient's copy"; exit 1; }
 
 
@@ -210,7 +210,7 @@ update=$(pop_connection user1)
 
 echo "An invalid question_id degrades to a plain text message"
 
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from intro_hash"
 
 body2="a reply with a nonexistent question"
@@ -222,9 +222,9 @@ send_question_card_as user1 "$user1uuid" "$user2uuid" "$body3" "0"
 body4="a reply with a junk question"
 send_question_card_as user1 "$user1uuid" "$user2uuid" "$body4" "junk"
 
-[[ "$(q "select count(*) from mam_message where question_id is not null")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where question_id is not null")" -eq 0 ]] \
   || { echo "Expected no question_id to be stored for invalid references"; exit 1; }
-[[ "$(q "select count(*) from mam_message")" -eq 6 ]] \
+[[ "$(q "select count(*) from chat_message")" -eq 6 ]] \
   || { echo "Expected the messages to be delivered as plain text"; exit 1; }
 
 user2_received=$(pop_connection user2)

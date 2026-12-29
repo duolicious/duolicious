@@ -14,7 +14,7 @@ so the live-push and snapshot paths share one source of truth.
 from service.api.chatprotocol.element import Element
 from service.api.chatprotocol.inbound import (
     InboxSnapshotQuery,
-    MamQuery,
+    HistoryQuery,
     MarkDisplayed,
     MarkVisitorsChecked,
     Ping,

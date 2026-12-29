@@ -31,8 +31,8 @@ BULK_QUERIES = {
     "beh_counts": beh_counts_query,
 }
 
-# The counters are restricted to before SPLIT; the mam cutoff is the id whose
-# embedded timestamp is the split instant.
+# The counters are restricted to before SPLIT; the message cutoff is the id
+# whose embedded timestamp is the split instant.
 BEH_PARAMS = {
     "cutoff": SPLIT.to_pydatetime(),
     "cutoff_mid": int(SPLIT.timestamp() * 1e6) << 8,

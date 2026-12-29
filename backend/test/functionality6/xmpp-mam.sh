@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -254,29 +254,25 @@ send_messages "$user3uuid" "$user3token" "$user2uuid" \
 
 echo "The structured body and stanza_id columns are forward-filled on insert"
 
-null_rows=$(q "select count(*) from mam_message where body is null or stanza_id is null")
+null_rows=$(q "select count(*) from chat_message where body is null or stanza_id is null")
 [[ "$null_rows" == "0" ]] || { echo "Expected forward-filled rows, found $null_rows with a null body/stanza_id"; exit 1; }
 
 # Every message in this test was sent with the stanza id 'id1'
-non_id1_rows=$(q "select count(*) from mam_message where stanza_id <> 'id1'")
+non_id1_rows=$(q "select count(*) from chat_message where stanza_id <> 'id1'")
 [[ "$non_id1_rows" == "0" ]] || { echo "Expected every stanza_id to be 'id1', found $non_id1_rows others"; exit 1; }
 
-stored_body=$(q "select body from mam_message where body = '3rd message from user 2 to user 1' limit 1")
+stored_body=$(q "select body from chat_message where body = '3rd message from user 2 to user 1' limit 1")
 [[ "$stored_body" == "3rd message from user 2 to user 1" ]] || { echo "Expected body to be stored verbatim, got '$stored_body'"; exit 1; }
 
 
-echo "The legacy message column is gone and body/stanza_id are enforced NOT NULL"
-
-[[ "$(q "select count(*) from information_schema.columns \
-    where table_name = 'mam_message' and column_name = 'message'")" = 0 ]] \
-  || { echo "Expected the message column to be absent"; exit 1; }
+echo "body and stanza_id are enforced NOT NULL"
 
 [[ "$(q "select attnotnull from pg_attribute \
-    where attrelid = 'mam_message'::regclass and attname = 'body'")" = "t" ]] \
+    where attrelid = 'chat_message'::regclass and attname = 'body'")" = "t" ]] \
   || { echo "Expected body to be NOT NULL"; exit 1; }
 
 [[ "$(q "select attnotnull from pg_attribute \
-    where attrelid = 'mam_message'::regclass and attname = 'stanza_id'")" = "t" ]] \
+    where attrelid = 'chat_message'::regclass and attname = 'stanza_id'")" = "t" ]] \
   || { echo "Expected stanza_id to be NOT NULL"; exit 1; }
 
 
@@ -1133,7 +1129,7 @@ send_message_as capitals "$user4uuid" "$user1uuid" "sent with capitals"
 chat_auth_as hyphenless "${user4uuid//-/}" "$user4token"
 send_message_as hyphenless "$user4uuid" "$user2uuid" "sent without hyphens"
 
-[[ "$(q "select count(*) from mam_message where person_id = ${user4id}")" = 2 ]]
+[[ "$(q "select count(*) from chat_message where person_id = ${user4id}")" = 2 ]]
 [[ "$(q "select count(*) from inbox where person_uuid = '${user4uuid}'")" = 2 ]]
 [[ "$(q "select count(*) from inbox
          where prospect_uuid = '${user4uuid}'")" = 2 ]]
