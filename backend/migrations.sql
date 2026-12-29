@@ -13,11 +13,7 @@
 -- from this file: init-api.sql already carries the change for fresh databases.
 
 DO $$ BEGIN
-    IF
-        to_regclass('mam_message') IS NULL
-    OR
-        to_regtype('message_direction') IS NOT NULL
-    THEN
+    IF to_regclass('mam_message') IS NULL THEN
         RETURN;
     END IF;
 
@@ -25,49 +21,18 @@ DO $$ BEGIN
         RAISE 'chat_message is missing messages until the cron job copies them';
     END IF;
 
-    CREATE DOMAIN message_direction AS mam_direction;
+    LOCK TABLE chat_message, mam_message, person
+        IN SHARE UPDATE EXCLUSIVE MODE;
 
-    CREATE FUNCTION
-        copy_to_mam_message()
-    RETURNS TRIGGER AS $function$
-    BEGIN
-        INSERT INTO mam_message (
-            id,
-            from_jid,
-            remote_bare_jid,
-            direction,
-            person_id,
-            audio_uuid,
-            body,
-            stanza_id,
-            reaction,
-            question_id
-        )
-        VALUES (
-            NEW.id,
-            '',
-            NEW.prospect_uuid,
-            NEW.direction,
-            NEW.person_id,
-            NEW.audio_uuid,
-            NEW.body,
-            NEW.stanza_id,
-            NEW.reaction,
-            NEW.question_id
-        )
-        ON CONFLICT (person_id, id) DO UPDATE SET
-            reaction = EXCLUDED.reaction;
+    SET LOCAL lock_timeout = '500ms';
 
-        RETURN NULL;
-    END;
-    $function$ LANGUAGE plpgsql;
+    DROP TRIGGER trigger_copy_to_mam_message ON chat_message;
 
-    CREATE TRIGGER
-        trigger_copy_to_mam_message
-    AFTER INSERT OR UPDATE OF reaction ON
-        chat_message
-    FOR EACH ROW WHEN (
-        pg_trigger_depth() = 0
-    ) EXECUTE FUNCTION
-        copy_to_mam_message();
+    DROP TABLE mam_message, chat_message_copy;
+
+    DROP FUNCTION copy_to_mam_message(), copy_to_chat_message();
+
+    DROP DOMAIN message_direction;
+
+    ALTER TYPE mam_direction RENAME TO message_direction;
 END $$;

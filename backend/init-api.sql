@@ -1800,52 +1800,17 @@ FOR EACH ROW EXECUTE FUNCTION
 --------------------------------------------------------------------------------
 
 DO $$ BEGIN
-CREATE TYPE mam_direction AS ENUM('I','O');
+CREATE TYPE message_direction AS ENUM('I','O');
 EXCEPTION
     WHEN duplicate_object THEN null;
 END $$;
-
-CREATE DOMAIN message_direction AS mam_direction;
-
-CREATE TABLE IF NOT EXISTS mam_message(
-  -- Message UID (64 bits)
-  -- A server-assigned UID that MUST be unique within the archive.
-  id BIGINT NOT NULL,
-  -- FromJID used to form a message without looking into stanza.
-  -- This value will be send to the client "as is".
-  from_jid varchar(250) NOT NULL,
-  -- The remote JID that the stanza is to (for an outgoing message) or from (for an incoming message).
-  -- This field is for sorting and filtering.
-  remote_bare_jid varchar(250) NOT NULL,
-  -- I - incoming, remote_jid is a value from From.
-  -- O - outgoing, remote_jid is a value from To.
-  -- Has no meaning for MUC-rooms.
-  direction mam_direction NOT NULL,
-  person_id INT REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
-  audio_uuid TEXT,
-  -- The message's plain-text body.
-  body TEXT NOT NULL,
-  -- The stanza's XMPP `id` attribute.
-  stanza_id TEXT NOT NULL,
-  reaction TEXT,
-  question_id SMALLINT,
-  PRIMARY KEY(person_id, id)
-);
-
-CREATE INDEX IF NOT EXISTS idx__mam_message__person_id__remote_bare_jid__id
-    ON mam_message
-    (person_id, remote_bare_jid, id);
-
-CREATE INDEX IF NOT EXISTS idx__mam_message__audio_uuid
-    ON mam_message
-    (audio_uuid);
 
 CREATE TABLE IF NOT EXISTS chat_message (
     id BIGINT NOT NULL,
     person_id INT NOT NULL
         REFERENCES person(id) ON DELETE CASCADE ON UPDATE CASCADE,
     prospect_uuid UUID NOT NULL,
-    direction mam_direction NOT NULL,
+    direction message_direction NOT NULL,
     question_id SMALLINT,
     audio_uuid TEXT,
     body TEXT NOT NULL,
@@ -1861,101 +1826,6 @@ CREATE INDEX IF NOT EXISTS idx__chat_message__audio_uuid
     ON chat_message(audio_uuid)
     WHERE audio_uuid IS NOT NULL;
 
-CREATE TABLE IF NOT EXISTS chat_message_copy (
-    person_id INT NOT NULL,
-    remote_bare_jid TEXT NOT NULL,
-    id BIGINT NOT NULL,
-    finished BOOLEAN NOT NULL
-);
-
-INSERT INTO chat_message_copy VALUES (0, '', 0, TRUE);
-
-CREATE OR REPLACE FUNCTION
-    copy_to_chat_message()
-RETURNS TRIGGER AS $$
-BEGIN
-    INSERT INTO chat_message (
-        id,
-        person_id,
-        prospect_uuid,
-        direction,
-        question_id,
-        audio_uuid,
-        body,
-        stanza_id,
-        reaction
-    )
-    VALUES (
-        NEW.id,
-        NEW.person_id,
-        NEW.remote_bare_jid::UUID,
-        NEW.direction,
-        NEW.question_id,
-        NEW.audio_uuid,
-        NEW.body,
-        NEW.stanza_id,
-        NEW.reaction
-    )
-    ON CONFLICT (person_id, id) DO UPDATE SET
-        reaction = EXCLUDED.reaction;
-
-    RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE TRIGGER
-    trigger_copy_to_chat_message
-AFTER INSERT OR UPDATE OF reaction ON
-    mam_message
-FOR EACH ROW WHEN (
-    pg_trigger_depth() = 0
-) EXECUTE FUNCTION
-    copy_to_chat_message();
-
-CREATE OR REPLACE FUNCTION
-    copy_to_mam_message()
-RETURNS TRIGGER AS $$
-BEGIN
-    INSERT INTO mam_message (
-        id,
-        from_jid,
-        remote_bare_jid,
-        direction,
-        person_id,
-        audio_uuid,
-        body,
-        stanza_id,
-        reaction,
-        question_id
-    )
-    VALUES (
-        NEW.id,
-        '',
-        NEW.prospect_uuid,
-        NEW.direction,
-        NEW.person_id,
-        NEW.audio_uuid,
-        NEW.body,
-        NEW.stanza_id,
-        NEW.reaction,
-        NEW.question_id
-    )
-    ON CONFLICT (person_id, id) DO UPDATE SET
-        reaction = EXCLUDED.reaction;
-
-    RETURN NULL;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE TRIGGER
-    trigger_copy_to_mam_message
-AFTER INSERT OR UPDATE OF reaction ON
-    chat_message
-FOR EACH ROW WHEN (
-    pg_trigger_depth() = 0
-) EXECUTE FUNCTION
-    copy_to_mam_message();
-
 CREATE TABLE IF NOT EXISTS inbox (
     person_uuid UUID                 NOT NULL
         REFERENCES person(uuid) ON DELETE CASCADE,
@@ -1969,7 +1839,7 @@ CREATE TABLE IF NOT EXISTS inbox (
     -- Direction of the last message, mirroring `chat_message.direction`:
     --   I - incoming, prospect_uuid is the sender.
     --   O - outgoing, prospect_uuid is the recipient.
-    direction mam_direction          NOT NULL,
+    direction message_direction      NOT NULL,
     -- The conversation's live reaction; NULL when the last activity is a message.
     reaction TEXT,
     reaction_target_mam_id BIGINT,
@@ -2002,10 +1872,6 @@ CREATE TABLE IF NOT EXISTS rude_message (
 
     PRIMARY KEY (person_id, created_at)
 );
-
-CREATE INDEX IF NOT EXISTS duo_idx__mam_message__remote_bare_jid__id
-ON mam_message(remote_bare_jid, id)
-WHERE direction = 'I';
 
 CREATE INDEX IF NOT EXISTS idx__person__last_online_time
     ON person(last_online_time);
