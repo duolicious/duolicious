@@ -23,7 +23,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from messaged"
 q "delete from intro_hash"
@@ -192,7 +192,7 @@ send_reaction_as user1 "$user2uuid" "$mam_id" ""
 
 # The reaction is gone from the archive and from both inbox rows; the
 # partner's unread bump is retracted; no push was sent
-[[ "$(q "select count(*) from mam_message where reaction is not null")" -eq 0 ]]
+[[ "$(q "select count(*) from chat_message where reaction is not null")" -eq 0 ]]
 [[ "$(inbox_row "$user2uuid" "$user1uuid")" == "${body1}||0" ]]
 [[ "$(inbox_row "$user1uuid" "$user2uuid")" == "${body1}||0" ]]
 [[ "$(count_pushes_to 'user2-token')" -eq 2 ]]

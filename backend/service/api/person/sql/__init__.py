@@ -1038,8 +1038,8 @@ WHERE
 """
 
 Q_DELETE_ACCOUNT = """
-WITH deleted_mam_message AS (
-    DELETE FROM mam_message
+WITH deleted_chat_message AS (
+    DELETE FROM chat_message
     WHERE person_id = %(person_id)s
     RETURNING audio_uuid
 ), deleted_photo AS (
@@ -1073,19 +1073,19 @@ WITH deleted_mam_message AS (
     UNION
 
     SELECT
-        deleted_mam_message.audio_uuid AS uuid
+        deleted_chat_message.audio_uuid AS uuid
     FROM
-        deleted_mam_message
+        deleted_chat_message
     LEFT JOIN
-        mam_message
+        chat_message
     ON
-        mam_message.audio_uuid = deleted_mam_message.audio_uuid
+        chat_message.audio_uuid = deleted_chat_message.audio_uuid
     AND
-        mam_message.person_id <> %(person_id)s
+        chat_message.person_id <> %(person_id)s
     WHERE
-        deleted_mam_message.audio_uuid IS NOT NULL
+        deleted_chat_message.audio_uuid IS NOT NULL
     AND
-        mam_message.audio_uuid IS NULL
+        chat_message.audio_uuid IS NULL
 ), deleted_person AS (
     DELETE FROM
         person
@@ -2845,11 +2845,11 @@ SELECT json_build_object(
             subject_person_id = %(person_id)s
     ),
 
-    'mam_message', (
+    'chat_message', (
         SELECT
-            json_agg(row_to_json(mam_message))
+            json_agg(row_to_json(chat_message))
         FROM
-            mam_message
+            chat_message
         WHERE
             person_id = %(person_id)s
     ),

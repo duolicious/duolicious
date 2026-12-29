@@ -9,7 +9,7 @@ set -xe
 
 q "delete from person"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 delete_emails

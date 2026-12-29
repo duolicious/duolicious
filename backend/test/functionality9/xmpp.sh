@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -121,7 +121,7 @@ curl -sX GET http://localhost:3001/pop \
       and .duo_message_blocked["@id"] == "id1"
       and (.duo_message_blocked["@reason"] == null)'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%hello user 2%'")" = 0 ]]
 
 q "delete from skipped where subject_person_id = $user2id and object_person_id = $user1id"
@@ -143,7 +143,7 @@ sleep 4
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id1"'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%hello user 2%'")" = 2 ]]
 
 [[ "$(q "select count(*) from inbox where \
@@ -233,7 +233,7 @@ curl -sX GET http://localhost:3001/pop \
       and .duo_message_not_unique["@id"] == "id2"
       and .duo_message_not_unique["@used_count"] == "1"'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%hello user 2%'")" = 2 ]]
 
 [[ "$(q "select count(*) from person where intro_seconds > 0 or chat_seconds > 0")" = 0 ]]
@@ -270,7 +270,7 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id3"'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%hello user 3%'")" = 2 ]]
 
 [[ "$(q " \
@@ -292,7 +292,7 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id3"'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%hello user 2%'")" = 4 ]]
 
 [[ "$(q "select count(*) from inbox where \
@@ -332,7 +332,7 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id3"'
 
-[[ "$(q "select count(*) from mam_message where \
+[[ "$(q "select count(*) from chat_message where \
     body like '%message will be sent with no notification%'")" = 2 ]]
 
 [[ "$(q "select count(*) from person where intro_seconds > 0 or chat_seconds > 0")" = 0 ]]

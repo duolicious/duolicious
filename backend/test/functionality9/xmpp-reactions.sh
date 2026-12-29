@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -94,9 +94,9 @@ echo "$ack" | grep -q duo_reaction_delivered \
   || { echo "Expected the reactor to get a duo_reaction_delivered ack, got: $ack"; exit 1; }
 
 # The reaction is stored on BOTH archive copies.
-[[ "$(q "select count(*) from mam_message where person_id = ${user1id} and reaction = '${emoji1}'")" -eq 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user1id} and reaction = '${emoji1}'")" -eq 1 ]] \
   || { echo "Expected the reaction on the sender's copy"; exit 1; }
-[[ "$(q "select count(*) from mam_message where person_id = ${user2id} and reaction = '${emoji1}'")" -eq 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user2id} and reaction = '${emoji1}'")" -eq 1 ]] \
   || { echo "Expected the reaction on the recipient's copy"; exit 1; }
 
 
@@ -125,16 +125,16 @@ user1_convo=$(get_conversation "$user1uuid" "$user1token" "$user2uuid")
 echo "Re-reacting with a different emoji replaces the reaction"
 
 send_reaction "$user2uuid" "$user2token" "$user1uuid" "$mam_id" "$emoji2" > /dev/null
-[[ "$(q "select count(*) from mam_message where reaction = '${emoji2}'")" -eq 2 ]] \
+[[ "$(q "select count(*) from chat_message where reaction = '${emoji2}'")" -eq 2 ]] \
   || { echo "Expected both copies to hold the replacement emoji"; exit 1; }
-[[ "$(q "select count(*) from mam_message where reaction = '${emoji1}'")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where reaction = '${emoji1}'")" -eq 0 ]] \
   || { echo "Expected the old emoji to be gone"; exit 1; }
 
 
 echo "Reacting with an empty emoji clears the reaction"
 
 send_reaction "$user2uuid" "$user2token" "$user1uuid" "$mam_id" "" > /dev/null
-[[ "$(q "select count(*) from mam_message where reaction is not null")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where reaction is not null")" -eq 0 ]] \
   || { echo "Expected the reaction to be cleared on both copies"; exit 1; }
 
 
@@ -147,7 +147,7 @@ own_mam_id=$(mam_id_by_body "$body1" <<< "$user1_convo")
 rejection=$(send_reaction "$user1uuid" "$user1token" "$user2uuid" "$own_mam_id" "$emoji1")
 echo "$rejection" | grep -q duo_reaction_blocked \
   || { echo "Expected reacting to one's own message to be blocked, got: $rejection"; exit 1; }
-[[ "$(q "select count(*) from mam_message where reaction is not null")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where reaction is not null")" -eq 0 ]] \
   || { echo "Expected no reaction to be stored for a self-reaction"; exit 1; }
 
 
@@ -166,7 +166,7 @@ mam_id_2=$(mam_id_by_body "$body2" <<< "$user3_convo")
 rejection=$(send_reaction "$user3uuid" "$user3token" "$user1uuid" "$mam_id_2" "$emoji1")
 echo "$rejection" | grep -q duo_reaction_blocked \
   || { echo "Expected verification-required reaction to be blocked, got: $rejection"; exit 1; }
-[[ "$(q "select count(*) from mam_message where reaction is not null")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where reaction is not null")" -eq 0 ]] \
   || { echo "Expected no reaction to be stored for a verification-required reaction"; exit 1; }
 
 q "update person set required_verification_level_id = 1 where id = ${user3id}"
@@ -191,8 +191,8 @@ echo "$ack" | grep -q duo_reaction_delivered \
   || { echo "Expected the shadow-banned reactor to get an ack, got: $ack"; exit 1; }
 
 # Their own copy holds the reaction...
-[[ "$(q "select count(*) from mam_message where person_id = ${user3id} and reaction = '${emoji1}'")" -eq 1 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user3id} and reaction = '${emoji1}'")" -eq 1 ]] \
   || { echo "Expected the shadow-banned reactor's own copy to hold the reaction"; exit 1; }
 # ...but the partner's copy is untouched.
-[[ "$(q "select count(*) from mam_message where person_id = ${user1id} and reaction is not null")" -eq 0 ]] \
+[[ "$(q "select count(*) from chat_message where person_id = ${user1id} and reaction is not null")" -eq 0 ]] \
   || { echo "Expected the partner's copy to stay unreacted"; exit 1; }

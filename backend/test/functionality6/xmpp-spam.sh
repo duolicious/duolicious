@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from intro_hash"
 
@@ -59,7 +59,7 @@ curl -sX GET http://localhost:3001/pop \
       and .duo_message_blocked["@id"] == "id1"
       and .duo_message_blocked["@reason"] == "spam"'
 
-[[ "$(q "select count(*) from mam_message")" = 0 ]]
+[[ "$(q "select count(*) from chat_message")" = 0 ]]
 
 
 
@@ -77,7 +77,7 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id1"'
 
-[[ "$(q "select count(*) from mam_message")" = 2 ]]
+[[ "$(q "select count(*) from chat_message")" = 2 ]]
 
 
 
@@ -95,7 +95,7 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id1"'
 
-[[ "$(q "select count(*) from mam_message")" = 4 ]]
+[[ "$(q "select count(*) from chat_message")" = 4 ]]
 
 
 
@@ -115,4 +115,4 @@ sleep 3
 curl -sX GET http://localhost:3001/pop \
   | assert_any 'has("duo_message_delivered") and .duo_message_delivered["@id"] == "id1"'
 
-[[ "$(q "select count(*) from mam_message")" = 6 ]]
+[[ "$(q "select count(*) from chat_message")" = 6 ]]

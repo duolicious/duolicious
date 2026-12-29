@@ -4,6 +4,7 @@ import zlib
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from uuid import UUID
 
 import numpy as np
 import numpy.typing as npt
@@ -45,7 +46,7 @@ class Message(BaseModel):
     person_id: int
     hours: int
     sent: bool
-    remote_bare_jid: str
+    prospect_uuid: UUID
     body: str
     is_audio: bool
     first_in_chat: bool
@@ -168,7 +169,7 @@ def _messages(
         intros=float(len(intros)),
         got_intros=float(sum(
             1 for m in messages if not m.sent and m.first_in_chat)),
-        recipients=float(len({m.remote_bare_jid for m in sent})),
+        recipients=float(len({m.prospect_uuid for m in sent})),
         replies=float(len(sent) - len(intros)),
         intro_share=len(intros) / len(sent) if sent else math.nan,
         first_intro_hours=min(

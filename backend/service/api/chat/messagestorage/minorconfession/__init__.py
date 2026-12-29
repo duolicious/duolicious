@@ -23,7 +23,7 @@ WITH bot_account AS ({BOT_ACCOUNT_SQL})
 SELECT
     bot_account.uuid AS subject_uuid,
     person.uuid AS object_uuid,
-    job.to_username AS other_uuid,
+    job.to_uuid AS other_uuid,
     person.about,
     EXTRACT(YEAR FROM age(person.date_of_birth))::INT AS claimed_age,
     job.body,
@@ -45,11 +45,11 @@ SELECT
                 direction,
                 body
             FROM
-                mam_message
+                chat_message
             WHERE
                 person_id = person.id
             AND
-                remote_bare_jid = job.to_username
+                prospect_uuid = job.to_uuid
             AND
                 id < job.mam_message_id
             ORDER BY
@@ -61,10 +61,10 @@ SELECT
 FROM
     unnest(
         %(from_uuids)s::UUID[],
-        %(to_usernames)s::TEXT[],
+        %(to_uuids)s::UUID[],
         %(mam_message_ids)s::BIGINT[],
         %(bodies)s::TEXT[]
-    ) AS job(from_uuid, to_username, mam_message_id, body)
+    ) AS job(from_uuid, to_uuid, mam_message_id, body)
 JOIN
     person
 ON
@@ -87,7 +87,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
     async with api_tx('read committed') as tx:
         await tx.execute(Q_SELECT_CONVERSATIONS, dict(
             from_uuids=[UUID(job.from_username) for job in passed],
-            to_usernames=[job.to_username for job in passed],
+            to_uuids=[UUID(job.to_username) for job in passed],
             mam_message_ids=[
                 microseconds_to_mam_message_id(job.timestamp_microseconds)
                 for job in passed],
@@ -125,7 +125,7 @@ async def _process_batch(batch: list[StoreMamMessageJob]) -> None:
                     for is_me, body in before],
                 dict(sent_by='accused (flagged message)', body=row['body']),
             ],
-            other_uuid=UUID(row['other_uuid']),
+            other_uuid=row['other_uuid'],
         )
 
 

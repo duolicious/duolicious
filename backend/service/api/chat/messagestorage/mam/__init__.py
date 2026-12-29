@@ -1,7 +1,7 @@
 """
 Reads and writes the message archive (MAM).
 
-`mam_message.question_id` has no foreign key on purpose: messages are inserted
+`chat_message.question_id` has no foreign key on purpose: messages are inserted
 in shared batches, so one bad reference would abort the whole batch. The chat
 server validates question ids before storing instead. Card answers are joined
 fresh on every fetch, so a partner answer deleted or made private since the
@@ -33,10 +33,9 @@ import uuid
 
 Q_INSERT_MESSAGE = """
 INSERT INTO
-    mam_message (
+    chat_message (
         id,
-        from_jid,
-        remote_bare_jid,
+        prospect_uuid,
         direction,
         audio_uuid,
         body,
@@ -50,9 +49,8 @@ INSERT INTO
 -- archive.
 SELECT
     %(id)s::BIGINT,
-    '', -- from_jid is ignored
-    %(to_username)s,
-    'O'::mam_direction,
+    %(to_uuid)s,
+    'O'::message_direction,
     %(audio_uuid)s,
     %(body)s,
     %(stanza_id)s,
@@ -61,9 +59,8 @@ SELECT
 UNION ALL
 SELECT
     %(id)s::BIGINT + 1,
-    '', -- from_jid is ignored
-    %(from_username)s,
-    'I'::mam_direction,
+    %(from_uuid)s,
+    'I'::message_direction,
     %(audio_uuid)s,
     %(body)s,
     %(stanza_id)s,
@@ -77,28 +74,28 @@ WHERE
 Q_SELECT_MESSAGE = f"""
 WITH page AS (
     SELECT
-        mam_message.id,
-        mam_message.direction,
-        mam_message.stanza_id,
-        mam_message.body,
-        mam_message.audio_uuid,
-        mam_message.reaction,
-        mam_message.question_id,
-        mam_message.person_id AS viewer_id
+        chat_message.id,
+        chat_message.direction,
+        chat_message.stanza_id,
+        chat_message.body,
+        chat_message.audio_uuid,
+        chat_message.reaction,
+        chat_message.question_id,
+        chat_message.person_id AS viewer_id
     FROM
-        mam_message
+        chat_message
     WHERE
-        mam_message.person_id = (
+        chat_message.person_id = (
             SELECT id FROM person WHERE uuid = %(from_uuid)s
         )
     AND
-        mam_message.remote_bare_jid = %(to_username)s
-    AND mam_message.id < COALESCE(
+        chat_message.prospect_uuid = %(to_uuid)s
+    AND chat_message.id < COALESCE(
         %(before_id)s,
         9223372036854775807
     )
     AND
-        mam_message.id >= COALESCE((
+        chat_message.id >= COALESCE((
             SELECT
                 (deleted_up_to + 1) << 8
             FROM
@@ -109,7 +106,7 @@ WITH page AS (
                 prospect_uuid = %(to_uuid)s
         ), 0)
     ORDER BY
-        mam_message.id DESC
+        chat_message.id DESC
     LIMIT
         LEAST(50, COALESCE(%(max)s, 50))
 ),
@@ -209,8 +206,6 @@ async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob
     params_seq = [
         dict(
             id=microseconds_to_mam_message_id(message.timestamp_microseconds),
-            to_username=message.to_username,
-            from_username=message.from_username,
             to_uuid=uuid.UUID(message.to_username),
             from_uuid=uuid.UUID(message.from_username),
             audio_uuid=message.audio_uuid,
@@ -234,7 +229,6 @@ async def _get_conversation(
 
     params = dict(
         from_uuid=uuid.UUID(from_username),
-        to_username=to_username,
         to_uuid=uuid.UUID(to_username),
         before_id=before_id,
         max=query.max,

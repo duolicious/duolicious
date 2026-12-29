@@ -292,7 +292,7 @@ WITH upsert_sender AS (
         %(body)s,
         -- The sender's own copy: prospect_uuid is the recipient (the To), so
         -- the message is outgoing.
-        'O'::mam_direction,
+        'O',
         %(timestamp)s,
         0
     )
@@ -333,7 +333,7 @@ WITH upsert_sender AS (
         %(body)s,
         -- The recipient's copy: prospect_uuid is the sender (the From), so
         -- the message is incoming.
-        'I'::mam_direction,
+        'I',
         %(timestamp)s,
         CASE WHEN %(hidden)s::BOOLEAN THEN 0 ELSE 1 END,
         %(hidden)s::BOOLEAN,

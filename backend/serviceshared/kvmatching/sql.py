@@ -140,7 +140,7 @@ WITH m AS (
     GROUP BY s
 ), archive AS (
     SELECT person_id AS pid, count(*) AS n
-    FROM mam_message
+    FROM chat_message
     WHERE direction = 'I'
     AND (%(cutoff_mid)s::BIGINT IS NULL OR id < %(cutoff_mid)s)
     {scope_a}

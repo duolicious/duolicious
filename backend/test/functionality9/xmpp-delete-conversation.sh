@@ -13,7 +13,7 @@ q "delete from person"
 q "delete from banned_person"
 q "delete from banned_person_admin_token"
 q "delete from duo_session"
-q "delete from mam_message"
+q "delete from chat_message"
 q "delete from inbox"
 q "delete from messaged"
 q "delete from intro_hash"
@@ -155,8 +155,8 @@ send_message_as user3 "$user3uuid" "$user1uuid" "how was your week"
 
 echo "A conversation with no messages can be deleted, and its sender skipped"
 
-q "delete from mam_message
-   where person_id = ${user1id} and remote_bare_jid = '${user3uuid}'"
+q "delete from chat_message
+   where person_id = ${user1id} and prospect_uuid = '${user3uuid}'"
 jc POST "/skip/by-uuid/${user3uuid}" -d '{ "delete_conversation": true }'
 
 [[ "$(inbox_messages user1)" == "" ]]
