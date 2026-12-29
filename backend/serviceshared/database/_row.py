@@ -6,7 +6,6 @@ from serviceshared.util.coerce import (
     boolean,
     int_list,
     integer,
-    number,
     optional_int,
     optional_int_list,
     optional_str,
@@ -34,10 +33,6 @@ def row_bool(row: Mapping[str, object], key: str) -> bool:
 
 def row_int(row: Mapping[str, object], key: str) -> int:
     return integer(row_value(row, key), key)
-
-
-def row_float(row: Mapping[str, object], key: str) -> float:
-    return float(number(row_value(row, key), key))
 
 
 def row_str(row: Mapping[str, object], key: str) -> str:

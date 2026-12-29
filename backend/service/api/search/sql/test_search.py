@@ -58,9 +58,7 @@ def maximal_prefs() -> Row:
         required_answer_question_ids=[1, 2],
         searcher_person_id=1,
         searcher_coordinates='POINT(0 0)',
-        searcher_personality=Vector([0.0] * 47),
         searcher_answer_vector=Vector([0.0] * 64),
-        searcher_answer_vector_weight=0.25,
         searcher_kv_vector=HalfVector([0.0] * STORED_DIMS),
         searcher_age=25,
         searcher_height_cm=170,
@@ -118,7 +116,7 @@ class TestMatchesSearchFiltersMirrorsSearch(unittest.TestCase):
         clubs_sql, clubs_params = build_uncached_search(1, clubs_prefs, False)
 
         self.assertNotIn('club_vector', match_sql)
-        self.assertIn('-unrounded_match_percentage(', match_sql)
+        self.assertIn('prospect.answer_vector <#> %(sort_vector)s', match_sql)
 
         self.assertIn(
             'prospect.club_vector <#> %(sort_vector)s',
@@ -129,18 +127,6 @@ class TestMatchesSearchFiltersMirrorsSearch(unittest.TestCase):
             row_vector(clubs_params, 'sort_vector').to_numpy().tolist(),
             [0.0] * 64,
         )
-
-    def test_match_ordering_passes_the_searchers_blend(self) -> None:
-        prefs = maximal_prefs()
-
-        _, params = build_uncached_search(1, prefs, False)
-
-        for key in (
-            'searcher_answer_vector_weight',
-            'searcher_personality',
-            'searcher_answer_vector',
-        ):
-            self.assertEqual(params[key], prefs[key])
 
     def test_club_ordering_ranks_by_mutual_clubs_first(self) -> None:
         match_prefs = maximal_prefs()
@@ -236,7 +222,7 @@ class TestMatchesSearchFiltersMirrorsSearch(unittest.TestCase):
         quiz_sql, quiz_params = build_uncached_search(1, clubs_prefs, True)
 
         self.assertNotIn('club_vector', quiz_sql)
-        self.assertIn('-unrounded_match_percentage(', quiz_sql)
+        self.assertIn('prospect.answer_vector <#> %(sort_vector)s', quiz_sql)
 
 
 if __name__ == '__main__':

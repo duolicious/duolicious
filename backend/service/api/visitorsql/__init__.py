@@ -4,9 +4,7 @@ _CHECKER = """
 checker AS (
     SELECT
         id,
-        personality,
         answer_vector,
-        answer_vector_weight(answer_vector_trial) AS answer_vector_weight,
         last_visitor_check_time,
         verification_level_id
     FROM
@@ -49,9 +47,6 @@ visited_pass_3 AS (
         prospect.verification_level_id > 1 AS is_verified,
 
         match_percentage(
-            checker.answer_vector_weight,
-            checker.personality,
-            prospect.personality,
             checker.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,

@@ -233,9 +233,7 @@ WITH searcher AS (
         url_slug AS searcher_url_slug,
         gender_id,
         location_country AS searcher_country,
-        personality,
         answer_vector,
-        answer_vector_weight(answer_vector_trial) AS answer_vector_weight,
         verification_level_id
     FROM
         person
@@ -293,9 +291,6 @@ WITH searcher AS (
         mapped_last_event_name,
         mapped_last_event_data,
         match_percentage(
-            searcher.answer_vector_weight,
-            searcher.personality,
-            prospect.personality,
             searcher.answer_vector,
             prospect.answer_vector
         ) AS match_percentage,

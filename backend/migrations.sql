@@ -12,27 +12,23 @@
 -- Once a migration has run on production, it is generally fine to delete it
 -- from this file: init-api.sql already carries the change for fresh databases.
 
-DO $$ BEGIN
-    IF NOT EXISTS (
-        SELECT 1
-        FROM information_schema.columns
-        WHERE table_schema = 'public'
-        AND table_name = 'inbox'
-        AND column_name = 'luser'
-    ) THEN
-        RETURN;
-    END IF;
+DROP FUNCTION IF EXISTS
+    match_percentage(BOOLEAN, VECTOR, VECTOR, VECTOR, VECTOR);
 
-    DROP TRIGGER trigger_fill_inbox_ids ON inbox;
-
-    ALTER TABLE inbox
-        DROP COLUMN luser,
-        DROP COLUMN remote_bare_jid;
-
-    ALTER TABLE inbox
-        ADD CONSTRAINT inbox_pkey
-        PRIMARY KEY USING INDEX idx__inbox__person_uuid__prospect_uuid;
-END $$;
-
-DROP FUNCTION IF EXISTS fill_inbox_ids();
-DROP FUNCTION IF EXISTS uuid_or_null(text);
+CREATE OR REPLACE FUNCTION match_percentage(
+    answer_vector_1 VECTOR,
+    answer_vector_2 VECTOR
+)
+RETURNS SMALLINT AS $$
+    SELECT CLAMP(0, 99, 50 * (1 + CASE
+        WHEN answer_vector_1 <#> answer_vector_2 > 0
+        THEN LEAST(
+            -0.64 * (answer_vector_1 <#> answer_vector_2),
+            tanh(0.23 - 1.39 * (answer_vector_1 <#> answer_vector_2))
+        )
+        ELSE LEAST(
+            -3.37 * (answer_vector_1 <#> answer_vector_2),
+            tanh(0.14 - 2.76 * (answer_vector_1 <#> answer_vector_2))
+        )
+    END))::SMALLINT;
+$$ LANGUAGE sql IMMUTABLE PARALLEL SAFE;
