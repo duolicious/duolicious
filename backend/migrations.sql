@@ -21,6 +21,9 @@ DO $$ BEGIN
         RAISE 'chat_message is missing messages until the cron job copies them';
     END IF;
 
+    LOCK TABLE chat_message, mam_message, person
+        IN SHARE UPDATE EXCLUSIVE MODE;
+
     SET LOCAL lock_timeout = '500ms';
 
     DROP TRIGGER trigger_copy_to_mam_message ON chat_message;
