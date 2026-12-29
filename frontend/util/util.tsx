@@ -177,14 +177,6 @@ const makeBackoff = () => {
   };
 };
 
-const deleteFromArray = <T,>(array: T[], element: T): T[] => {
-  let index = array.indexOf(element);
-  if (index !== -1) {
-    array.splice(index, 1);
-  }
-  return array;
-};
-
 const withTimeout = <T,>(ms: number, promise: Promise<T>): Promise<T | 'timeout'> => {
   const timeout = new Promise<T | 'timeout'>((resolve) =>
     setTimeout(() => resolve('timeout'), ms)
@@ -470,7 +462,6 @@ export {
   assertNever,
   compareArrays,
   delay,
-  deleteFromArray,
   makeBackoff,
   friendlyDate,
   friendlyTimeAgo,
