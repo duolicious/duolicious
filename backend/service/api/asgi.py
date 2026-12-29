@@ -11,12 +11,15 @@ from serviceshared import constants
 from service.api.duotypes import FieldValidationError
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from pydantic import TypeAdapter
 from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
 from service.api.auth.bearer import AuthError
 from service.api.errors import (
+    InvalidField,
     render_field_validation_error,
     render_validation_error,
 )
@@ -39,7 +42,25 @@ logging.basicConfig(
     format='%(levelname)s:     %(asctime)s %(name)s: %(message)s',
 )
 
-app = FastAPI(lifespan=app_lifespan)
+app = FastAPI(
+    title='Duolicious API',
+    lifespan=app_lifespan,
+    responses={
+        '4XX': {
+            'description': (
+                'Refused. The body says why, or lists the invalid fields'),
+            'content': {
+                'text/html': {'schema': {'type': 'string'}},
+                'application/json': {
+                    'schema': {
+                        'type': 'array',
+                        'items': TypeAdapter(InvalidField).json_schema(),
+                    },
+                },
+            },
+        },
+    },
+)
 
 # Match paths exactly; a trailing slash is a different route, not a redirect.
 app.router.redirect_slashes = False
@@ -47,6 +68,7 @@ app.router.redirect_slashes = False
 # Give every route the plain-value return convention + opt-out default limit.
 app.router.route_class = DuoRoute
 
+app.add_middleware(ServerErrorMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS.split(','),

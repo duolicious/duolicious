@@ -11,7 +11,6 @@ import { setProspectHint } from './prospect-cache';
 import { openVerification } from './open-verification';
 
 const useProfileLink = (
-  personUuid: string,
   urlSlug: string | null,
   photoBlurhash: string | null,
   verificationRequired: string | null,
@@ -22,29 +21,25 @@ const useProfileLink = (
     NativeStackNavigationProp<RootParamList>
   >>();
 
-  // The profile URL prefers the username (url_slug); the uuid is the fallback
-  // for not-yet-backfilled users and shared links.
-  const handle = urlSlug || personUuid;
-
   const onPress = useCallback(() => {
     if (verificationRequired) {
       return openVerification(navigation);
-    } else if (personUuid) {
+    } else if (urlSlug) {
       onOpen?.();
-      setProspectHint(handle, { photoBlurhash });
+      setProspectHint(urlSlug, { photoBlurhash });
       return navigation.dispatch(StackActions.push(
         'Prospect Profile Screen',
         {
           screen: 'Prospect Profile',
-          params: { personUuid: handle },
+          params: { personUuid: urlSlug },
         }
       ));
     }
-  }, [navigation, personUuid, handle, photoBlurhash, verificationRequired, onOpen]);
+  }, [navigation, urlSlug, photoBlurhash, verificationRequired, onOpen]);
 
-  const link = verificationRequired
+  const link = verificationRequired || !urlSlug
     ? undefined
-    : { href: `/${handle}`, onOpenInNewTab: onOpen };
+    : { href: `/${urlSlug}`, onOpenInNewTab: onOpen };
 
   return { onPress, link };
 };

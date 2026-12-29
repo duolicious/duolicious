@@ -231,7 +231,7 @@ const ProfileCard = ({
   ] = useState(prospectMessagedPerson);
 
   const profileLink = useProfileLink(
-    personUuid, urlSlug, photoBlurhash, verificationRequired);
+    urlSlug, photoBlurhash, verificationRequired);
 
   const onMessageFrom = useCallback(
     () => {

@@ -74,51 +74,6 @@ EOF
   sleep 1
 }
 
-# Fetches a single page of a conversation and returns the raw (newline-delimited
-# JSON) response, so callers can assert on any stanza, including read receipts.
-get_conversation () {
-  local userUuid=$1
-  local userToken=$2
-  local otherPersonUuid=$3
-  local queryId=$(next_query_id)
-
-  chat_auth "$userUuid" "$userToken"
-  sleep 1
-  curl -sX GET http://localhost:3001/pop > /dev/null
-  sleep 0.5
-
-  read -r -d '' query <<EOF || true
-{
-  "iq": {
-    "@type": "set",
-    "@id": "${queryId}",
-    "query": {
-      "@xmlns": "urn:xmpp:mam:2",
-      "@queryid": "${queryId}",
-      "x": {
-        "@xmlns": "jabber:x:data",
-        "@type": "submit",
-        "field": [
-          { "@var": "FORM_TYPE", "value": "urn:xmpp:mam:2" },
-          { "@var": "with", "value": "${otherPersonUuid}@duolicious.app" }
-        ]
-      },
-      "set": {
-        "@xmlns": "http://jabber/protocol/rsm",
-        "max": "50",
-        "before": ""
-      }
-    }
-  }
-}
-EOF
-
-  curl -X POST http://localhost:3001/send -H "Content-Type: application/json" -d "$query"
-  sleep 0.5
-
-  curl -sX GET http://localhost:3001/pop
-}
-
 # Counts read-receipt stanzas in a conversation response, optionally filtering by
 # the sender (reader) and recipient (viewer) JIDs.
 count_read_receipts () {
@@ -147,7 +102,7 @@ mark_displayed "$user2uuid" "$user2token" "$user1uuid"
 displayed_at=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ -n "$displayed_at" ]] || { echo "Expected inbox.displayed_at to be set, got '$displayed_at'"; exit 1; }
 
@@ -185,7 +140,7 @@ sleep 2
 displayed_at_after_reopen=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ "$displayed_at_after_reopen" == "$first_displayed_at" ]] \
   || { echo "Expected displayed_at to be unchanged on re-read, was '${first_displayed_at}', now '${displayed_at_after_reopen}'"; exit 1; }
@@ -202,7 +157,7 @@ sleep 2
 displayed_at_after_new=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user1uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user1uuid}'
 ")
 [[ "$displayed_at_after_new" > "$first_displayed_at" ]] \
   || { echo "Expected displayed_at to advance after reading a new message, was '${first_displayed_at}', now '${displayed_at_after_new}'"; exit 1; }
@@ -225,7 +180,7 @@ mark_displayed "$user2uuid" "$user2token" "$user3uuid"
 displayed_at=$(q "
   select displayed_at
   from inbox
-  where luser = '${user2uuid}' and remote_bare_jid = '${user3uuid}@duolicious.app'
+  where person_uuid = '${user2uuid}' and prospect_uuid = '${user3uuid}'
 ")
 [[ -n "$displayed_at" ]] || { echo "Expected inbox.displayed_at to be set, got '$displayed_at'"; exit 1; }
 

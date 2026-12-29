@@ -35,6 +35,7 @@ make backend-functionality SUITE=1
 ## Common local URLs
 
 - API: [http://localhost:5000/health](http://localhost:5000/health)
+- API docs: [http://localhost:5000/docs](http://localhost:5000/docs) (or [https://api.duolicious.app/docs](https://api.duolicious.app/docs))
 - Mock S3 UI/endpoint: [http://localhost:9090](http://localhost:9090)
 - MailHog (test email UI): [http://localhost:8025](http://localhost:8025)
 - Postgres (host port): `localhost:5432`

@@ -15,8 +15,11 @@ import {
   getEmojiSections,
   searchEmojis,
 } from '../util/emoji-index';
+import { isMobile } from '../util/util';
 
-const COLUMNS = 8;
+const { COLUMNS, ROW_HEIGHT, EMOJI_SIZE } = isMobile()
+  ? { COLUMNS: 6, ROW_HEIGHT: 58, EMOJI_SIZE: 36 }
+  : { COLUMNS: 8, ROW_HEIGHT: 44, EMOJI_SIZE: 26 };
 
 type GridItem =
   | { type: 'header', key: string, title: string }
@@ -76,7 +79,7 @@ const EmojiRow = memo(({
           onPress={() => onPick(emoji.native)}
           style={{
             flex: 1,
-            height: 44,
+            height: ROW_HEIGHT,
             alignItems: 'center',
             justifyContent: 'center',
             borderRadius: 8,
@@ -87,7 +90,7 @@ const EmojiRow = memo(({
             ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
           }}
         >
-          <DefaultText style={{ fontSize: 26 }}>{emoji.native}</DefaultText>
+          <DefaultText style={{ fontSize: EMOJI_SIZE }}>{emoji.native}</DefaultText>
         </Pressable>
       )}
       {Array.from({ length: COLUMNS - emojis.length }).map((_, i) =>

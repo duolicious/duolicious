@@ -56,7 +56,10 @@ returns_only_header_fields () {
   "url_slug": "user2",
   "photo_uuid": null,
   "photo_blurhash": null,
-  "is_skipped": false
+  "is_skipped": false,
+  "viewer_photo_uuid": null,
+  "viewer_photo_blurhash": null,
+  "match_percentage": 50
 }
 EOF
 )
@@ -66,6 +69,29 @@ EOF
   diff \
     <(c GET "/conversation-prospect/user2" | jq -S .) \
     <(echo "$expected" | jq -S .)
+}
+
+returns_both_photos_and_match_percentage () {
+  setup_fresh_users
+
+  ../util/create-user.sh user3 5 1
+  ../util/create-user.sh user4 5 1
+
+  user4_uuid=$(q "select uuid from person where name = 'user4'")
+
+  photo_of () {
+    q "select photo.uuid from photo join person on person.id = person_id where name = '$1'"
+  }
+
+  assume_role user3
+  response=$(c GET "/conversation-prospect/${user4_uuid}")
+
+  [[ "$(echo "$response" | jq -r '.photo_uuid')" == "$(photo_of user4)" ]]
+  [[ "$(echo "$response" | jq -r '.viewer_photo_uuid')" == "$(photo_of user3)" ]]
+  [[ "$(echo "$response" | jq -r '.viewer_photo_blurhash')" != "null" ]]
+
+  [[ "$(echo "$response" | jq '.match_percentage')" -eq \
+    "$(c GET "/prospect-profile/${user4_uuid}" | jq '.match_percentage')" ]]
 }
 
 reflects_skipped_state () {
@@ -167,6 +193,7 @@ requires_auth () {
 
 does_not_record_a_visit
 returns_only_header_fields
+returns_both_photos_and_match_percentage
 reflects_skipped_state
 prospect_skipped_viewer_returns_404
 hidden_from_strangers_returns_404_until_prospect_messages_viewer

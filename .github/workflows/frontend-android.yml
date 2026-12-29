@@ -71,7 +71,7 @@ jobs:
         target: google_apis
         arch: x86_64
         profile: pixel_7
-        script: make android-e2e
+        script: make --keep-going android-e2e android-gestures
       env:
         MAESTRO_CLI_NO_ANALYTICS: 1
     - name: Show backend logs

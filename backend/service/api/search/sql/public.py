@@ -37,7 +37,7 @@ SELECT
 
     CASE
         WHEN prospect.show_my_age
-        THEN EXTRACT(YEAR FROM AGE(prospect.date_of_birth))
+        THEN EXTRACT(YEAR FROM AGE(prospect.date_of_birth))::SMALLINT
         ELSE NULL
     END AS age,
 

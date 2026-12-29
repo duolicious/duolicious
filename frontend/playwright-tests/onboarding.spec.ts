@@ -45,6 +45,10 @@ const signUp = async (
   await leave(page, 'Step 2 of 5: Your Gender');
   await step('partners-gender');
 
+  await tap(page, 'Continue');
+  await expect(page.getByText('You need to select at least one option')).toHaveCSS('opacity', '1');
+  await step('partners-gender-error');
+
   await tap(page, 'Man');
   await tap(page, 'Continue');
   await leave(page, 'Step 3 of 5: Your Partner’s Gender');

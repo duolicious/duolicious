@@ -4,8 +4,6 @@ import redis.asyncio as redis
 from service.api.answerspush import answers_channel
 from service.api.chat.chatutil import (
     fetch_hides_online_status,
-    fetch_is_public,
-    fetch_is_skipped,
     fetch_id_from_username,
     redis_has_subscribers,
 )
@@ -25,6 +23,7 @@ from service.api.chatprotocol.outbound import (
 from serviceshared.database import api_tx, lock_people
 import asyncio
 import time
+from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
 from dataclasses import dataclass
@@ -92,6 +91,30 @@ WHERE
 """
 
 
+Q_FETCH_SUBSCRIBABLE = """
+SELECT
+    uuid::TEXT AS username
+FROM
+    person
+WHERE
+    uuid = ANY(%(to_usernames)s::UUID[])
+AND
+    show_my_online_status
+AND
+    (public_profile OR %(from_id)s::INT IS NOT NULL)
+AND NOT EXISTS (
+    SELECT
+        1
+    FROM
+        skipped
+    WHERE
+        subject_person_id = %(from_id)s AND object_person_id = person.id
+    OR
+        subject_person_id = person.id   AND object_person_id = %(from_id)s
+)
+"""
+
+
 @dataclass(frozen=True)
 class UpdateLastJob:
     session_username: str
@@ -99,7 +122,7 @@ class UpdateLastJob:
     do_update_last_event: bool
 
 
-def _seconds_since(last_seen: str) -> int | None:
+def _seconds_since(last_seen: str | bytes) -> int | None:
     # Values written before presence was stored as a sighting time don't parse
     # as one; they report no age rather than a wrong one, until they expire.
     try:
@@ -108,21 +131,22 @@ def _seconds_since(last_seen: str) -> int | None:
         return None
 
 
-async def _redis_subscribe_online(
-    redis_client: redis.Redis,
-    pubsub: redis.client.PubSub,
+def _channels(usernames: Sequence[str]) -> list[str]:
+    return [
+        channel
+        for username in usernames
+        for channel in (
+            FMT_KEY.format(username=username),
+            answers_channel(username))
+    ]
+
+
+def _online_event(
     username: str,
+    last_seen: str | bytes | None,
+    is_connected: bool,
 ) -> OnlineEvent:
-    key = FMT_KEY.format(username=username)
-    val = await redis_client.get(key)
-
-    await pubsub.subscribe(key)
-    await pubsub.subscribe(answers_channel(username))
-
-    if isinstance(val, bytes):
-        val = val.decode()
-
-    if not isinstance(val, str):
+    if last_seen is None:
         return OnlineEvent(username=username, status=OnlineStatus.OFFLINE.value)
 
     # A stored sighting can't say whether the user is connected *right now*: a
@@ -135,22 +159,14 @@ async def _redis_subscribe_online(
     # seen. Pushed OnlineEvents need no such correction: connection lifecycle
     # emits them, and the disconnect path performs this same subscriber check
     # so a multi-device user stays 'online' until their last connection drops.
-    if await redis_has_subscribers(redis_client, username):
+    if is_connected:
         return OnlineEvent(username=username, status=OnlineStatus.ONLINE.value)
 
     return OnlineEvent(
         username=username,
         status=OnlineStatus.ONLINE_RECENTLY.value,
-        seconds_ago=_seconds_since(val))
+        seconds_ago=_seconds_since(last_seen))
 
-
-async def _redis_unsubscribe_online(
-    pubsub: redis.client.PubSub,
-    username: str,
-) -> None:
-    key = FMT_KEY.format(username=username)
-    await pubsub.unsubscribe(key)
-    await pubsub.unsubscribe(answers_channel(username))
 
 async def _redis_publish_status(
     redis_client: redis.Redis,
@@ -199,90 +215,105 @@ async def redis_publish_online(
     await _redis_publish_status(
         redis_client, username, _presence_status(hidden=hidden, online=online))
 
-async def should_subscribe(from_username: str | None, to_username: str) -> bool:
-    if from_username is None:
-        to_id = await fetch_id_from_username(to_username)
+async def _fetch_subscribable(
+    from_username: str | None,
+    to_usernames: Sequence[str],
+) -> set[str]:
+    params = dict(
+        from_id=from_username and await fetch_id_from_username(from_username),
+        to_usernames=list(to_usernames),
+    )
 
-        return (
-                to_id is not None and
-                await fetch_is_public(to_id) and
-                not await fetch_hides_online_status(to_id))
-    else:
-        from_id, to_id = (
-                await fetch_id_from_username(from_username),
-                await fetch_id_from_username(to_username))
+    async with api_tx('read committed') as tx:
+        await tx.execute(Q_FETCH_SUBSCRIBABLE, params)
+        rows = await tx.fetchall()
 
-        return (
-                from_id is not None and
-                to_id is not None and
-                not await fetch_is_skipped(
-                    from_id=from_id, to_id=to_id) and
-                not await fetch_hides_online_status(to_id))
+    return {row['username'] for row in rows}
 
 
-async def _evict_oldest_online_subscriptions(
+async def _redis_subscribe_online(
+    redis_client: redis.Redis,
     pubsub: redis.client.PubSub,
     session: Session,
-    limit: int,
+    usernames: Sequence[str],
+) -> list[OnlineEvent]:
+    if not usernames:
+        return []
+
+    last_seen = await redis_client.mget(
+        [FMT_KEY.format(username=username) for username in usernames])
+
+    await pubsub.subscribe(*_channels(usernames))
+
+    session.online_subscriptions.update(dict.fromkeys(usernames))
+    excess = len(session.online_subscriptions) - max_online_subscriptions()
+
+    if excess > 0:
+        await _redis_unsubscribe_online(
+            pubsub=pubsub,
+            session=session,
+            usernames=list(session.online_subscriptions)[:excess])
+
+    subscribers = await redis_client.pubsub_numsub(*usernames)
+
+    return [
+        _online_event(username, seen, is_connected=count > 0)
+        for username, seen, (_, count) in zip(usernames, last_seen, subscribers)
+    ]
+
+
+async def _redis_unsubscribe_online(
+    pubsub: redis.client.PubSub,
+    session: Session,
+    usernames: Sequence[str],
 ) -> None:
-    # Unsubscribe the earliest subscriptions until there's room for one more.
-    while (
-        session.online_subscriptions and
-        len(session.online_subscriptions) >= limit
-    ):
-        oldest = next(iter(session.online_subscriptions))
-        del session.online_subscriptions[oldest]
-        await _redis_unsubscribe_online(pubsub=pubsub, username=oldest)
+    for username in usernames:
+        session.online_subscriptions.pop(username, None)
+
+    await pubsub.unsubscribe(*_channels(usernames))
 
 
 async def maybe_redis_subscribe_online(
     from_username: str | None,
-    to_username: str,
+    to_usernames: Sequence[str],
     redis_client: redis.Redis,
     pubsub: redis.client.PubSub,
     session: Session,
 ) -> list[Outbound]:
     try:
-        if not await should_subscribe(
-                from_username=from_username,
-                to_username=to_username):
-            return [SubscribeBad(username=to_username)]
+        subscribable = await _fetch_subscribable(from_username, to_usernames)
 
-        if to_username not in session.online_subscriptions:
-            await _evict_oldest_online_subscriptions(
-                    pubsub=pubsub,
-                    session=session,
-                    limit=max_online_subscriptions())
-            session.online_subscriptions[to_username] = None
+        events = await _redis_subscribe_online(
+            redis_client=redis_client,
+            pubsub=pubsub,
+            session=session,
+            usernames=[u for u in to_usernames if u in subscribable])
 
         return [
-            SubscribeOk(username=to_username),
-            await _redis_subscribe_online(
-                    redis_client=redis_client,
-                    pubsub=pubsub,
-                    username=to_username),
+            *(SubscribeBad(username=u) for u in to_usernames if u not in subscribable),
+            *(SubscribeOk(username=event.username) for event in events),
+            *events,
         ]
     except:
         logger.exception('Subscribing failed')
-        return [SubscribeBad(username=to_username)]
+        return [SubscribeBad(username=username) for username in to_usernames]
 
 
 async def maybe_redis_unsubscribe_online(
-    username: str,
+    usernames: Sequence[str],
     pubsub: redis.client.PubSub,
     session: Session,
 ) -> list[Outbound]:
     try:
-        session.online_subscriptions.pop(username, None)
-
         await _redis_unsubscribe_online(
-                pubsub=pubsub,
-                username=username)
+            pubsub=pubsub,
+            session=session,
+            usernames=usernames)
 
-        return [UnsubscribeOk(username=username)]
+        return [UnsubscribeOk(username=username) for username in usernames]
     except:
         logger.exception('Unsubscribing failed')
-        return [UnsubscribeBad(username=username)]
+        return [UnsubscribeBad(username=username) for username in usernames]
 
 
 

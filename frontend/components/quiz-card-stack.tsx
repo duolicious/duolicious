@@ -101,12 +101,12 @@ const fetchNextQuestions = async (
   n: number = 10,
   o: number = 0,
   isPublic: boolean = false,
-): Promise<QuestionCardData[]> => {
+): Promise<QuestionCardData[] | null> => {
   const endpoint = isPublic ? '/public-next-questions' : '/next-questions';
   const response = await api<NextQuestion[]>('GET', `${endpoint}?n=${n}&o=${o}`);
 
   if (!response.ok || !response.json) {
-    return [];
+    return null;
   }
 
   return response.json.map((q) => ({
@@ -228,6 +228,7 @@ type StackState = {
   prospects: ProspectState[]
   topCardIndex: number
   questionNumbers: Set<number>
+  isError: boolean
 };
 
 type BaseCardState = {
@@ -289,6 +290,7 @@ const initialState = (): StackState => ({
   cards: [],
   prospects: [],
   questionNumbers: new Set<number>(),
+  isError: false,
 });
 
 const unfetchedCard = (): UnfetchedCardState => {
@@ -369,11 +371,13 @@ const addNextCardsInPlace = async (
   const nextQuestions = await fetchNextQuestions(
     unfetchedCards.length, offset, isPublic);
 
+  state.isError = nextQuestions === null;
+
   // Pop the unfetched cards off the stack in case the server is running out of
   // questions and can't give us enough cards to meet the target.
   unfetchedCards.forEach(() => state.cards.pop());
 
-  const fetchedCards: FetchedCardState[] = _.zip(unfetchedCards, nextQuestions).flatMap(([u, q]) => {
+  const fetchedCards: FetchedCardState[] = _.zip(unfetchedCards, nextQuestions ?? []).flatMap(([u, q]) => {
     if (u && q && !state.questionNumbers.has(q.id)) {
       state.questionNumbers.add(q.id);
 
@@ -730,6 +734,7 @@ const QuizCardStack_ = ({
   card1,
   card2,
   card3,
+  isError,
   locked,
   triggerRender,
   onSwipe,
@@ -739,6 +744,7 @@ const QuizCardStack_ = ({
   card1: CardState | undefined,
   card2: CardState | undefined,
   card3: CardState | undefined,
+  isError: boolean,
   locked: boolean,
   triggerRender: () => void,
   onSwipe: (direction: Direction) => Promise<void>,
@@ -763,7 +769,7 @@ const QuizCardStack_ = ({
 
   return (
     <View style={styles.stackContainerStyle}>
-      {!onScreenCards.length && <NoMoreCards/>}
+      {!onScreenCards.length && <NoMoreCards isError={isError}/>}
       {
         cards.map((card, i) => {
           card.onChangeAnswerPublicly = card.onChangeAnswerPublicly ?? (
@@ -1006,6 +1012,7 @@ const QuizCardStack = (props: {
         card1={stateRef.cards[stateRef.topCardIndex + 1]}
         card2={stateRef.cards[stateRef.topCardIndex + 0]}
         card3={stateRef.cards[stateRef.topCardIndex - 1]}
+        isError={stateRef.isError}
         locked={isAtAnswerLimit()}
         triggerRender={triggerRender}
         onSwipe={onSwipe_}

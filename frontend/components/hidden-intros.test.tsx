@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { Text } from 'react-native';
-import { HiddenIntrosItem } from './inbox-item';
+import { HiddenIntrosItem, HiddenWordTag } from './inbox-item';
 import { InboxList } from './inbox-tab';
 import { notify } from '../events/events';
 import { Conversation, Inbox } from '../chat/application-layer';
@@ -30,11 +30,15 @@ jest.mock('../notifications/notifications', () => ({
   getAndRegisterPushToken: jest.fn(),
 }));
 jest.mock('./logo/logo-activity-indicator', () => ({ LogoActivityIndicator: () => null }));
+jest.mock('./search-filter-screen', () => ({ SearchFilterScreen: () => null }));
+jest.mock('./inbox-search-filter-panel', () => ({ InboxSearchFilterPanel: () => null }));
+jest.mock('./inbox-filter-menu', () => ({ openInboxFilterMenu: jest.fn() }));
 
 const intro = (
   personUuid: string,
   lastMessage: string,
   hidden: boolean,
+  hiddenWord: string | null = null,
 ): Conversation => ({
   personUuid,
   urlSlug: null,
@@ -50,6 +54,7 @@ const intro = (
   isVerified: false,
   location: 'intros',
   hidden,
+  hiddenWord,
   introScore: null,
   matchesSearchFilters: true,
 });
@@ -71,6 +76,8 @@ const textOf = (renderer: ReturnType<typeof create>): string =>
     .filter((child: unknown) => typeof child === 'string' || typeof child === 'number')
     .join('\n');
 
+const onEditHiddenWords = jest.fn();
+
 const renderInbox = async (
   intros: Conversation[],
 ): Promise<ReturnType<typeof create>> => {
@@ -78,7 +85,7 @@ const renderInbox = async (
 
   await act(async () => {
     notify<Inbox>('inbox', inboxOf(intros));
-    renderer = create(<InboxList />);
+    renderer = create(<InboxList onEditHiddenWords={onEditHiddenWords} />);
   });
 
   return renderer;
@@ -147,7 +154,7 @@ describe('hidden intros', () => {
 
     let text = textOf(renderer);
 
-    expect(text).toContain('These intros might be rude');
+    expect(text.match(/Might be rude/g)).toHaveLength(2);
     expect(text).toContain('first rude message');
     expect(text).toContain('second rude message');
     expect(text).toContain('No more hidden intros');
@@ -160,5 +167,22 @@ describe('hidden intros', () => {
 
     expect(text).toContain('Hey, I loved your answer about cats!');
     expect(text).not.toContain('first rude message');
+  });
+
+  test('open the word that hid them', async () => {
+    const renderer = await renderInbox([
+      intro('spam', 'Add me on Telegram!', true, 'telegram'),
+    ]);
+
+    act(() => { setInboxSettings({ showHidden: true }); });
+    act(() => {
+      renderer.root
+        .findByType(HiddenWordTag)
+        .findAll((node: { props: { onPress?: unknown } }) =>
+          typeof node.props.onPress === 'function')[1]
+        .props.onPress();
+    });
+
+    expect(onEditHiddenWords.mock.calls).toEqual([['telegram']]);
   });
 });

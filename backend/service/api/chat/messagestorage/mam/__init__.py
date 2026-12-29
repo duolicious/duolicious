@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from serviceshared.database import Tx, api_tx
 from service.api.qanda import ANSWER_VISIBLE_TO_OTHERS
 from service.api.chat.chatutil import (
-    LSERVER,
     fetch_has_gold,
     format_datetime,
     format_timestamp,
@@ -58,7 +57,7 @@ SELECT
     %(body)s,
     %(stanza_id)s,
     %(question_id)s::SMALLINT,
-    (SELECT id FROM person WHERE uuid = uuid_or_null(%(from_username)s))
+    (SELECT id FROM person WHERE uuid = %(from_uuid)s)
 UNION ALL
 SELECT
     %(id)s::BIGINT + 1,
@@ -69,7 +68,7 @@ SELECT
     %(body)s,
     %(stanza_id)s,
     %(question_id)s::SMALLINT,
-    (SELECT id FROM person WHERE uuid = uuid_or_null(%(to_username)s))
+    (SELECT id FROM person WHERE uuid = %(to_uuid)s)
 WHERE
     %(deliver_to_recipient)s::BOOLEAN
 """
@@ -88,17 +87,27 @@ WITH page AS (
         mam_message.person_id AS viewer_id
     FROM
         mam_message
-    JOIN
-        person
-    ON
-        person.id = mam_message.person_id
     WHERE
-        person.uuid = %(from_username)s
+        mam_message.person_id = (
+            SELECT id FROM person WHERE uuid = %(from_uuid)s
+        )
     AND
         mam_message.remote_bare_jid = %(to_username)s
-    AND (
-        mam_message.id < %(before_id)s OR %(before_id)s IS NULL
+    AND mam_message.id < COALESCE(
+        %(before_id)s,
+        9223372036854775807
     )
+    AND
+        mam_message.id >= COALESCE((
+            SELECT
+                (deleted_up_to + 1) << 8
+            FROM
+                inbox
+            WHERE
+                person_uuid = %(from_uuid)s
+            AND
+                prospect_uuid = %(to_uuid)s
+        ), 0)
     ORDER BY
         mam_message.id DESC
     LIMIT
@@ -110,7 +119,7 @@ partner AS (
     FROM
         person
     WHERE
-        uuid = uuid_or_null(%(to_username)s)
+        uuid = %(to_uuid)s
 )
 SELECT
     page.*,
@@ -167,9 +176,9 @@ SELECT
 FROM
     inbox
 WHERE
-    luser = %(partner)s
+    person_uuid = %(partner_uuid)s
 AND
-    remote_bare_jid = %(viewer_jid)s
+    prospect_uuid = %(viewer_uuid)s
 """
 
 
@@ -202,6 +211,8 @@ async def process_store_mam_message_batch(tx: Tx, batch: list[StoreMamMessageJob
             id=microseconds_to_mam_message_id(message.timestamp_microseconds),
             to_username=message.to_username,
             from_username=message.from_username,
+            to_uuid=uuid.UUID(message.to_username),
+            from_uuid=uuid.UUID(message.from_username),
             audio_uuid=message.audio_uuid,
             body=message.message_body,
             stanza_id=message.id,
@@ -222,8 +233,9 @@ async def _get_conversation(
     before_id = decode_mam_id(query.before) if query.before else None
 
     params = dict(
-        from_username=from_username,
+        from_uuid=uuid.UUID(from_username),
         to_username=to_username,
+        to_uuid=uuid.UUID(to_username),
         before_id=before_id,
         max=query.max,
     )
@@ -294,7 +306,7 @@ async def _maybe_read_receipt(viewer: str, partner: str) -> Outbound | None:
     async with api_tx('read committed') as tx:
         await tx.execute(
             Q_SELECT_DISPLAYED_AT,
-            dict(partner=partner, viewer_jid=f'{viewer}@{LSERVER}'),
+            dict(partner_uuid=uuid.UUID(partner), viewer_uuid=uuid.UUID(viewer)),
         )
         row = await tx.fetchone()
 

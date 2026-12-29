@@ -1,0 +1,46 @@
+import {
+  act,
+  delayHistory,
+  messages,
+  mockChat,
+  open,
+  receive,
+  scrollToTop,
+  setUpEachTest,
+  switchTo,
+} from './test-harness';
+
+setUpEachTest();
+
+test('older messages load after the previous chat ran out of them', async () => {
+  await open();
+  await scrollToTop();
+
+  mockChat.history.alim3 = ['m2'];
+  await switchTo('ali');
+  await scrollToTop();
+
+  expect(messages()).toEqual(['m2', 'm3']);
+});
+
+test('a page of older messages doesn’t show up in the next chat', async () => {
+  await open();
+  const respond = delayHistory('kaim1');
+  await scrollToTop();
+
+  await switchTo('ali');
+  await act(async () => respond(['m0']));
+
+  expect(messages()).toEqual(['m3']);
+});
+
+test('messages that arrive while older ones load stay', async () => {
+  await open();
+  const respond = delayHistory('kaim1');
+  await scrollToTop();
+
+  await receive('m3');
+  await act(async () => respond(['m0']));
+
+  expect(messages()).toEqual(['m0', 'm1', 'm2', 'm3']);
+});

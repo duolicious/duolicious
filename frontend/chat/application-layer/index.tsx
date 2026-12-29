@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import { getRandomString } from '../../random/string';
-import { deleteFromArray, assert } from '../../util/util';
+import { assert } from '../../util/util';
 import { GIF_MESSAGE, isGifUrl } from '../../util/gif';
 import { listen, notify, lastEvent } from '../../events/events';
 import { getAndRegisterPushToken } from '../../notifications/notifications';
@@ -32,6 +32,8 @@ import {
 const AUDIO_MESSAGE = 'Audio message';
 
 const MESSAGES_PER_PAGE = 50;
+
+const EV_CONVERSATION_DELETED = 'conversation-deleted';
 
 const messageTimeout = 10000;
 const fetchConversationTimeout = 15000;
@@ -168,6 +170,7 @@ type Conversation = {
   isVerified: boolean
   location: 'chats' | 'intros' | 'archive' | 'nowhere'
   hidden: boolean
+  hiddenWord: string | null
   introScore: number | null
   matchesSearchFilters: boolean
 };
@@ -177,6 +180,11 @@ type ConversationsMap = { [key: string]: Conversation };
 type Conversations = {
   conversations: Conversation[]
   conversationsMap: ConversationsMap
+};
+
+type DeletedConversation = {
+  personUuid: string
+  justSkipped?: 'skipped' | 'reported'
 };
 
 type Inbox = {
@@ -190,6 +198,12 @@ const getInbox = (): Inbox | null => {
   return lastEvent<Inbox | null>('inbox') ?? null;
 }
 
+const allConversations = (inbox: Inbox): Conversation[] => [
+  ...inbox.chats.conversations,
+  ...inbox.intros.conversations,
+  ...inbox.archive.conversations,
+];
+
 // Only unread entries have trustworthy timestamps here: they can only have
 // been built by `conversationFromWire`, so their timestamps are the server's.
 // Read entries may carry a client-clock timestamp from `setInboxSent`.
@@ -200,11 +214,8 @@ const unreadConversationTimestamp = (personUuid: string): Date | null => {
     return null;
   }
 
-  const conversation = [
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ].find((c) => c.personUuid === personUuid);
+  const conversation = allConversations(inbox)
+    .find((c) => c.personUuid === personUuid);
 
   if (!conversation) {
     return null;
@@ -332,6 +343,7 @@ const conversationFromWire = (
     isVerified: !!c.is_verified,
     location: locations.includes(c.location) ? c.location : 'archive',
     hidden: !!c.hidden,
+    hiddenWord: c.hidden_word ?? null,
     introScore: c.intro_score ?? null,
     matchesSearchFilters: !!(c.matches_search_filters ?? true),
   };
@@ -345,78 +357,36 @@ const jidToBareJid = (jid: string): string =>
 const personUuidToJid = (personUuid: string): string =>
   `${personUuid}@duolicious.app`;
 
-const setInboxSent = (recipientPersonUuid: string, message: string) => {
-  const i = cloneInboxForUpdate();
-  if (!i) return;
-
-  const chatsConversation =
-    i.chats.conversationsMap[recipientPersonUuid] as Conversation | undefined;
-  const introsConversation =
-    i.intros.conversationsMap[recipientPersonUuid] as Conversation | undefined;
-
-  const updatedConversation: Conversation = {
-    personUuid: recipientPersonUuid,
-    urlSlug: null,
-    name: '',
-    matchPercentage: 0,
-    matchScore: 0,
-    photoUuid: null,
-    isAvailableUser: true,
-    location: 'archive',
-    photoBlurhash: '',
-    isVerified: false,
-    introScore: null,
-    matchesSearchFilters: true,
-    ...chatsConversation,
-    ...introsConversation,
-    hidden: false,
-    lastMessage: message,
-    lastMessageRead: true,
-    lastMessageTimestamp: new Date(),
-  };
-
-  // It's a new conversation. It stays hidden until someone replies, unless the
-  // server pushes it to a sender who sees unreplied conversations in Chats
-  if (!chatsConversation && !introsConversation) {
-    updatedConversation.location = 'nowhere';
-  }
-  // It was an intro before the new message. Move it to chats
-  else if (!chatsConversation) {
-    updatedConversation.location = 'chats';
-
-    i.chats.conversationsMap[recipientPersonUuid] = updatedConversation;
-    i.chats.conversations = Object.values(i.chats.conversationsMap);
-
-    // Remove conversation from intros
-    deleteFromArray(i.intros.conversations, introsConversation);
-    delete i.intros.conversationsMap[recipientPersonUuid];
-  }
-  // It was a chat before the new message. Update the chat.
-  else {
-    Object.assign(chatsConversation, updatedConversation);
-  }
-
-  // We could've returned `i` instead of a shallow copy. But then it
-  // wouldn't trigger re-renders when passed to a useState setter.
-  notify<Inbox>('inbox', {...i});
-};
-
-// Merges a complete conversation (pushed by the server as `duo_inbox_entry`
-// when a message arrives) into the inbox. The server's copy is authoritative,
-// so there's nothing left to fetch, even when the sender is a new person.
-const setInboxRecieved = (conversation: Conversation) => {
+const setInboxConversation = (conversation: Conversation) => {
   const inbox = cloneInboxForUpdate();
   if (!inbox) return;
 
-  const conversations = [
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ].filter((c) => c.personUuid !== conversation.personUuid);
+  const conversations = allConversations(inbox)
+    .filter((c) => c.personUuid !== conversation.personUuid);
 
   conversations.push(conversation);
 
   notify<Inbox>('inbox', conversationsToInbox(conversations));
+};
+
+const setInboxSent = (recipientPersonUuid: string, message: string) => {
+  const inbox = getInbox();
+  if (!inbox) return;
+
+  const conversation = allConversations(inbox)
+    .find((c) => c.personUuid === recipientPersonUuid);
+
+  if (!conversation) return;
+
+  setInboxConversation({
+    ...conversation,
+    location: conversation.location === 'intros' ? 'chats' : conversation.location,
+    hidden: false,
+    hiddenWord: null,
+    lastMessage: message,
+    lastMessageRead: true,
+    lastMessageTimestamp: new Date(),
+  });
 };
 
 const onReceiveInboxEntry = (doc: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -428,7 +398,9 @@ const onReceiveInboxEntry = (doc: any) => { // eslint-disable-line @typescript-e
     const conversation = conversationFromWire(doc.duo_inbox_entry);
 
     if (conversation) {
-      setInboxRecieved(conversation);
+      // The server's copy is complete, so there's nothing left to fetch, even
+      // when the sender is a new person.
+      setInboxConversation(conversation);
     }
   } catch { }
 };
@@ -834,13 +806,17 @@ const setConversationArchived = (personUuid: string, isSkipped: boolean) => {
 
   conversationToUpdate.location = 'archive';
 
-  const inbox_ = conversationsToInbox([
-    ...inbox.chats.conversations,
-    ...inbox.intros.conversations,
-    ...inbox.archive.conversations,
-  ]);
+  notify<Inbox>('inbox', conversationsToInbox(allConversations(inbox)));
+};
 
-  notify<Inbox>('inbox', inbox_);
+const removeConversation = (deleted: DeletedConversation) => {
+  notify<DeletedConversation>(EV_CONVERSATION_DELETED, deleted);
+
+  const inbox = getInbox();
+  if (!inbox) return;
+
+  notify<Inbox>('inbox', conversationsToInbox(allConversations(inbox)
+    .filter((c) => c.personUuid !== deleted.personUuid)));
 };
 
 const onReceiveMessage = (
@@ -973,6 +949,17 @@ const onReceiveMessage = (
   return listen(EV_CHAT_WS_RECEIVE, _onReceiveMessage);
 };
 
+const refetchIfConversationDeleted = async <T,>(
+  fetch: () => Promise<T>,
+): Promise<T> => {
+  const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
+  const response = await fetch();
+
+  return response === 'timeout' || lastEvent(EV_CONVERSATION_DELETED) === lastDeleted
+    ? response
+    : refetchIfConversationDeleted(fetch);
+};
+
 const fetchConversation = async (
   withPersonUuid: string,
   beforeId: string = '',
@@ -1094,12 +1081,12 @@ const fetchConversation = async (
   // this query is guaranteed onto the wire before theirs.
   markConversationFetchDispatched(withPersonUuid);
 
-  const response = await send({
+  const response = await refetchIfConversationDeleted(() => send({
     data,
     responseDetector,
     sentinelDetector,
     timeoutMs: fetchConversationTimeout,
-  });
+  }));
 
   if (response !== 'timeout' && response.length > 0) {
     const lastMessage = response[response.length - 1];
@@ -1109,7 +1096,7 @@ const fetchConversation = async (
   return response;
 };
 
-const refreshInbox = async (): Promise<void> => {
+const fetchInbox = async (): Promise<boolean> => {
   // An open conversation's history loads first (see
   // `frontend/chat/conversation-priority`); resolves immediately outside of
   // connect time.
@@ -1137,18 +1124,26 @@ const refreshInbox = async (): Promise<void> => {
     }
   };
 
-  const response = await send({
+  const response = await refetchIfConversationDeleted(() => send({
     data,
     responseDetector,
     timeoutMs: fetchInboxTimeout,
-  });
+  }));
 
   if (response === 'timeout') {
-    return;
+    return false;
   }
 
   notify<Inbox>('inbox', conversationsToInbox(response));
+  return true;
 };
+
+let latestInboxRefresh = Promise.resolve(true);
+
+const refreshInbox = (): Promise<boolean> =>
+  latestInboxRefresh = fetchInbox();
+
+const awaitEarlierInboxRefresh = (): Promise<boolean> => latestInboxRefresh;
 
 type WebsocketRegistration = Record<string, Record<string, string> | null>;
 
@@ -1197,14 +1192,17 @@ listen(EV_CHAT_WS_OPEN, onWebsocketOpen);
 listen(EV_CHAT_WS_CLOSE, onWebsocketClose);
 
 export {
+  EV_CONVERSATION_DELETED,
   MESSAGES_PER_PAGE,
   Conversation,
   Conversations,
+  DeletedConversation,
   Inbox,
   Message,
   ChatMessage,
   TypingMessage,
   MessageStatus,
+  awaitEarlierInboxRefresh,
   fetchConversation,
   inboxStats,
   login,
@@ -1214,6 +1212,7 @@ export {
   refreshInbox,
   registerPushToken,
   registerWebPushSubscription,
+  removeConversation,
   sendMessage,
   setConversationArchived,
   getInbox,

@@ -4,7 +4,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { IconButton } from './button/icon-button';
-import { LogoActivityIndicator } from './logo/logo-activity-indicator';
+import { LoadingOrError } from './loading-or-error';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   FC,
@@ -38,12 +38,12 @@ import {
 } from '@react-navigation/native-stack';
 import type { SearchFilterParamList } from '../navigation/linking';
 import { OptionScreen, OptionScreenHeader } from './option-screen';
-import { sortByTrialDefaults } from '../data/sort-by-trial';
 import { Toggle } from './toggle';
 import { sliderLabel } from './slider';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { DefaultTextInput } from './default-text-input';
 import { SearchQuizCard } from './quiz-card';
+import { SOMETHING_WENT_WRONG } from './toast';
 import { api } from '../api/api';
 import * as _ from "lodash";
 import {
@@ -61,7 +61,7 @@ import {
   distanceValueText,
   normalizeMaxDistanceKm,
 } from '../units/distance';
-import { TopNavBarButton } from './top-nav-bar-button';
+import { BackButton } from './top-nav-bar-button';
 import { QAndADevice } from './q-and-a-device';
 import { useAppTheme } from '../app-theme/app-theme';
 import {
@@ -242,7 +242,9 @@ const withCurrentValue = (
   return _.merge({}, og, { input: { [inputKey]: { currentValue: value } } });
 };
 
-const fetchQuestionSearch = async (q: string): Promise<SearchFilterAnswer[]> => {
+const fetchQuestionSearch = async (
+  q: string,
+): Promise<SearchFilterAnswer[] | null> => {
   const resultsPerPage = 25;
   const offset = 0;
 
@@ -252,13 +254,14 @@ const fetchQuestionSearch = async (q: string): Promise<SearchFilterAnswer[]> => 
     `?q=${encodeURIComponent(q)}&n=${resultsPerPage}&o=${offset}`,
   );
 
-  return response.ok && response.json ? response.json : [];
+  return response.ok && response.json ? response.json : null;
 };
 
 // Cold-start cases (direct deep link / page refresh) bypass the parent
 // `Search Filter Tab`, which normally populates the search filter store.
 const useColdStartSearchFilters = () => {
   const isLocked = useIsWebLoggedOut();
+  const [isError, setIsError] = useState(false);
 
   useEffect(() => {
     if (getSearchFilters()) return;
@@ -269,14 +272,16 @@ const useColdStartSearchFilters = () => {
     let cancelled = false;
     (async () => {
       const response = await api<SearchFilters>('get', '/search-filters');
-      if (!cancelled && response.json) {
+      if (cancelled) return;
+      if (response.json) {
         setSearchFilters(response.json);
       }
+      setIsError(!response.ok);
     })();
     return () => { cancelled = true; };
   }, [isLocked]);
 
-  return useSearchFilters();
+  return { data: useSearchFilters(), isError };
 };
 
 const Stack = createNativeStackNavigator();
@@ -338,10 +343,7 @@ const countChangedAdvancedFilters = (
   data: SearchFilters,
   signedInUser: SignedInUser | undefined,
 ): number => {
-  const defaults = {
-    ...defaultSearchFilters(),
-    ...sortByTrialDefaults(signedInUser),
-  };
+  const defaults = defaultSearchFilters();
   const label = (og: OptionGroup<OptionGroupInputs>, d: SearchFilters) =>
     getCurrentValueAsLabel(withCurrentValue(og, d, signedInUser), signedInUser);
 
@@ -465,9 +467,9 @@ const SearchFilterList = ({
 };
 
 const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterParamList, 'Search Filter Tab'>) => {
-  const { appTheme } = useAppTheme();
   const isLocked = useIsWebLoggedOut();
   const insets = useSafeAreaInsets();
+  const [isError, setIsError] = useState(false);
 
   const data = useSearchFilters();
 
@@ -518,6 +520,7 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
       if (response.json) {
         setSearchFilters(response.json);
       }
+      setIsError(!response.ok);
     })();
   }, [isLocked]);
 
@@ -533,13 +536,7 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
           justifyContent: 'center',
         }}
       >
-        <TopNavBarButton
-          onPress={goBack}
-          iconName="arrow-back"
-          accessibilityLabel="Back"
-          position="left"
-          secondary={true}
-        />
+        <BackButton onPress={goBack} position="left" />
         <DefaultText
           style={{
             fontWeight: '700',
@@ -569,30 +566,18 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
           />
         </ScrollView>
       }
-      {!data &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {!data && <LoadingOrError isError={isError} />}
     </View>
   );
 };
 
 const useQAndAFilters = () => {
-  const data = useColdStartSearchFilters();
+  const { data, isError } = useColdStartSearchFilters();
   const answers = data?.answer ?? [];
 
   const [searchText, setSearchText] = useState("");
   const [searchResults, setSearchResults] = useState<SearchFilterAnswer[] | null>();
   const [isLoading, setIsLoading] = useState(false);
-
-  const clearSearchText = useCallback(() => setSearchText(""), []);
 
   const _fetchQuestionSearch = useMemo(() => _.debounce(async (q: string) => {
     const results = await fetchQuestionSearch(q);
@@ -604,17 +589,17 @@ const useQAndAFilters = () => {
   const onChangeSearchText = useCallback(async (q: string) => {
     setSearchText(q);
     setSearchResults(null);
-    setIsLoading(true);
+    setIsLoading(q !== '');
     await _fetchQuestionSearch(q);
   }, [_fetchQuestionSearch]);
 
   return {
     data,
+    isError,
     answers,
     searchText,
     searchResults,
     isLoading,
-    clearSearchText,
     onChangeSearchText,
   };
 };
@@ -647,7 +632,10 @@ const QAndAFilterResults = ({
             textAlign: 'center'
           }}
         >
-          Your search didn't match any Q&A questions
+          {searchResults
+            ? "Your search didn't match any Q&A questions"
+            : SOMETHING_WENT_WRONG
+          }
         </DefaultText>
       }
       {searchText === "" && !_.isEmpty(answers) &&
@@ -702,9 +690,9 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
   const qAndAFilters = useQAndAFilters();
   const {
     data,
+    isError,
     searchText,
     isLoading,
-    clearSearchText,
     onChangeSearchText,
   } = qAndAFilters;
 
@@ -751,7 +739,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
         {searchText !== "" &&
           <IconButton
             label="Clear search"
-            onPress={clearSearchText}
+            onPress={() => onChangeSearchText('')}
             padding={10}
             style={{
               zIndex: 999,
@@ -771,17 +759,7 @@ const QandQFilterScreen = ({navigation}: NativeStackScreenProps<SearchFilterPara
           </IconButton>
         }
       </TopNavBar>
-      {(isLoading || !data) &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {(isLoading || !data) && <LoadingOrError isError={isError} />}
       {!isLoading && data &&
         <ScrollView
           keyboardShouldPersistTaps="handled"
@@ -850,7 +828,7 @@ const TwoWayFilterToggles = () => {
 const TwoWayFilterScreen = () => {
   const { appTheme } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const data = useColdStartSearchFilters();
+  const { data, isError } = useColdStartSearchFilters();
 
   return (
     <View style={styles.safeAreaView}>
@@ -875,17 +853,7 @@ const TwoWayFilterScreen = () => {
           <TwoWayFilterToggles />
         </ScrollView>
       }
-      {!data &&
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexGrow: 1,
-          }}
-        >
-          <LogoActivityIndicator size="large" color={appTheme.brandColor} />
-        </View>
-      }
+      {!data && <LoadingOrError isError={isError} />}
     </View>
   );
 };

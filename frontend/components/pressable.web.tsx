@@ -21,14 +21,14 @@ const Pressable = ({ link, onPress, ...props }: PressableProps) =>
   <ReactNativePressable
     {...props}
     href={link?.href}
-    onPress={onPress && ((event) => {
+    onPress={(onPress || props.onPressOut) && ((event) => {
       if (link && opensNewTab(event)) {
         link.onOpenInNewTab?.();
         return;
       }
 
       event.preventDefault();
-      onPress();
+      onPress?.();
     })}
     onAuxClick={link && (({ button }) => {
       if (button === 1) {

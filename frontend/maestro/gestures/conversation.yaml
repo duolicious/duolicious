@@ -1,0 +1,136 @@
+appId: app.duolicious
+---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      EMAIL: gestures-kit-android@example.com
+- tapOn: Inbox
+- tapOn: Chats.*
+- tapOn: Robin
+
+- runFlow:
+    label: Tapping opposite corners of the upsell opens the paywall
+    commands:
+      - tapOn:
+          containsChild: Seen or not\?.*
+          point: 2%,5%
+      - assertVisible: Get Gold
+      - back
+      - tapOn:
+          containsChild: Seen or not\?.*
+          point: 98%,95%
+      - assertVisible: Get Gold
+      - back
+      - assertVisible: Type a message...
+
+- runFlow:
+    label: Dragging a message scrolls
+    commands:
+      - assertNotVisible: You and Robin
+      - swipe:
+          from: https://example.com/android
+          direction: DOWN
+          duration: 1000
+      - assertVisible: You and Robin
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Tapping a message shows and hides when it was delivered
+    commands:
+      - tapOn: Is recipe.*
+      - assertVisible: Delivered.*
+      - tapOn: Is recipe.*
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Tapping a voice message shows and hides when it was delivered
+    commands:
+      - tapOn: voice message.*
+      - assertVisible: Delivered.*
+      - tapOn: voice message.*
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Tapping play only plays
+    commands:
+      - tapOn: Play
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Swiping their message quotes it
+    commands:
+      - swipe:
+          from: Is recipe.*
+          direction: RIGHT
+      - assertVisible: Remove quote
+      - assertNotVisible: Delivered.*
+      - tapOn: Remove quote
+      - assertNotVisible: Remove quote
+
+- runFlow:
+    label: Swiping your message quotes it
+    commands:
+      - swipe:
+          from: Much harder.*
+          direction: LEFT
+      - assertVisible: Remove quote
+      - tapOn: Remove quote
+      - assertNotVisible: Remove quote
+
+- runFlow:
+    label: Swiping a GIF does nothing
+    commands:
+      - swipe:
+          from: .*GIF, Press to reveal
+          direction: RIGHT
+      - assertNotVisible: Remove quote
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Holding your message does nothing
+    commands:
+      - longPressOn: Much harder.*
+      - assertNotVisible: More reactions
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Holding a GIF offers reactions, and going back closes them
+    commands:
+      - longPressOn: .*GIF, Press to reveal
+      - assertVisible: More reactions
+      - back
+      - assertNotVisible: More reactions
+      - assertVisible: Type a message...
+
+- runFlow:
+    label: Tapping their name beside the reactions only closes them
+    commands:
+      - longPressOn: Is recipe.*
+      - assertVisible: More reactions
+      - tapOn:
+          point: 50%,9%
+          label: Tap their name, which Maestro can’t find behind the reactions
+      - assertNotVisible: More reactions
+      - assertVisible: Type a message...
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Picking a reaction adds it, and tapping it removes it
+    commands:
+      - longPressOn: voice message.*
+      - tapOn: 😮
+      - assertNotVisible: More reactions
+      - assertVisible: 😮
+      - tapOn: 😮
+      - assertNotVisible: 😮
+      - assertNotVisible: Delivered.*
+
+- runFlow:
+    label: Tapping a link only opens it
+    commands:
+      - tapOn: https://example.com/android
+      - assertNotVisible: Type a message...
+      - launchApp:
+          stopApp: false
+      - assertVisible: Type a message...
+      - assertNotVisible: Delivered.*
