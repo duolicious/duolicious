@@ -11,7 +11,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Presence = { status: string };
 
-type Renderer = { unmount: () => void };
+type Renderer = {
+  unmount: () => void,
+  update: (element: React.ReactElement) => void,
+};
 
 // `jest.resetModules()` hands the module under test a fresh React, so the
 // renderer has to be required from that same fresh registry to share it.
@@ -31,6 +34,11 @@ const Probe = ({
 
   return <View />;
 };
+
+const Probes = ({ personUuids }: { personUuids: string[] }) =>
+  personUuids.map((personUuid, i) =>
+    <Probe key={i} personUuid={personUuid} onRender={() => {}} />
+  );
 
 const onlineEvent = (status: string, secondsAgo?: string) => ({
   duo_online_event: {
@@ -148,6 +156,7 @@ describe('Batching Mechanism and Reference Counting', () => {
 describe('useOnline', () => {
   let renderer: Renderer;
   let presences: Presence[];
+  let send: jest.Mock;
 
   beforeEach(() => {
     jest.resetModules();
@@ -157,6 +166,8 @@ describe('useOnline', () => {
     useOnline = require('./online').useOnline;
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     notify = require('../../../events/events').notify;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    send = require('../../websocket-layer').send;
     jest.clearAllTimers();
     jest.setSystemTime(DAY_MS);
 
@@ -231,5 +242,43 @@ describe('useOnline', () => {
       status: 'online-recently',
       lastOnlineAt: null,
     });
+  });
+
+  test('subscribes again when chat closes and opens within one batch', () => {
+    act(() => { jest.advanceTimersByTime(200); });
+    send.mockClear();
+
+    act(() => { notify('online-subscribable', false); });
+    act(() => { jest.advanceTimersByTime(100); });
+    act(() => { notify('online-subscribable', true); });
+    act(() => { jest.advanceTimersByTime(200); });
+
+    expect(send).toHaveBeenLastCalledWith({
+      data: { duo_subscribe_online: { uuids: ['person1'] } },
+    });
+  });
+
+  test('subscribes once to each person still followed when chat opens again', () => {
+    act(() => {
+      renderer.update(
+        <Probes personUuids={['person1', 'person1', 'person2', 'person3']} />
+      );
+    });
+    act(() => { jest.advanceTimersByTime(200); });
+    send.mockClear();
+
+    act(() => { notify('online-subscribable', false); });
+    act(() => {
+      renderer.update(
+        <Probes personUuids={['person1', 'person1', 'person2']} />
+      );
+    });
+    act(() => { notify('online-subscribable', true); });
+    act(() => { jest.advanceTimersByTime(200); });
+
+    expect(send.mock.calls).toEqual([
+      [{ data: { duo_unsubscribe_online: { uuids: ['person1', 'person2', 'person3'] } } }],
+      [{ data: { duo_subscribe_online: { uuids: ['person1', 'person2'] } } }],
+    ]);
   });
 });
