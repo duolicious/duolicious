@@ -505,9 +505,9 @@ test('a profile covering the chat keeps your place', async () => {
 });
 
 test.each([
-  ['during', 100, [[{ animated: true }]]],
-  ['long after', 1000, []],
-])('a profile covering the chat %s an unfinished scroll to a new message', async (_, ms, calls) => {
+  ['during', 100],
+  ['long after', 1000],
+])('a profile covering the chat %s an unfinished scroll to a new message', async (_, ms) => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
   await rest();
@@ -523,5 +523,5 @@ test.each([
   await grow(1000);
   await resize(300);
 
-  expect(scrolls()).toEqual(calls);
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });
