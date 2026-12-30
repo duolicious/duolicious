@@ -379,6 +379,14 @@ test('scrolling up after the list got taller keeps your place', async () => {
   expect(scrolls()).toEqual([]);
 });
 
+test('rounding in the height the list reports doesn’t scroll it', async () => {
+  await openLongChat();
+  await rest();
+  await scrollTo(650, 1000, 300.00006);
+
+  expect(scrolls()).toEqual([]);
+});
+
 test('a chat reopened just before its last picture loads is followed', async () => {
   await openLongChat();
   await switchTo('ali');
