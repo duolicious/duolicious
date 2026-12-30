@@ -675,12 +675,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     listRef.current?.scrollToEnd({ animated });
   };
 
-  const followNewest = ({ animated }: { animated: boolean }) => {
+  const followNewest = () => {
     if (!isNearBottom(viewportHeightRef.current)) {
       lastScrollRef.current.height = 0;
     }
     isFollowingRef.current = true;
-    scrollToNewest({ animated });
+    scrollToNewest({ animated: true });
   };
 
   const onPressSend = useCallback(async (
@@ -695,7 +695,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followNewest({ animated: true });
+    followNewest();
 
     offerNotificationsAfterSending(name);
 
@@ -793,7 +793,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followNewest({ animated: true });
+    followNewest();
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
@@ -991,9 +991,17 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   // Fetch the first page of messages when the conversation is first opened
   // while online
-  const fetchFirstPage = useCallback((personUuid: string) =>
+  useEffect(() => {
+    if (!isActive || !isOnline || !personUuid) return;
+
+    const deliveredIds = _.filter(
+      messageIdsRef.current,
+      (id) => getMessage(id)?.status === 'sent',
+    );
+    let cancelled = false;
+
     fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (fetchedMessageIds === 'timeout') {
+      if (cancelled || fetchedMessageIds === 'timeout') {
         return;
       }
 
@@ -1003,7 +1011,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           (id) => messageIds?.includes(id),
         ));
 
-        if (fetchedMessageIds.length && !lastSharedId) return fetchedMessageIds;
+        if (fetchedMessageIds.length && !lastSharedId) {
+          return _.union(
+            fetchedMessageIds,
+            _.difference(messageIds, deliveredIds),
+          );
+        }
 
         return _.union(
           _.takeWhile(messageIds, (id) => id !== lastSharedId),
@@ -1011,7 +1024,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           messageIds,
         );
       });
-    }), []);
+    });
+
+    return () => { cancelled = true; };
+  }, [personUuid, isActive && isOnline]);
 
   useEffect(() => {
     const onChangeAppState = (state: AppStateStatus) => {
@@ -1031,12 +1047,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, []);
 
-  useEffect(() => {
-    if (isActive && isOnline && personUuid) {
-      fetchFirstPage(personUuid)
-    }
-  }, [personUuid, isActive && isOnline]);
-
   // Clear this conversation's notifications from the tray when the
   // conversation is opened, and again when the app returns to the foreground
   // while it's still open (a notification might've arrived in the background)
@@ -1047,10 +1057,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [personUuid, isActive]);
 
   const hasLoadedMessages = messageIds !== null;
+  const firstMessageId = _.first(messageIds);
 
   useLayoutEffect(() => {
-    followNewest({ animated: false });
-  }, [hasLoadedMessages]);
+    if (!hasLoadedMessages) isFollowingRef.current = true;
+    stayAtBottom({ animated: false });
+  }, [hasLoadedMessages, firstMessageId]);
 
   // Listen for new messages
   useEffect(() => {

@@ -124,9 +124,17 @@ const switchTo = async (personUuid: string) => {
   await act(async () => { renderer.update(chatWith(personUuid)); });
 };
 
-const reconnect = async () => {
+const disconnect = async () => {
   await act(async () => { notify('chat-is-online', false); });
+};
+
+const connect = async () => {
   await act(async () => { notify('chat-is-online', true); });
+};
+
+const reconnect = async () => {
+  await disconnect();
+  await connect();
 };
 
 const receive = async (...ids: string[]) => {
@@ -201,8 +209,10 @@ const setUpEachTest = () => {
 
 export {
   act,
+  connect,
   delayHistory,
   delayProspect,
+  disconnect,
   messages,
   mockChat,
   navigation,

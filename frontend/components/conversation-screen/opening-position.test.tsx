@@ -2,8 +2,10 @@ import { ScrollView } from 'react-native';
 import {
   act,
   delayHistory,
+  mockChat,
   open,
   receive,
+  reconnect,
   root,
   sendText,
   sendVoice,
@@ -53,12 +55,25 @@ const openLongChat = async () => {
   scrolls().length = 0;
 };
 
-test('each chat opens at its newest message without scrolling', async () => {
-  await open();
-  await switchTo('ali');
+test.each([
+  ['a chat', open],
+  ['an empty chat', async () => {
+    const respond = delayHistory('kai');
+    await open();
+    await wait();
+    await act(async () => respond([]));
+  }],
+  ['another chat', async () => {
+    await openLongChat();
+    await scrollTo(100, 1000, 300);
+    await switchTo('ali');
+  }],
+])('%s opens at its newest message without scrolling', async (_, openChat) => {
+  await openChat();
   await wait();
 
-  expect(scrolls()).toEqual([[{ animated: false }], [{ animated: false }]]);
+  expect(scrolls()).toContainEqual([{ animated: false }]);
+  expect(scrolls()).not.toContainEqual([{ animated: true }]);
 });
 
 test.each([
@@ -72,6 +87,18 @@ test.each([
   await receive('m3');
   await grow(1100);
   await rest();
+
+  expect(scrolls().length > 0).toBe(isFollowed);
+});
+
+test.each([
+  [0, true],
+  [100, false],
+])('newer messages replacing the chat while you’re %i px from the bottom', async (distance, isFollowed) => {
+  await openLongChat();
+  await scrollTo(700 - distance, 1000, 300);
+  mockChat.history = { kai: ['m4', 'm5'] };
+  await reconnect();
 
   expect(scrolls().length > 0).toBe(isFollowed);
 });

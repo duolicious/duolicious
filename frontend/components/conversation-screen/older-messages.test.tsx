@@ -1,12 +1,15 @@
 import {
   act,
+  connect,
   delayHistory,
+  disconnect,
   messages,
   mockChat,
   open,
   receive,
   reconnect,
   scrollToTop,
+  sendText,
   setUpEachTest,
   switchTo,
 } from './test-harness';
@@ -35,6 +38,16 @@ test('a page of older messages doesn’t show up in the next chat', async () => 
   expect(messages()).toEqual(['m3']);
 });
 
+test('the first page of messages doesn’t show up in the next chat', async () => {
+  const respond = delayHistory('kai');
+  await open();
+
+  await switchTo('ali');
+  await act(async () => respond(['m1', 'm2']));
+
+  expect(messages()).toEqual(['m3']);
+});
+
 test('messages that arrive while older ones load stay', async () => {
   await open();
   const respond = delayHistory('kaim1');
@@ -58,6 +71,23 @@ test.each([
   await receive(...received);
   mockChat.history.kai = history;
   await reconnect();
+
+  expect(messages()).toEqual(expected);
+});
+
+test.each([
+  ['opening a chat', () => disconnect().then(open), ['m1', 'm2'], ['m1', 'm2', 'm8', 'm9']],
+  ['missing more than a page', () => open().then(disconnect), ['m4', 'm8'], ['m4', 'm8', 'm9']],
+])('messages sent before the page loads stay after %s', async (_, start, page, expected) => {
+  await start();
+  mockChat.unsent = ['m8'];
+  await sendText('m8');
+
+  const respond = delayHistory('kai');
+  await connect();
+  mockChat.unsent = [];
+  await sendText('m9');
+  await act(async () => respond(page));
 
   expect(messages()).toEqual(expected);
 });
