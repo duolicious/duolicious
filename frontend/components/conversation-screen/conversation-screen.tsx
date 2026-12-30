@@ -836,7 +836,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const measureIfStill = () => {
     if (Date.now() - changedAtRef.current > 500) {
       isFollowingRef.current = isNearBottom(viewportHeightRef.current);
-      lastScrollRef.current.height = contentHeightRef.current;
     }
     changedAtRef.current = Date.now();
   };
@@ -850,13 +849,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     if (!layoutMeasurement.height) return;
 
-    measureIfStill();
-
     const last = lastScrollRef.current;
     const hasScrolledUp =
       y < last.y && width === last.width && height === last.height;
 
     lastScrollRef.current = { y, width, height };
+    changedAtRef.current = Date.now();
     contentHeightRef.current = height;
     isFollowingRef.current =
       isNearBottom(layoutMeasurement.height) ||
@@ -871,18 +869,22 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     }
   }, [maybeLoadNextPage]);
 
-  const followNewest = ({ animated }: { animated: boolean }) => {
-    isFollowingRef.current = true;
-    changedAtRef.current = Date.now();
-    lastScrollRef.current.height = 0;
+  const scrollToNewest = ({ animated }: { animated: boolean }) => {
+    changedAtRef.current = Infinity;
     listRef.current?.scrollToEnd({ animated });
+  };
+
+  const followNewest = ({ animated }: { animated: boolean }) => {
+    if (!isNearBottom(viewportHeightRef.current)) {
+      lastScrollRef.current.height = 0;
+    }
+    isFollowingRef.current = true;
+    scrollToNewest({ animated });
   };
 
   const stayAtBottom = ({ animated }: { animated: boolean }) => {
     const scroll = () => {
-      if (isFollowingRef.current) {
-        listRef.current?.scrollToEnd({ animated });
-      }
+      if (isFollowingRef.current) scrollToNewest({ animated });
     };
 
     scroll();
@@ -1045,7 +1047,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   useLayoutEffect(() => {
     openedAtMessageId.current = lastMessageId;
-    contentHeightRef.current = 0;
     followNewest({ animated: false });
   }, [hasLoadedMessages]);
 

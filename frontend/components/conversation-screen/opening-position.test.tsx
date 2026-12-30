@@ -46,8 +46,8 @@ const openLongChat = async () => {
   await open();
   await resize(300);
   await grow(1000);
-  await scrollTo(700, 1000, 300);
   await wait();
+  await scrollTo(700, 1000, 300);
   scrolls().length = 0;
 };
 
@@ -139,6 +139,27 @@ test('the keyboard is followed at each step, and again on the next frame', async
   expect(scrolls()).toEqual(Array(4).fill([{ animated: false }]));
 });
 
+test('the keyboard is followed when the phone stalls while it opens', async () => {
+  await openLongChat();
+  await resize(200);
+  await rest();
+  scrolls().length = 0;
+  await resize(100);
+
+  expect(scrolls()).toEqual([[{ animated: false }]]);
+});
+
+test('scrolling up while the keyboard opens keeps your place', async () => {
+  await openLongChat();
+  await resize(200);
+  await wait();
+  scrolls().length = 0;
+  await scrollTo(600, 1000, 200);
+  await resize(100);
+
+  expect(scrolls()).toEqual([]);
+});
+
 test('the keyboard is followed when a scroll event reports it first', async () => {
   await openLongChat();
   await scrollTo(700, 1000, 100);
@@ -154,7 +175,9 @@ test('the keyboard is followed on the way to a new message', async () => {
   await wait();
   await scrollTo(90, 1000, 300);
   await wait();
+  await rest();
   await scrollTo(80, 1000, 300);
+  await rest();
   await scrollTo(200, 1000, 300);
   scrolls().length = 0;
   await resize(100);
@@ -163,9 +186,9 @@ test('the keyboard is followed on the way to a new message', async () => {
 });
 
 test.each([
-  ['during', 100, [[{ animated: false }]]],
+  ['during', 100, [[{ animated: true }], [{ animated: false }]]],
   ['long after', 1000, []],
-])('the keyboard opening %s an unfinished scroll to a new message', async (_, ms, calls) => {
+])('the chat changing size %s an unfinished scroll to a new message', async (_, ms, calls) => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
   await rest();
@@ -175,16 +198,17 @@ test.each([
   await scrollTo(200, 1000, 300);
   await rest(ms);
   scrolls().length = 0;
+  await grow(1100);
   await resize(100);
 
   expect(scrolls()).toEqual(calls);
 });
 
-test('scrolling up in one step keeps your place long after a new message', async () => {
+test('scrolling up in one step keeps your place after a new message', async () => {
   await openLongChat();
   await receive('m3');
   await wait();
-  await rest();
+  await wait();
   scrolls().length = 0;
   await scrollTo(550, 1000, 300);
   await resize(100);
@@ -203,17 +227,21 @@ test('the keyboard is followed in a chat opened after scrolling up another', asy
   expect(scrolls()).toEqual([[{ animated: false }]]);
 });
 
-test('the keyboard reopening is followed after closing at the bottom', async () => {
+test.each([
+  ['right after', 100, []],
+  ['long after', 1000, [[{ animated: false }]]],
+])('the keyboard reopening %s closing at the bottom', async (_, ms, calls) => {
   await openLongChat();
   await resize(100);
   await scrollTo(900, 1000);
   await scrollTo(700, 1000);
-  await resize(300);
   await rest();
+  await resize(300);
+  await rest(ms);
   scrolls().length = 0;
   await resize(100);
 
-  expect(scrolls()).toEqual([[{ animated: false }]]);
+  expect(scrolls()).toEqual(calls);
 });
 
 test('the keyboard is followed after a GIF shrinks and leaves you at the bottom', async () => {
