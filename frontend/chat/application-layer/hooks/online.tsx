@@ -13,13 +13,15 @@ import {
 } from '../../websocket-layer';
 import { ONLINE_RECENTLY_WINDOW_MS } from '../../../constants/constants';
 import { assert } from '../../../util/util';
+import * as _ from 'lodash';
 
 // Global reference counts (online status) per person
 const REFERENCE_COUNT_BY_PERSON_UUID: Record<string, number> = {};
 
+let subscribedPersonUuids: string[] = [];
+
 // Batching mechanism state
 const BATCH_WINDOW_MS = 200;
-const pendingDeltas: Record<string, number> = {};
 let batchTimeout: ReturnType<typeof setTimeout> | null = null;
 
 const eventKey = (personUuid: string) => {
@@ -60,27 +62,9 @@ const presenceAt = (presence: OnlinePresence, now: number): OnlinePresence => {
     presence;
 };
 
-// Flush pending changes after the batch window expires.
-const flushBatch = () => {
-  const subscribed: string[] = [];
-  const unsubscribed: string[] = [];
-
-  Object.entries(pendingDeltas).forEach(([personUuid, delta]) => {
-    const currentCount = REFERENCE_COUNT_BY_PERSON_UUID[personUuid] ?? 0;
-    const newCount = currentCount + delta;
-
-    // If we cross the "offline to online" boundary, send subscribe event.
-    if (currentCount === 0 && newCount > 0) {
-      subscribed.push(personUuid);
-    }
-    // If we cross the "online to offline" boundary, send unsubscribe event.
-    else if (currentCount > 0 && newCount === 0) {
-      unsubscribed.push(personUuid);
-    }
-
-    // Update the global reference count.
-    REFERENCE_COUNT_BY_PERSON_UUID[personUuid] = newCount;
-  });
+const setSubscribedPersonUuids = (personUuids: string[]) => {
+  const unsubscribed = _.difference(subscribedPersonUuids, personUuids);
+  const subscribed = _.difference(personUuids, subscribedPersonUuids);
 
   if (unsubscribed.length > 0) {
     send({ data: { duo_unsubscribe_online: { uuids: unsubscribed } } });
@@ -90,8 +74,16 @@ const flushBatch = () => {
     send({ data: { duo_subscribe_online: { uuids: subscribed } } });
   }
 
-  // Clear pending deltas.
-  Object.keys(pendingDeltas).forEach(key => delete pendingDeltas[key]);
+  subscribedPersonUuids = personUuids;
+};
+
+// Flush pending changes after the batch window expires.
+const flushBatch = () => {
+  setSubscribedPersonUuids(
+    Object.keys(REFERENCE_COUNT_BY_PERSON_UUID)
+      .filter((personUuid) => REFERENCE_COUNT_BY_PERSON_UUID[personUuid] > 0)
+  );
+
   batchTimeout = null;
 }
 
@@ -102,17 +94,23 @@ const scheduleBatch = () => {
   }
 }
 
-// The subscribe function now only updates the batch.
 const subscribe = (personUuid: string) => {
-  pendingDeltas[personUuid] = (pendingDeltas[personUuid] ?? 0) + 1;
+  REFERENCE_COUNT_BY_PERSON_UUID[personUuid] =
+    (REFERENCE_COUNT_BY_PERSON_UUID[personUuid] ?? 0) + 1;
   scheduleBatch();
 
   // Return an unsubscribe function that also batches the change.
   return () => {
-    pendingDeltas[personUuid] = (pendingDeltas[personUuid] ?? 0) - 1;
+    REFERENCE_COUNT_BY_PERSON_UUID[personUuid] -= 1;
     scheduleBatch();
   };
 };
+
+listen<boolean>('online-subscribable', (isSubscribable) => {
+  if (!isSubscribable) {
+    setSubscribedPersonUuids([]);
+  }
+});
 
 const useOnline = (personUuid: string | null | undefined): OnlinePresence => {
   const [presence, setPresence] = useState<OnlinePresence>(OFFLINE);
