@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
-index 9402e3e..b220059 100644
+index df53d8d..94c2980 100644
 --- a/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
 +++ b/node_modules/react-native-reanimated/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
-@@ -49,6 +49,17 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
+@@ -51,6 +51,17 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
      if (layoutAnimationIt == layoutAnimations_.end() || !layoutAnimationIt->second.isSettled()) {
        continue;
      }
@@ -20,23 +20,8 @@ index 9402e3e..b220059 100644
      layoutAnimations_.erase(layoutAnimationIt);
      updateMap.erase(tag);
    }
-diff --git a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js b/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
-index 462351c..ddca0c5 100644
---- a/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
-+++ b/node_modules/react-native-reanimated/lib/module/PropsRegistryGarbageCollector.js
-@@ -23,7 +23,9 @@ export const PropsRegistryGarbageCollector = {
-     }
-   },
-   unregisterView(viewTag) {
--    this.viewsMap.delete(viewTag);
-+    if (!this.viewsMap.delete(viewTag)) {
-+      return;
-+    }
-     this.viewsCount--;
-     if (this.viewsCount === 0) {
-       this.unregisterInterval();
 diff --git a/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js b/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js
-index 84b6896..2a24a63 100644
+index 07975e5..679be63 100644
 --- a/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js
 +++ b/node_modules/react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js
 @@ -298,7 +298,7 @@ export default class AnimatedComponent extends ReanimatedAnimatedComponent {
@@ -133,26 +118,11 @@ index 15e9396..fb20df0 100644
    }
    const animationData = {
      name: '',
-diff --git a/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts b/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
-index f917ce5..b3561d4 100644
---- a/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
-+++ b/node_modules/react-native-reanimated/src/PropsRegistryGarbageCollector.ts
-@@ -32,7 +32,9 @@ export const PropsRegistryGarbageCollector = {
-   },
- 
-   unregisterView(viewTag: number) {
--    this.viewsMap.delete(viewTag);
-+    if (!this.viewsMap.delete(viewTag)) {
-+      return;
-+    }
-     this.viewsCount--;
-     if (this.viewsCount === 0) {
-       this.unregisterInterval();
 diff --git a/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx b/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx
-index fcead1c..31464a7 100644
+index 27f7d78..45eb49f 100644
 --- a/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx
 +++ b/node_modules/react-native-reanimated/src/createAnimatedComponent/AnimatedComponent.tsx
-@@ -473,7 +473,8 @@ export default class AnimatedComponent
+@@ -475,7 +475,8 @@ export default class AnimatedComponent
      if (
        IS_WEB &&
        this.props.layout &&
