@@ -537,6 +537,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const lastScrollRef = useRef({ y: 0, width: 0, height: 0 });
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
+  const glideTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hasSentWhileGlidingRef = useRef(false);
 
   // Descriptive details (name, photo, availability, skipped state) are not
   // passed through route params (URL-safe). They are populated from an
@@ -680,7 +682,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       lastScrollRef.current.height = 0;
     }
     isFollowingRef.current = true;
+    hasSentWhileGlidingRef.current = !!glideTimeoutRef.current;
     scrollToNewest({ animated: true });
+  };
+
+  const onWheel = () => {
+    clearTimeout(glideTimeoutRef.current);
+    glideTimeoutRef.current = setTimeout(() => {
+      glideTimeoutRef.current = undefined;
+      if (hasSentWhileGlidingRef.current) followNewest();
+    }, 200);
   };
 
   const onPressSend = useCallback(async (
@@ -701,6 +712,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
     return await status === 'sent';
   }, [personUuid, name]);
+
+  const personUuidRef = useRef(personUuid);
+
+  useLayoutEffect(() => {
+    personUuidRef.current = personUuid;
+  }, [personUuid]);
 
   const messageIdsRef = useRef(messageIds);
 
@@ -849,7 +866,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   };
 
   const measureIfStill = () => {
-    if (Date.now() - changedAtRef.current > 500) {
+    if (viewportHeightRef.current && Date.now() - changedAtRef.current > 500) {
       isFollowingRef.current = isNearBottom(viewportHeightRef.current);
     }
     changedAtRef.current = Date.now();
@@ -865,8 +882,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     if (!layoutMeasurement.height) return;
 
     const last = lastScrollRef.current;
+    const hasGotTallerAtRest =
+      layoutMeasurement.height > viewportHeightRef.current + 1 &&
+      Date.now() - changedAtRef.current > 500;
     const hasScrolledUp =
-      y < last.y && width === last.width && height === last.height;
+      y < last.y && width === last.width && height === last.height &&
+      !hasGotTallerAtRest;
 
     lastScrollRef.current = { y, width, height };
     changedAtRef.current = Date.now();
@@ -874,6 +895,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     isFollowingRef.current =
       isNearBottom(layoutMeasurement.height) ||
       isFollowingRef.current && !hasScrolledUp;
+
+    if (hasGotTallerAtRest && isFollowingRef.current) {
+      scrollToNewest({ animated: true });
+    }
 
     if (isCloseToTop(nativeEvent) && hasFinishedFirstLoad.current) {
       maybeLoadNextPage();
@@ -998,12 +1023,19 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       messageIdsRef.current,
       (id) => getMessage(id)?.status === 'sent',
     );
-    let cancelled = false;
 
     fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (cancelled || fetchedMessageIds === 'timeout') {
+      if (
+        personUuid !== personUuidRef.current ||
+        fetchedMessageIds === 'timeout'
+      ) {
         return;
       }
+
+      const firstOwnId = fetchedMessageIds.find((id) => {
+        const message = getMessage(id)?.message;
+        return message?.type !== 'typing' && message?.fromCurrentUser;
+      });
 
       setMessageIds((messageIds) => {
         const lastSharedId = _.last(_.takeWhile(
@@ -1011,22 +1043,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           (id) => messageIds?.includes(id),
         ));
 
-        if (fetchedMessageIds.length && !lastSharedId) {
-          return _.union(
-            fetchedMessageIds,
-            _.difference(messageIds, deliveredIds),
-          );
+        const lacksOwnMessage = firstOwnId && !messageIds?.includes(firstOwnId);
+
+        if (fetchedMessageIds.length && (!lastSharedId || lacksOwnMessage)) {
+          return [
+            ...fetchedMessageIds,
+            ..._.difference(messageIds, deliveredIds, fetchedMessageIds),
+          ];
         }
 
-        return _.union(
-          _.takeWhile(messageIds, (id) => id !== lastSharedId),
-          fetchedMessageIds,
-          messageIds,
-        );
+        const older = _.takeWhile(messageIds, (id) => id !== lastSharedId);
+        const merged = [
+          ...older,
+          ..._.difference(fetchedMessageIds, older),
+          ..._.difference(messageIds, older, fetchedMessageIds),
+        ];
+
+        return _.isEqual(merged, messageIds) ? messageIds : merged;
       });
     });
-
-    return () => { cancelled = true; };
   }, [personUuid, isActive && isOnline]);
 
   useEffect(() => {
@@ -1058,19 +1093,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const hasLoadedMessages = messageIds !== null;
   const firstMessageId = _.first(messageIds);
+  const previousFirstIdRef = useRef(firstMessageId);
 
   useLayoutEffect(() => {
-    if (!hasLoadedMessages) isFollowingRef.current = true;
+    if (!_.includes(messageIds, previousFirstIdRef.current)) {
+      isFollowingRef.current = true;
+      lastScrollRef.current.height = 0;
+    }
+    previousFirstIdRef.current = firstMessageId;
     stayAtBottom({ animated: false });
   }, [hasLoadedMessages, firstMessageId]);
 
   // Listen for new messages
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!personUuid) return;
 
     return onReceiveMessageAndNotify(
       (message: Message) => {
         if (message.type === 'chat-text' || message.type === 'chat-audio') {
+          isFollowingRef.current ||= isNearBottom(viewportHeightRef.current);
           setMessageIds(messageIds => [...(messageIds ?? []), message.id]);
         }
       },
@@ -1150,9 +1191,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
+            onWheel={onWheel}
             onLayout={({ nativeEvent: { layout: { height } } }) => {
               measureIfStill();
-              if (height < viewportHeightRef.current) {
+              if (hasMessages && height < viewportHeightRef.current) {
                 stayAtBottom({ animated: false });
               }
               viewportHeightRef.current = height;
@@ -1162,9 +1204,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
               measureIfStill();
               contentHeightRef.current = height;
-              stayAtBottom({ animated: true });
+              if (hasMessages) stayAtBottom({ animated: true });
             }}
-            scrollEventThrottle={16}
+            scrollEventThrottle={1}
             maintainVisibleContentPosition={{
               minIndexForVisible: 0
             }}

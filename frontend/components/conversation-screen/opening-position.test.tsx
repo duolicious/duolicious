@@ -46,6 +46,14 @@ const scrollTo = (
     },
   }));
 
+const glide = async (...offsets: number[]) => {
+  for (const y of offsets) {
+    await act(async () => list().props.onWheel?.());
+    await scrollTo(y, 1000, 300);
+    await rest(16);
+  }
+};
+
 const openLongChat = async () => {
   await open();
   await resize(300);
@@ -91,16 +99,13 @@ test.each([
   expect(scrolls().length > 0).toBe(isFollowed);
 });
 
-test.each([
-  [0, true],
-  [100, false],
-])('newer messages replacing the chat while you’re %i px from the bottom', async (distance, isFollowed) => {
+test.each([0, 100])('newer messages replacing the chat while you’re %i px from the bottom are scrolled to', async (distance) => {
   await openLongChat();
   await scrollTo(700 - distance, 1000, 300);
   mockChat.history = { kai: ['m4', 'm5'] };
   await reconnect();
 
-  expect(scrolls().length > 0).toBe(isFollowed);
+  expect(scrolls()).toEqual([[{ animated: false }]]);
 });
 
 test.each([
@@ -115,6 +120,36 @@ test.each([
   await grow(1100);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('your own message is followed once the list stops gliding', async () => {
+  await openLongChat();
+  await glide(600, 500);
+  await sendText('m3');
+  await glide(400, 350);
+  scrolls().length = 0;
+  await rest();
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+
+  await glide(300);
+  await rest();
+
+  expect(scrolls()).toHaveLength(1);
+});
+
+test.each([100, 400])('a message arriving %i ms after the keyboard closes is followed', async (ms) => {
+  await openLongChat();
+  await resize(100);
+  await scrollTo(900, 1000);
+  await scrollTo(700, 1000);
+  await rest();
+  await resize(300);
+  await rest(ms);
+  await receive('m3');
+  await grow(1100);
+
+  expect(scrolls()).toContainEqual([{ animated: true }]);
 });
 
 test('a message that grows is followed only from the bottom', async () => {
@@ -267,6 +302,19 @@ test('scrolling up in one step keeps your place after a new message', async () =
   expect(scrolls()).toEqual([]);
 });
 
+test('the keyboard opening leaves an empty chat where it is', async () => {
+  mockChat.history.kai = [];
+  await open();
+  await resize(300);
+  await grow(400);
+  await wait();
+  scrolls().length = 0;
+  await resize(100);
+  await grow(300);
+
+  expect(scrolls()).toEqual([]);
+});
+
 test('the keyboard is followed in a chat opened after scrolling up another', async () => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
@@ -314,10 +362,38 @@ test('the list getting taller doesn’t scroll it', async () => {
   expect(scrolls()).toEqual([]);
 });
 
-test('scrolling is reported while it happens', async () => {
+test('the list getting taller and leaving you short of the bottom is followed', async () => {
+  await openLongChat();
+  await rest();
+  await scrollTo(300, 1000, 600);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('scrolling up after the list got taller keeps your place', async () => {
+  await openLongChat();
+  await resize(320);
+  await rest();
+  await scrollTo(400, 1000, 320);
+
+  expect(scrolls()).toEqual([]);
+});
+
+test('a chat reopened just before its last picture loads is followed', async () => {
+  await openLongChat();
+  await switchTo('ali');
+  await switchTo('kai');
+  await scrollTo(500, 1000, 300);
+  scrolls().length = 0;
+  await grow(1000);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('scrolling is reported on every frame', async () => {
   await open();
 
-  expect(list().props.scrollEventThrottle).toBeGreaterThan(0);
+  expect(list().props.scrollEventThrottle).toBe(1);
 });
 
 test('older messages keep your place', async () => {
@@ -387,6 +463,8 @@ test.each([
   await scrollTo(200, 1000, 300);
   await rest(ms);
   await grow(0);
+  await resize(0);
+  await wait();
   await resize(0);
   await rest();
   scrolls().length = 0;

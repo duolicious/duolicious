@@ -10,5 +10,6 @@ declare module 'react-native' {
 
   interface ViewProps {
     onKeyDown?: (event: { key: string, preventDefault: () => void }) => void;
+    onWheel?: (event: { deltaY: number, preventDefault: () => void }) => void;
   }
 }

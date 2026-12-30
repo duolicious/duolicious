@@ -5,11 +5,13 @@ import {
   disconnect,
   messages,
   mockChat,
+  navigation,
   open,
   receive,
   reconnect,
   scrollToTop,
   sendText,
+  setAppState,
   setUpEachTest,
   switchTo,
 } from './test-harness';
@@ -48,6 +50,24 @@ test('the first page of messages doesn’t show up in the next chat', async () =
   expect(messages()).toEqual(['m3']);
 });
 
+test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
+  await open();
+  navigation.setOptions.mockImplementationOnce(() =>
+    mockChat.receive?.({ type: 'chat-text', id: 'm9' }));
+  await switchTo('ali');
+
+  expect(messages()).toEqual(['m3']);
+});
+
+test('messages that load while the app is inactive show', async () => {
+  const respond = delayHistory('kai');
+  await open();
+  await setAppState('inactive');
+  await act(async () => respond(['m1', 'm2']));
+
+  expect(messages()).toEqual(['m1', 'm2']);
+});
+
 test('messages that arrive while older ones load stay', async () => {
   await open();
   const respond = delayHistory('kaim1');
@@ -73,6 +93,16 @@ test.each([
   await reconnect();
 
   expect(messages()).toEqual(expected);
+});
+
+test('lacking a message you sent from another device replaces the chat', async () => {
+  mockChat.own = ['m4'];
+  await open();
+  await receive('m3', 'm5');
+  mockChat.history.kai = ['m3', 'm4', 'm5'];
+  await reconnect();
+
+  expect(messages()).toEqual(['m3', 'm4', 'm5']);
 });
 
 test.each([

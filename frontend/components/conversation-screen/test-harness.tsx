@@ -1,4 +1,4 @@
-import { AppState, ScrollView } from 'react-native';
+import { AppState, AppStateStatus, ScrollView } from 'react-native';
 import { notify } from '../../events/events';
 import { setSkipped } from '../../hide-and-block/hide-and-block';
 import { setProspectHint } from '../../navigation/prospect-cache';
@@ -14,6 +14,7 @@ const mockChat: {
   prospect: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
+  own: string[]
   receive: ((message: { type: string, id: string }) => void) | undefined
 } = {
   hasInboxPanel: true,
@@ -21,6 +22,7 @@ const mockChat: {
   prospect: undefined,
   history: {},
   unsent: [],
+  own: [],
   receive: undefined,
 };
 
@@ -31,6 +33,8 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
     message: {
       type: 'chat-text',
       mamId: mockChat.unsent.includes(id) ? undefined : id,
+      fromCurrentUser: mockChat.own.includes(id),
+      timestamp: new Date(0),
     },
   } : null;
 
@@ -137,6 +141,11 @@ const reconnect = async () => {
   await connect();
 };
 
+const setAppState = async (state: AppStateStatus) => {
+  await act(async () => jest.mocked(AppState.addEventListener).mock.calls
+    .forEach(([, listener]) => listener(state)));
+};
+
 const receive = async (...ids: string[]) => {
   await act(async () => ids.forEach((id) =>
     mockChat.receive?.({ type: 'chat-text', id })));
@@ -194,6 +203,7 @@ const setUpEachTest = () => {
       prospect: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
+      own: [],
     });
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
@@ -223,6 +233,7 @@ export {
   scrollToTop,
   sendText,
   sendVoice,
+  setAppState,
   setUpEachTest,
   switchTo,
   text,
