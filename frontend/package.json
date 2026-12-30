@@ -83,7 +83,7 @@
     "react-native-get-random-values": "^1.11.0",
     "react-native-keyboard-controller": "1.21.9",
     "react-native-purchases": "^10.15.0",
-    "react-native-reanimated": "4.5.1",
+    "react-native-reanimated": "4.5.3",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
@@ -113,6 +113,11 @@
     "typescript": "~6.0.3"
   },
   "expo": {
+    "install": {
+      "exclude": [
+        "react-native-reanimated"
+      ]
+    },
     "autolinking": {
       "android": {
         "buildFromSource": [
