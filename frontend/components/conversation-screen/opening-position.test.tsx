@@ -124,7 +124,9 @@ test.each([
 test('your own message is followed half a second later if the list is gliding', async () => {
   await openLongChat();
   await glide(600, 500);
+  const frames = jest.spyOn(global, 'requestAnimationFrame').mockReturnValue(0);
   await sendText('m3');
+  frames.mockRestore();
   await glide(400, 350);
 
   expect(scrolls()).toEqual([]);

@@ -125,9 +125,6 @@ const firstMamId = (messageIds: string[] | null): string => {
   return '';
 };
 
-const afterHalfASecond = (callback: () => void) =>
-  requestAnimationFrame(() => setTimeout(callback, 500));
-
 const MenuItem = ({
   Icon,
   strokeWidth,
@@ -534,6 +531,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
+  const [lookAgain, setLookAgain] = useState<{ follow: () => void }>();
 
   const isFollowingRef = useRef(true);
   const changedAtRef = useRef(0);
@@ -690,7 +688,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     const isMoving = Math.abs(Date.now() - changedAtRef.current) < 500;
 
     if (isMoving) {
-      afterHalfASecond(followNewest);
+      setLookAgain({ follow: followNewest });
     } else {
       followNewest();
     }
@@ -703,10 +701,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     isFollowingRef.current ||= isNearBottom(viewportHeightRef.current);
     if (isFollowingRef.current) return;
 
-    afterHalfASecond(() => {
-      if (heightToShowNewest - viewportHeightRef.current < 100) followNewest();
+    setLookAgain({
+      follow: () => {
+        if (heightToShowNewest - viewportHeightRef.current < 100) followNewest();
+      },
     });
   };
+
+  useEffect(() => {
+    if (lookAgain) setTimeout(lookAgain.follow, 500);
+  }, [lookAgain]);
 
   const onPressSend = useCallback(async (
     text: string,
