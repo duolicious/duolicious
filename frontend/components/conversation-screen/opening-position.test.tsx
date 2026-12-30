@@ -88,6 +88,14 @@ test('a message that grows is followed only from the bottom', async () => {
   expect(scrolls()).toHaveLength(2);
 });
 
+test('a message that grows after a while is followed', async () => {
+  await openLongChat();
+  await rest();
+  await grow(1200);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
 test.each([
   ['shorter', 900, 150, 100],
   ['longer', 1200, 300, 100],
@@ -326,12 +334,23 @@ test('a profile covering the chat keeps your place', async () => {
   expect(scrolls()).toEqual([]);
 });
 
-test('a message that grows behind a profile is followed', async () => {
+test.each([
+  ['during', 100, [[{ animated: true }]]],
+  ['long after', 1000, []],
+])('a profile covering the chat %s an unfinished scroll to a new message', async (_, ms, calls) => {
   await openLongChat();
+  await scrollTo(100, 1000, 300);
+  await receive('m3');
+  await wait();
+  await wait();
+  await scrollTo(200, 1000, 300);
+  await rest(ms);
   await grow(0);
   await resize(0);
   await rest();
-  await grow(1200);
+  scrolls().length = 0;
+  await grow(1000);
+  await resize(300);
 
-  expect(scrolls()).toEqual([[{ animated: true }]]);
+  expect(scrolls()).toEqual(calls);
 });

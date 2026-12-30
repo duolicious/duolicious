@@ -1149,8 +1149,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             ref={listRef}
             onScroll={onScroll}
             onLayout={({ nativeEvent: { layout: { height } } }) => {
-              if (!height) return;
-
               measureIfStill();
               if (height < viewportHeightRef.current) {
                 stayAtBottom({ animated: false });
