@@ -125,6 +125,9 @@ const firstMamId = (messageIds: string[] | null): string => {
   return '';
 };
 
+const afterHalfASecond = (callback: () => void) =>
+  requestAnimationFrame(() => setTimeout(callback, 500));
+
 const MenuItem = ({
   Icon,
   strokeWidth,
@@ -537,8 +540,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const lastScrollRef = useRef({ y: 0, width: 0, height: 0 });
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
-  const glideTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const hasSentWhileGlidingRef = useRef(false);
 
   // Descriptive details (name, photo, availability, skipped state) are not
   // passed through route params (URL-safe). They are populated from an
@@ -682,16 +683,29 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       lastScrollRef.current.height = 0;
     }
     isFollowingRef.current = true;
-    hasSentWhileGlidingRef.current = !!glideTimeoutRef.current;
     scrollToNewest({ animated: true });
   };
 
-  const onWheel = () => {
-    clearTimeout(glideTimeoutRef.current);
-    glideTimeoutRef.current = setTimeout(() => {
-      glideTimeoutRef.current = undefined;
-      if (hasSentWhileGlidingRef.current) followNewest();
-    }, 200);
+  const followSentMessage = () => {
+    const isMoving = Math.abs(Date.now() - changedAtRef.current) < 500;
+
+    if (isMoving) {
+      afterHalfASecond(followNewest);
+    } else {
+      followNewest();
+    }
+  };
+
+  const followReceivedMessage = () => {
+    const heightToShowNewest =
+      contentHeightRef.current - lastScrollRef.current.y;
+
+    isFollowingRef.current ||= isNearBottom(viewportHeightRef.current);
+    if (isFollowingRef.current) return;
+
+    afterHalfASecond(() => {
+      if (heightToShowNewest - viewportHeightRef.current < 100) followNewest();
+    });
   };
 
   const onPressSend = useCallback(async (
@@ -706,7 +720,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followNewest();
+    followSentMessage();
 
     offerNotificationsAfterSending(name);
 
@@ -810,7 +824,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followNewest();
+    followSentMessage();
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
@@ -1111,7 +1125,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     return onReceiveMessageAndNotify(
       (message: Message) => {
         if (message.type === 'chat-text' || message.type === 'chat-audio') {
-          isFollowingRef.current ||= isNearBottom(viewportHeightRef.current);
+          followReceivedMessage();
           setMessageIds(messageIds => [...(messageIds ?? []), message.id]);
         }
       },
@@ -1191,7 +1205,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
-            onWheel={onWheel}
             onLayout={({ nativeEvent: { layout: { height } } }) => {
               measureIfStill();
               if (hasMessages && height < viewportHeightRef.current) {

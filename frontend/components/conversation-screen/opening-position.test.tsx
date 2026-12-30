@@ -48,7 +48,6 @@ const scrollTo = (
 
 const glide = async (...offsets: number[]) => {
   for (const y of offsets) {
-    await act(async () => list().props.onWheel?.());
     await scrollTo(y, 1000, 300);
     await rest(16);
   }
@@ -122,17 +121,19 @@ test.each([
   expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
-test('your own message is followed once the list stops gliding', async () => {
+test('your own message is followed half a second later if the list is gliding', async () => {
   await openLongChat();
   await glide(600, 500);
   await sendText('m3');
   await glide(400, 350);
-  scrolls().length = 0;
-  await rest();
+
+  expect(scrolls()).toEqual([]);
+
+  await rest(500);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
 
-  await glide(300);
+  await glide(300, 200);
   await rest();
 
   expect(scrolls()).toHaveLength(1);
@@ -150,6 +151,44 @@ test.each([100, 400])('a message arriving %i ms after the keyboard closes is fol
   await grow(1100);
 
   expect(scrolls()).toContainEqual([{ animated: true }]);
+});
+
+test('scrolling up right after sending with the keyboard open keeps your place', async () => {
+  await openLongChat();
+  await resize(100);
+  await scrollTo(900, 1000);
+  await rest();
+  await sendText('m3');
+  scrolls().length = 0;
+  await scrollTo(700, 1000);
+  await rest();
+
+  expect(scrolls()).toEqual([]);
+});
+
+test('a message arriving just before the keyboard closes is followed', async () => {
+  await openLongChat();
+  await resize(100);
+  await scrollTo(900, 1000);
+  await scrollTo(700, 1000);
+  await rest();
+  await receive('m3');
+  await grow(1100);
+  await resize(300);
+  scrolls().length = 0;
+  await rest();
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('scrolling up right after a message arrives keeps your place', async () => {
+  await openLongChat();
+  await rest();
+  await receive('m3');
+  await scrollTo(550, 1000, 300);
+  await rest();
+
+  expect(scrolls()).toEqual([]);
 });
 
 test('a message that grows is followed only from the bottom', async () => {
@@ -294,10 +333,12 @@ test.each([
 
 test('scrolling up in one step keeps your place after a new message', async () => {
   await openLongChat();
+  await rest();
   await sendText('m3');
   scrolls().length = 0;
   await scrollTo(550, 1000, 300);
   await resize(100);
+  await rest();
 
   expect(scrolls()).toEqual([]);
 });
@@ -467,6 +508,7 @@ test.each([
 ])('a profile covering the chat %s an unfinished scroll to a new message', async (_, ms, calls) => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
+  await rest();
   await sendText('m3');
   await scrollTo(200, 1000, 300);
   await rest(ms);
