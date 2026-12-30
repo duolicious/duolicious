@@ -5,6 +5,8 @@ import {
   open,
   receive,
   root,
+  sendText,
+  sendVoice,
   setUpEachTest,
   switchTo,
 } from './test-harness';
@@ -59,12 +61,33 @@ test('each chat opens at its newest message without scrolling', async () => {
   expect(scrolls()).toEqual([[{ animated: false }], [{ animated: false }]]);
 });
 
-test('a new message is scrolled to', async () => {
-  await open();
+test.each([
+  [0, true],
+  [99, true],
+  [100, false],
+])('a message arriving while you’re %i px from the bottom', async (distance, isFollowed) => {
+  await openLongChat();
+  await scrollTo(700 - distance, 1000, 300);
+  await rest();
   await receive('m3');
-  await wait();
+  await grow(1100);
+  await rest();
 
-  expect(scrolls()).toEqual([[{ animated: false }], [{ animated: true }]]);
+  expect(scrolls().length > 0).toBe(isFollowed);
+});
+
+test.each([
+  ['text', sendText],
+  ['voice', sendVoice],
+])('your own %s message is followed from further up', async (_, send) => {
+  await openLongChat();
+  await scrollTo(100, 1000, 300);
+  await rest();
+  await send('m3');
+  scrolls().length = 0;
+  await grow(1100);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
 test('a message that grows is followed only from the bottom', async () => {
@@ -179,12 +202,9 @@ test('the keyboard is followed when a scroll event reports it first', async () =
 test('the keyboard is followed on the way to a new message', async () => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
-  await receive('m3');
-  await wait();
-  await scrollTo(90, 1000, 300);
-  await wait();
+  await sendText('m3');
   await rest();
-  await scrollTo(80, 1000, 300);
+  await scrollTo(90, 1000, 300);
   await rest();
   await scrollTo(200, 1000, 300);
   scrolls().length = 0;
@@ -200,9 +220,7 @@ test.each([
   await openLongChat();
   await scrollTo(100, 1000, 300);
   await rest();
-  await receive('m3');
-  await wait();
-  await wait();
+  await sendText('m3');
   await scrollTo(200, 1000, 300);
   await rest(ms);
   scrolls().length = 0;
@@ -214,9 +232,7 @@ test.each([
 
 test('scrolling up in one step keeps your place after a new message', async () => {
   await openLongChat();
-  await receive('m3');
-  await wait();
-  await wait();
+  await sendText('m3');
   scrolls().length = 0;
   await scrollTo(550, 1000, 300);
   await resize(100);
@@ -340,9 +356,7 @@ test.each([
 ])('a profile covering the chat %s an unfinished scroll to a new message', async (_, ms, calls) => {
   await openLongChat();
   await scrollTo(100, 1000, 300);
-  await receive('m3');
-  await wait();
-  await wait();
+  await sendText('m3');
   await scrollTo(200, 1000, 300);
   await rest(ms);
   await grow(0);

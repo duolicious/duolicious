@@ -58,7 +58,7 @@ import Flag from "react-native-feather/lib/Flag";
 import Trash2 from "react-native-feather/lib/Trash2";
 import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
-import { delay, isUuid, possessive } from '../../util/util';
+import { isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { openDeleteConversationModal } from '../modal/delete-conversation-modal';
 import { listen, notify, useDerivedEvent } from '../../events/events';
@@ -667,6 +667,22 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
+  const isNearBottom = (viewportHeight: number) =>
+    contentHeightRef.current - lastScrollRef.current.y - viewportHeight < 100;
+
+  const scrollToNewest = ({ animated }: { animated: boolean }) => {
+    changedAtRef.current = Infinity;
+    listRef.current?.scrollToEnd({ animated });
+  };
+
+  const followNewest = ({ animated }: { animated: boolean }) => {
+    if (!isNearBottom(viewportHeightRef.current)) {
+      lastScrollRef.current.height = 0;
+    }
+    isFollowingRef.current = true;
+    scrollToNewest({ animated });
+  };
+
   const onPressSend = useCallback(async (
     text: string,
     questionCard?: QuoteCard,
@@ -679,6 +695,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
+    followNewest({ animated: true });
 
     offerNotificationsAfterSending(name);
 
@@ -776,6 +793,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
+    followNewest({ animated: true });
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
@@ -830,9 +848,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     ) >= epsilon;
   };
 
-  const isNearBottom = (viewportHeight: number) =>
-    contentHeightRef.current - lastScrollRef.current.y - viewportHeight < 100;
-
   const measureIfStill = () => {
     if (Date.now() - changedAtRef.current > 500) {
       isFollowingRef.current = isNearBottom(viewportHeightRef.current);
@@ -868,19 +883,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       hasFinishedFirstLoad.current = true;
     }
   }, [maybeLoadNextPage]);
-
-  const scrollToNewest = ({ animated }: { animated: boolean }) => {
-    changedAtRef.current = Infinity;
-    listRef.current?.scrollToEnd({ animated });
-  };
-
-  const followNewest = ({ animated }: { animated: boolean }) => {
-    if (!isNearBottom(viewportHeightRef.current)) {
-      lastScrollRef.current.height = 0;
-    }
-    isFollowingRef.current = true;
-    scrollToNewest({ animated });
-  };
 
   const stayAtBottom = ({ animated }: { animated: boolean }) => {
     const scroll = () => {
@@ -996,16 +998,18 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       }
 
       setMessageIds((messageIds) => {
-        const lastIdOfPage = _.last(fetchedMessageIds);
+        const lastSharedId = _.last(_.takeWhile(
+          fetchedMessageIds,
+          (id) => messageIds?.includes(id),
+        ));
 
-        if (
-          messageIds === null ||
-          lastIdOfPage && !messageIds.includes(lastIdOfPage)
-        ) {
-          return fetchedMessageIds;
-        } else {
-          return messageIds;
-        }
+        if (fetchedMessageIds.length && !lastSharedId) return fetchedMessageIds;
+
+        return _.union(
+          _.takeWhile(messageIds, (id) => id !== lastSharedId),
+          fetchedMessageIds,
+          messageIds,
+        );
       });
     }), []);
 
@@ -1043,24 +1047,10 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [personUuid, isActive]);
 
   const hasLoadedMessages = messageIds !== null;
-  const openedAtMessageId = useRef<string>(undefined);
 
   useLayoutEffect(() => {
-    openedAtMessageId.current = lastMessageId;
     followNewest({ animated: false });
   }, [hasLoadedMessages]);
-
-  // Scroll to end when a new message is added
-  useEffect(() => {
-    if (lastMessageId === openedAtMessageId.current) return;
-
-    (async () => {
-      await delay(500);
-      followNewest({ animated: true });
-      requestAnimationFrame(() => followNewest({ animated: true }));
-    })();
-  }, [lastMessageId]);
-
 
   // Listen for new messages
   useEffect(() => {

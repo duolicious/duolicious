@@ -3,6 +3,7 @@ import { notify } from '../../events/events';
 import { setSkipped } from '../../hide-and-block/hide-and-block';
 import { setProspectHint } from '../../navigation/prospect-cache';
 import { ConversationScreen } from './conversation-screen';
+import { Input } from './input';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
@@ -42,6 +43,10 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
       mockChat.receive = callback;
       return () => { mockChat.receive = undefined; };
     },
+    sendMessageAndNotify: (
+      _: string,
+      { text, audioBase64 }: { text?: string, audioBase64?: string },
+    ) => ({ id: text ?? audioBase64, status: Promise.resolve('sent') }),
   };
 });
 jest.mock('../../api/api', () => ({
@@ -129,6 +134,14 @@ const receive = async (...ids: string[]) => {
     mockChat.receive?.({ type: 'chat-text', id })));
 };
 
+const sendText = async (id: string) => {
+  await act(async () => root().findByType(Input).props.onPressSend(id));
+};
+
+const sendVoice = async (id: string) => {
+  await act(async () => root().findByType(Input).props.onAudioComplete(id));
+};
+
 const scrollToTop = async () => {
   for (const y of [50, 0]) {
     await act(async () => {
@@ -198,6 +211,8 @@ export {
   reconnect,
   root,
   scrollToTop,
+  sendText,
+  sendVoice,
   setUpEachTest,
   switchTo,
   text,

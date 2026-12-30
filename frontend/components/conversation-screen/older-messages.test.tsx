@@ -5,6 +5,7 @@ import {
   mockChat,
   open,
   receive,
+  reconnect,
   scrollToTop,
   setUpEachTest,
   switchTo,
@@ -43,4 +44,20 @@ test('messages that arrive while older ones load stay', async () => {
   await act(async () => respond(['m0']));
 
   expect(messages()).toEqual(['m0', 'm1', 'm2', 'm3']);
+});
+
+test.each([
+  ['newer messages', [], ['m2', 'm3'], ['m1', 'm2', 'm3']],
+  ['messages before two you have', ['m4', 'm5'], ['m2', 'm3', 'm4', 'm5'], ['m1', 'm2', 'm3', 'm4', 'm5']],
+  ['messages before one it lacks', ['m4'], ['m2', 'm3'], ['m1', 'm2', 'm3', 'm4']],
+  ['messages after an undelivered one', ['m9', 'm3'], ['m2', 'm3', 'm4'], ['m1', 'm2', 'm9', 'm3', 'm4']],
+  ['a page that starts after yours ends', [], ['m4', 'm5'], ['m4', 'm5']],
+  ['no messages', [], [], ['m1', 'm2']],
+])('reconnecting and finding %s', async (_, received, history, expected) => {
+  await open();
+  await receive(...received);
+  mockChat.history.kai = history;
+  await reconnect();
+
+  expect(messages()).toEqual(expected);
 });
