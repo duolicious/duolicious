@@ -344,23 +344,6 @@ test.describe('mouse', () => {
     });
   }
 
-  test('typing keeps your place, and follows the newest message at the end', async ({ page, chat }) => {
-    const input = visible(page.getByPlaceholder('Type a message...'));
-
-    await input.fill('a\nb\nc\nd');
-    await expect(upsell(page)).toBeInViewport({ ratio: 1 });
-    await input.fill('');
-    await input.blur();
-    await page.setViewportSize({ width: 1280, height: 400 });
-    await expect(upsell(page)).toBeInViewport({ ratio: 1 });
-
-    const before = await box(message(page, chat.question));
-    await input.click();
-    await input.fill('a\nb\nc\nd');
-    await page.waitForTimeout(1000);
-    expect(await message(page, chat.question).boundingBox()).toEqual(before);
-  });
-
   test('selecting text does not show when it was delivered', async ({ page, chat }) => {
     const { x, y, width } = await box(message(page, chat.question));
     await page.mouse.move(x + 2, y + 8);

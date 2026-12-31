@@ -58,7 +58,7 @@ import Flag from "react-native-feather/lib/Flag";
 import Trash2 from "react-native-feather/lib/Trash2";
 import X from "react-native-feather/lib/X";
 import { getIsSkipped, postSkipped, setSkipped, useSkipped } from '../../hide-and-block/hide-and-block';
-import { isUuid, possessive } from '../../util/util';
+import { delay, isUuid, possessive } from '../../util/util';
 import { ReportModalInitialData } from '../modal/report-modal';
 import { openDeleteConversationModal } from '../modal/delete-conversation-modal';
 import { listen, notify, useDerivedEvent } from '../../events/events';
@@ -531,12 +531,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   const hasFinishedFirstLoad = useRef(false);
   const isFetchingNextPage = useRef(false);
   const [isFocused, setIsFocused] = useState(true);
-  const [lookAgain, setLookAgain] = useState<{ follow: () => void }>();
 
-  const isFollowingRef = useRef(true);
-  const changedAtRef = useRef(0);
-  const lastScrollRef = useRef({ y: 0, width: 0, height: 0 });
-  const viewportHeightRef = useRef(0);
+  const scrollOffsetRef = useRef(0);
+  const layoutMeasurementRef = useRef({ height: 0 });
   const contentHeightRef = useRef(0);
 
   // Descriptive details (name, photo, availability, skipped state) are not
@@ -668,50 +665,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const listRef = useRef<ScrollView>(null);
 
-  const isNearBottom = (viewportHeight: number) =>
-    contentHeightRef.current - lastScrollRef.current.y - viewportHeight < 100;
-
-  const scrollToNewest = ({ animated }: { animated: boolean }) => {
-    changedAtRef.current = Infinity;
-    listRef.current?.scrollToEnd({ animated });
-  };
-
-  const followNewest = () => {
-    if (!isNearBottom(viewportHeightRef.current)) {
-      lastScrollRef.current.height = 0;
-    }
-    isFollowingRef.current = true;
-    scrollToNewest({ animated: true });
-  };
-
-  const followSentMessage = () => {
-    const isMoving = Math.abs(Date.now() - changedAtRef.current) < 500;
-
-    if (isMoving) {
-      setLookAgain({ follow: followNewest });
-    } else {
-      followNewest();
-    }
-  };
-
-  const followReceivedMessage = () => {
-    const heightToShowNewest =
-      contentHeightRef.current - lastScrollRef.current.y;
-
-    isFollowingRef.current ||= isNearBottom(viewportHeightRef.current);
-    if (isFollowingRef.current) return;
-
-    setLookAgain({
-      follow: () => {
-        if (heightToShowNewest - viewportHeightRef.current < 100) followNewest();
-      },
-    });
-  };
-
-  useEffect(() => {
-    if (lookAgain) setTimeout(lookAgain.follow, 500);
-  }, [lookAgain]);
-
   const onPressSend = useCallback(async (
     text: string,
     questionCard?: QuoteCard,
@@ -724,18 +677,11 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followSentMessage();
 
     offerNotificationsAfterSending(name);
 
     return await status === 'sent';
   }, [personUuid, name]);
-
-  const personUuidRef = useRef(personUuid);
-
-  useLayoutEffect(() => {
-    personUuidRef.current = personUuid;
-  }, [personUuid]);
 
   const messageIdsRef = useRef(messageIds);
 
@@ -828,10 +774,16 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
 
     setMessageIds(messageIds => [...(messageIds ?? []), id]);
-    followSentMessage();
 
     offerNotificationsAfterSending(name);
   }, [personUuid, name]);
+
+  const onFocus = useCallback(async () => {
+    if (listRef.current && (messageIds ?? []).length !== 0) {
+      await delay(200);
+      listRef.current.scrollToEnd({ animated: true });
+    }
+  }, [messageIds]);
 
   const maybeLoadNextPage = useCallback(async () => {
     if (
@@ -860,9 +812,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     ) {
       // Prevents the list from moving up to the newly added speech bubbles and
       // triggering another fetch
-      if (lastScrollRef.current.y < 2) {
-        listRef.current?.scrollTo({ y: 2, animated: false });
-      }
+      if (listRef.current) listRef.current.scrollTo({ y: 2, animated: false });
 
       setMessageIds((current) => current?.[0] === messageIds[0] ?
         [...fetchedMessageIds, ...current] :
@@ -883,40 +833,9 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     ) >= epsilon;
   };
 
-  const measureIfStill = () => {
-    if (viewportHeightRef.current && Date.now() - changedAtRef.current > 500) {
-      isFollowingRef.current = isNearBottom(viewportHeightRef.current);
-    }
-    changedAtRef.current = Date.now();
-  };
-
   const onScroll = useCallback(({nativeEvent}: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const {
-      contentOffset: { y },
-      contentSize: { width, height },
-      layoutMeasurement,
-    } = nativeEvent;
-
-    if (!layoutMeasurement.height) return;
-
-    const last = lastScrollRef.current;
-    const hasGotTallerAtRest =
-      layoutMeasurement.height > viewportHeightRef.current + 1 &&
-      Date.now() - changedAtRef.current > 500;
-    const hasScrolledUp =
-      y < last.y && width === last.width && height === last.height &&
-      !hasGotTallerAtRest;
-
-    lastScrollRef.current = { y, width, height };
-    changedAtRef.current = Date.now();
-    contentHeightRef.current = height;
-    isFollowingRef.current =
-      isNearBottom(layoutMeasurement.height) ||
-      isFollowingRef.current && !hasScrolledUp;
-
-    if (hasGotTallerAtRest && isFollowingRef.current) {
-      scrollToNewest({ animated: true });
-    }
+    scrollOffsetRef.current = nativeEvent.contentOffset.y;
+    layoutMeasurementRef.current = nativeEvent.layoutMeasurement;
 
     if (isCloseToTop(nativeEvent) && hasFinishedFirstLoad.current) {
       maybeLoadNextPage();
@@ -926,15 +845,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
       hasFinishedFirstLoad.current = true;
     }
   }, [maybeLoadNextPage]);
-
-  const stayAtBottom = ({ animated }: { animated: boolean }) => {
-    const scroll = () => {
-      if (isFollowingRef.current) scrollToNewest({ animated });
-    };
-
-    scroll();
-    requestAnimationFrame(scroll);
-  };
 
   const lastMessageId = _.last(messageIds);
 
@@ -1034,53 +944,25 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   // Fetch the first page of messages when the conversation is first opened
   // while online
-  useEffect(() => {
-    if (!isActive || !isOnline || !personUuid) return;
-
-    const deliveredIds = _.filter(
-      messageIdsRef.current,
-      (id) => getMessage(id)?.status === 'sent',
-    );
-
+  const fetchFirstPage = useCallback((personUuid: string) =>
     fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (
-        personUuid !== personUuidRef.current ||
-        fetchedMessageIds === 'timeout'
-      ) {
+      if (fetchedMessageIds === 'timeout') {
         return;
       }
 
-      const firstOwnId = fetchedMessageIds.find((id) => {
-        const message = getMessage(id)?.message;
-        return message?.type !== 'typing' && message?.fromCurrentUser;
-      });
-
       setMessageIds((messageIds) => {
-        const lastSharedId = _.last(_.takeWhile(
-          fetchedMessageIds,
-          (id) => messageIds?.includes(id),
-        ));
+        const lastIdOfPage = _.last(fetchedMessageIds);
 
-        const lacksOwnMessage = firstOwnId && !messageIds?.includes(firstOwnId);
-
-        if (fetchedMessageIds.length && (!lastSharedId || lacksOwnMessage)) {
-          return [
-            ...fetchedMessageIds,
-            ..._.difference(messageIds, deliveredIds, fetchedMessageIds),
-          ];
+        if (
+          messageIds === null ||
+          lastIdOfPage && !messageIds.includes(lastIdOfPage)
+        ) {
+          return fetchedMessageIds;
+        } else {
+          return messageIds;
         }
-
-        const older = _.takeWhile(messageIds, (id) => id !== lastSharedId);
-        const merged = [
-          ...older,
-          ..._.difference(fetchedMessageIds, older),
-          ..._.difference(messageIds, older, fetchedMessageIds),
-        ];
-
-        return _.isEqual(merged, messageIds) ? messageIds : merged;
       });
-    });
-  }, [personUuid, isActive && isOnline]);
+    }), []);
 
   useEffect(() => {
     const onChangeAppState = (state: AppStateStatus) => {
@@ -1100,6 +982,12 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     );
   }, []);
 
+  useEffect(() => {
+    if (isActive && isOnline && personUuid) {
+      fetchFirstPage(personUuid)
+    }
+  }, [personUuid, isActive && isOnline]);
+
   // Clear this conversation's notifications from the tray when the
   // conversation is opened, and again when the app returns to the foreground
   // while it's still open (a notification might've arrived in the background)
@@ -1110,26 +998,33 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [personUuid, isActive]);
 
   const hasLoadedMessages = messageIds !== null;
-  const firstMessageId = _.first(messageIds);
-  const previousFirstIdRef = useRef(firstMessageId);
+  const openedAtMessageId = useRef<string>(undefined);
 
   useLayoutEffect(() => {
-    if (!_.includes(messageIds, previousFirstIdRef.current)) {
-      isFollowingRef.current = true;
-      lastScrollRef.current.height = 0;
-    }
-    previousFirstIdRef.current = firstMessageId;
-    stayAtBottom({ animated: false });
-  }, [hasLoadedMessages, firstMessageId]);
+    openedAtMessageId.current = lastMessageId;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, [hasLoadedMessages]);
+
+  // Scroll to end when a new message is added
+  useEffect(() => {
+    if (lastMessageId === openedAtMessageId.current) return;
+
+    (async () => {
+      await delay(500);
+      if (listRef.current) {
+        listRef.current.scrollToEnd({ animated: true });
+      }
+    })();
+  }, [lastMessageId]);
+
 
   // Listen for new messages
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!personUuid) return;
 
     return onReceiveMessageAndNotify(
       (message: Message) => {
         if (message.type === 'chat-text' || message.type === 'chat-audio') {
-          followReceivedMessage();
           setMessageIds(messageIds => [...(messageIds ?? []), message.id]);
         }
       },
@@ -1209,21 +1104,20 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
           <ScrollView
             ref={listRef}
             onScroll={onScroll}
-            onLayout={({ nativeEvent: { layout: { height } } }) => {
-              if (height) measureIfStill();
-              if (hasMessages && height < viewportHeightRef.current) {
-                stayAtBottom({ animated: false });
-              }
-              viewportHeightRef.current = height;
-            }}
-            onContentSizeChange={(_, height) => {
-              if (!height) return;
+            onContentSizeChange={(_, contentHeight) => {
+              const distanceToBottom = (
+                contentHeightRef.current - (
+                  scrollOffsetRef.current + layoutMeasurementRef.current.height
+                )
+              );
 
-              measureIfStill();
-              contentHeightRef.current = height;
-              if (hasMessages) stayAtBottom({ animated: true });
+              contentHeightRef.current = contentHeight;
+
+              if (listRef.current && distanceToBottom < 100) {
+                listRef.current.scrollToEnd({ animated: true });
+              }
             }}
-            scrollEventThrottle={1}
+            scrollEventThrottle={0}
             maintainVisibleContentPosition={{
               minIndexForVisible: 0
             }}
@@ -1306,6 +1200,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
+            onFocus={onFocus}
           />
         }
         {(isSkipped || !isAvailableUser) &&
