@@ -1,0 +1,18 @@
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+index adca4e3..d5c9996 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+@@ -412,11 +412,11 @@ function InternalTextInput(props: TextInputProps): React.Node {
+       TextInputState.registerInput(inputRefValue);
+ 
+       return () => {
+-        TextInputState.unregisterInput(inputRefValue);
+-
+         if (TextInputState.currentlyFocusedInput() === inputRefValue) {
+           nullthrows(inputRefValue).blur();
+         }
++
++        TextInputState.unregisterInput(inputRefValue);
+       };
+     }
+   }, []);
