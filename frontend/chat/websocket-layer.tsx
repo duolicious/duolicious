@@ -1,5 +1,5 @@
 import { CHAT_URL } from '../env/env';
-import { lastEvent, listen, notify } from '../events/events';
+import { listen, notify } from '../events/events';
 import {
   delay,
   jsonParseSilently,
@@ -9,6 +9,7 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
   EV_NETWORK_CAME_ONLINE,
   EV_NETWORK_IS_ONLINE,
+  isNetworkConnected,
 } from '../network/network';
 
 type Pong = {
@@ -32,6 +33,7 @@ const pong: Pong = {
 let lastEnteredActiveState =  new Date();
 
 let ws: WebSocket | null = null;
+let reconnectTimeout: ReturnType<typeof setTimeout> | undefined;
 let expectedClose = false;
 
 const closeChatWebSocket = (): void => {
@@ -62,13 +64,13 @@ const dropChatWebSocket = (): void => {
   notify(EV_CHAT_WS_CLOSE);
 };
 
-const dropChatWebSocketAndReconnect = (): void => {
-  if (!ws) {
+const dropChatWebSocketAndReconnect = (_ws: WebSocket | null): void => {
+  if (!_ws || ws !== _ws) {
     return;
   }
 
   dropChatWebSocket();
-  setTimeout(connectChatWebSocket, reconnectBackoff.next());
+  reconnectTimeout = setTimeout(connectChatWebSocket, reconnectBackoff.next());
 };
 
 listen(EV_CHAT_WS_SEND_CLOSE, closeChatWebSocket);
@@ -81,9 +83,6 @@ listen(EV_CHAT_WS_SEND_CLOSE, closeChatWebSocket);
 const isNotForeground = (state: AppStateStatus): boolean =>
   Platform.OS !== 'web' && ['background', 'inactive'].includes(state);
 
-const isOffline = (): boolean =>
-  lastEvent<boolean>(EV_NETWORK_IS_ONLINE) === false;
-
 const connectChatWebSocket = (): void => {
   if (ws) {
     return;
@@ -93,12 +92,17 @@ const connectChatWebSocket = (): void => {
     return;
   }
 
-  if (isOffline()) {
+  if (!isNetworkConnected()) {
     return;
   }
 
+  clearTimeout(reconnectTimeout);
+
   const _ws = new WebSocket(CHAT_URL, ['json']);
   ws = _ws;
+
+  const openTimeout = setTimeout(
+    () => dropChatWebSocketAndReconnect(_ws), 20000);
 
   let resetDelayTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -108,6 +112,7 @@ const connectChatWebSocket = (): void => {
       return;
     }
 
+    clearTimeout(openTimeout);
     resetDelayTimeout = setTimeout(reconnectBackoff.reset, stableConnectionMs);
     notify(EV_CHAT_WS_OPEN);
   };
@@ -137,7 +142,7 @@ const connectChatWebSocket = (): void => {
       expectedClose = false;
       connectChatWebSocket();
     } else {
-      setTimeout(connectChatWebSocket, reconnectBackoff.next());
+      reconnectTimeout = setTimeout(connectChatWebSocket, reconnectBackoff.next());
     }
   };
 
@@ -258,6 +263,12 @@ const send: Send = async <T,>({
 };
 
 const pingServer = async () => {
+  const _ws = ws;
+
+  if (_ws?.readyState === WebSocket.CONNECTING) {
+    return;
+  }
+
   const data = { duo_ping: null };
 
   const responseDetector = (doc: any): Pong | null => { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -297,7 +308,7 @@ const pingServer = async () => {
 
   if (response === 'timeout') {
     // An unresponsive connection would stall the closing handshake too.
-    dropChatWebSocketAndReconnect();
+    dropChatWebSocketAndReconnect(_ws);
   } else {
     Object.assign(pong, response);
   }
@@ -313,6 +324,7 @@ const pingServerForever = async () => {
 const onChangeAppState = (state: AppStateStatus) => {
   if (state === 'active') {
     lastEnteredActiveState = new Date();
+    reconnectBackoff.reset();
     connectChatWebSocket();
   }
 
@@ -337,11 +349,14 @@ AppState.addEventListener('change', onChangeAppState);
 // CLOSING.
 listen<boolean>(EV_NETWORK_IS_ONLINE, (isOnline) => {
   if (isOnline === false) {
-    dropChatWebSocketAndReconnect();
+    dropChatWebSocketAndReconnect(ws);
   }
 });
 
-listen(EV_NETWORK_CAME_ONLINE, connectChatWebSocket);
+listen(EV_NETWORK_CAME_ONLINE, () => {
+  reconnectBackoff.reset();
+  connectChatWebSocket();
+});
 
 connectChatWebSocket();
 

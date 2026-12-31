@@ -3,7 +3,7 @@ import {
 } from '../env/env';
 import * as _ from "lodash";
 import { sessionToken } from '../kv-storage/session-token';
-import { makeBackoff } from '../util/util';
+import { delay, makeBackoff } from '../util/util';
 import { nextEvent } from '../events/events';
 import { EV_NETWORK_CAME_ONLINE } from '../network/network';
 import { SOMETHING_WENT_WRONG, notifyErrorToast } from '../components/toast';
@@ -97,6 +97,7 @@ const api = async <T = unknown>(
         (response.status === 500 &&
           numRetries < (maxRetries ?? DEFAULT_SERVER_ERROR_RETRIES)) ||
         (retryOnTransientError &&
+          numRetries < (maxRetries ?? Infinity) &&
           (response.status === 429 ||
             (response.status >= 500 &&
              response.status <  600)))
@@ -112,7 +113,17 @@ const api = async <T = unknown>(
       // TODO: There should be a message in the UI saying "you're offline" or something
       console.log(`Waiting ${(jitteredDelayMs / 1000).toFixed(1)} seconds and trying again; Caught error while fetching ${url}`, error);
 
-      await nextEvent(EV_NETWORK_CAME_ONLINE, jitteredDelayMs);
+      if (response) {
+        await delay(jitteredDelayMs);
+        continue;
+      }
+
+      const cameOnline = await nextEvent<boolean>(EV_NETWORK_CAME_ONLINE, jitteredDelayMs);
+
+      if (cameOnline && maxRetries !== 0) {
+        numRetries = 0;
+        retryBackoff.reset();
+      }
     } finally {
       // cancel the timeout whether there was an error or not
       clearTimeout(timeoutId);
