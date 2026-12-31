@@ -6,6 +6,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -242,10 +243,7 @@ type UpdatedBioFields = z.infer<typeof UpdatedBioFieldsSchema>;
 type AddedPhotoFields = z.infer<typeof AddedPhotoFieldsSchema>;
 type AddedVoiceBioFields = z.infer<typeof AddedVoiceBioFieldsSchema>;
 
-const pageMetadata = {
-  lastPage: null,
-  seenPersonUuids: new Set<string>()
-} as {
+type PageMetadata = {
   lastPage: DataItem[] | null
   seenPersonUuids: Set<string>
 };
@@ -260,10 +258,10 @@ const isValidDataItem = (item: unknown): item is DataItem => {
   return result.success;
 };
 
-const isDistinctItem = (item: DataItem) => {
-  const result = !pageMetadata.seenPersonUuids.has(item.person_uuid);
+const isDistinctItem = (seenPersonUuids: Set<string>) => (item: DataItem) => {
+  const result = !seenPersonUuids.has(item.person_uuid);
 
-  pageMetadata.seenPersonUuids.add(item.person_uuid);
+  seenPersonUuids.add(item.person_uuid);
 
   return result;
 };
@@ -282,18 +280,19 @@ const seedViewerAnswerFromItem = (item: DataItem): void => {
   }
 };
 
-const fetchPage = async (pageNumber: number): Promise<DataItem[] | null> => {
+const FAR_FUTURE = '9999-12-31T00:00:00Z';
+
+const fetchPage = (pageMetadata: PageMetadata) => async (
+  pageNumber: number
+): Promise<DataItem[] | null> => {
   if (pageNumber === 1) {
     pageMetadata.lastPage = null;
     pageMetadata.seenPersonUuids = new Set();
   }
 
-  const now = new Date().toISOString();
+  const { seenPersonUuids } = pageMetadata;
 
-  const lastPageTime =
-    pageMetadata?.lastPage?.at(-1)?.came_online_time ?? now;
-
-  const before = pageNumber === 1 ? now : lastPageTime;
+  const before = pageMetadata.lastPage?.at(-1)?.came_online_time ?? FAR_FUTURE;
 
   const response = await japi(
     'get',
@@ -305,7 +304,9 @@ const fetchPage = async (pageNumber: number): Promise<DataItem[] | null> => {
     }
   );
 
-  if (!response.ok) {
+  const isReplaced = pageMetadata.seenPersonUuids !== seenPersonUuids;
+
+  if (!response.ok || isReplaced) {
     return null
   }
 
@@ -316,7 +317,7 @@ const fetchPage = async (pageNumber: number): Promise<DataItem[] | null> => {
   pageMetadata.lastPage = response
     .json
     .filter(isValidDataItem)
-    .filter(isDistinctItem)
+    .filter(isDistinctItem(seenPersonUuids))
     .map(stampViewerMembership);
 
   pageMetadata.lastPage.forEach(seedViewerAnswerFromItem);
@@ -1466,6 +1467,13 @@ const FeedTab = () => {
 
   const listRef = useRef<{ refresh: () => Promise<void> } | null>(null);
 
+  const [pageMetadata] = useState<PageMetadata>(() => ({
+    lastPage: null,
+    seenPersonUuids: new Set(),
+  }));
+
+  const fetchFeedPage = useMemo(() => fetchPage(pageMetadata), [pageMetadata]);
+
   const onPressRefresh = useCallback(() => {
     const refresh = listRef?.current?.refresh;
     refresh && refresh();
@@ -1509,7 +1517,7 @@ const FeedTab = () => {
           "You’re all caught up! Check back later to see what " +
           "everyone’s doing\xa0👀"
         }
-        fetchPage={fetchPage}
+        fetchPage={fetchFeedPage}
         fetchAheadScreens={Platform.OS === 'web' ? 5 : undefined}
         contentContainerStyle={styles.listContentContainerStyle}
         renderItem={renderItem}
