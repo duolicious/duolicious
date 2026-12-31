@@ -68,6 +68,17 @@ test('refreshing doesn’t empty the feed', async () => {
   expect(await fetchPage(1)).toEqual([ada]);
 });
 
+test('refreshing starts again from the newest people', async () => {
+  jest.mocked(japi).mockClear().mockResolvedValue(answer(ada));
+  const fetchPage = openFeed();
+
+  await fetchPage(1);
+  await fetchPage(1);
+
+  const [firstRequest, refreshRequest] = jest.mocked(japi).mock.calls;
+  expect(refreshRequest).toEqual(firstRequest);
+});
+
 test('opening a second feed leaves the first alone', async () => {
   jest.mocked(japi)
     .mockResolvedValueOnce(answer(ada))

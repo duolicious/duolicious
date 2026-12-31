@@ -41,6 +41,15 @@ test('a request which keeps failing returns the server’s error', async () => {
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
+test('a request without a retry limit outlasts a long outage', async () => {
+  const fetch = respondWith(...Array(10).fill(503), 200);
+
+  const response = await api('post', '/check-session-token', {}, { retryOnTransientError: true });
+
+  expect(response.ok).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(11);
+});
+
 test('a request which mustn’t be repeated is sent once', async () => {
   const fetch = respondWith(500, 500);
 

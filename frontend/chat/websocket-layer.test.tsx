@@ -61,7 +61,9 @@ const defineProperty = (target: object, key: string, value: unknown): void => {
   Object.defineProperty(target, key, { configurable: true, value });
 };
 
-describe.each(['ios', 'android'] as const)('chat websocket app-state handling on %s', (os) => {
+describe.each(['ios', 'android', 'web'] as const)('chat websocket app-state handling on %s', (os) => {
+  const testOnPhones = os === 'web' ? test.skip : test;
+
   let changeHandlers: ChangeHandler[] = [];
   let connectionsAtStart = 0;
 
@@ -124,15 +126,15 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
     expect(connectionsAtStart).toBe(1);
   });
 
-  test('closes the connection as soon as the app is backgrounded', () => {
+  test('closes the connection as soon as the app is backgrounded, except on the web', () => {
     const socket = currentSocket();
 
     setAppState('background');
 
-    expect(socket.closeCalls).toBe(1);
+    expect(socket.closeCalls).toBe(os === 'web' ? 0 : 1);
   });
 
-  test('closes a connection which opens after the app is backgrounded', () => {
+  testOnPhones('closes a connection which opens after the app is backgrounded', () => {
     const socket = currentSocket();
 
     setAppState('background');
@@ -164,13 +166,13 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
-  test('does not reconnect while the app stays backgrounded', () => {
+  test('does not reconnect while the app stays backgrounded, except on the web', () => {
     setAppState('background');
     setNetwork(false);
     setNetwork(true);
     jest.advanceTimersByTime(6000);
 
-    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(FakeWebSocket.instances).toHaveLength(os === 'web' ? 2 : 1);
   });
 
   test('does not try to connect while the phone is offline', async () => {
@@ -181,7 +183,7 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
-  test('reconnects once when the app becomes active again', async () => {
+  testOnPhones('reconnects once when the app becomes active again', async () => {
     const firstSocket = currentSocket();
 
     setAppState('background');
@@ -197,7 +199,7 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
   });
 
   test.each([
-    ['drops', () => setAppState('background')],
+    ['drops', () => os === 'web' ? setNetwork(false) : setAppState('background')],
     ['loses', () => currentSocket().onclose?.()],
   ])('tells the rest of the app when it %s a connection', (_, end) => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -210,7 +212,7 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  test('only waits to reconnect while Android still blocks the network', async () => {
+  testOnPhones('only waits to reconnect while Android still blocks the network', async () => {
     setAppState('background');
     mockPhone.isConnected = false;
     setAppState('active');
@@ -306,8 +308,8 @@ describe.each(['ios', 'android'] as const)('chat websocket app-state handling on
 
   test('keeps a connection which is slow to open', async () => {
     await jest.advanceTimersByTimeAsync(5000);
-    setAppState('background');
-    setAppState('active');
+    setNetwork(false);
+    setNetwork(true);
     await jest.advanceTimersByTimeAsync(0);
     const socket = currentSocket();
 
