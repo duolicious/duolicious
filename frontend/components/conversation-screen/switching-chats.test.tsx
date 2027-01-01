@@ -3,6 +3,8 @@ import {
   delayHistory,
   delayProspect,
   messages,
+  mockChat,
+  navigation,
   open,
   reconnect,
   sendText,
@@ -28,6 +30,24 @@ test('messages that were fetched again don’t show up in the next chat', async 
   await switchTo('ali');
 
   expect(messages()).toEqual([]);
+});
+
+test('the first page of messages doesn’t show up in the next chat', async () => {
+  const respond = delayHistory('kai');
+  await open();
+  await switchTo('ali');
+  await act(async () => respond(['m1', 'm2']));
+
+  expect(messages()).toEqual(['m3']);
+});
+
+test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
+  await open();
+  navigation.setOptions.mockImplementationOnce(() =>
+    mockChat.receive?.({ type: 'chat-text', id: 'm9', mamId: 'm9' }));
+  await switchTo('ali');
+
+  expect(messages()).toEqual(['m3']);
 });
 
 test('messages you send after switching chats show', async () => {

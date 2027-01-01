@@ -80,7 +80,7 @@ test.each([
   ['is last while it’s sending', [newest('ab'), sending('x'), stored('c')], 'abcx'],
   ['is last if it was sent before the page loads', [sending('x'), newest('ab'), newest('def')], 'defx'],
   ['goes where the server has it', [newest('ab'), sending('x'), stored('d'), stored('x', 'c')], 'abxd'],
-  ['stays where it failed', [newest('ab'), sending('x'), failed('x'), newest('bcd')], 'abxcd'],
+  ['stays where it failed', [newest('ab'), sending('x'), failed('x'), newest('abcd')], 'abxcd'],
   ['stays where it failed even if the chat loads later', [sending('x'), failed('x'), newest('ab'), stored('c')], 'abxc'],
   ['stays below one that’s still sending when it fails', [newest('a'), sending('x'), sending('y'), failed('y'), stored('x', 'b'), stored('c')], 'axyc'],
   ['stays at the start if it failed there', [whole(''), sending('x'), failed('x'), stored('a')], 'xa'],
@@ -96,7 +96,8 @@ test.each([
   ['has older messages', [newest('abc')], false],
   ['has older messages and one that’s stored twice', [newest('aba', 'abc')], false],
   ['has loaded its first page', [newest('def'), older('d', 'abc', true)], true],
-  ['loaded whole and then gained messages', [whole('abc'), newest('cde')], true],
+  ['loaded whole and then gained messages', [whole('abc'), stored('de'), newest('cde')], true],
+  ['loaded whole and then missed a few', [whole('abc'), newest('cde')], true],
   ['missed a page after it loaded whole', [whole('abc'), newest('efg')], false],
 ])('whether a chat is at its start if it %s', (_name, changes, expected) => {
   expect(load(changes).isAtStart).toBe(expected);

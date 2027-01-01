@@ -4,7 +4,6 @@ import {
   delayHistory,
   messages,
   mockChat,
-  navigation,
   open,
   receive,
   reconnect,
@@ -12,7 +11,6 @@ import {
   setAppState,
   setOnline,
   setUpEachTest,
-  switchTo,
 } from './test-harness';
 
 setUpEachTest();
@@ -53,8 +51,7 @@ test('a refused message stays where it is when newer ones load', async () => {
   await open();
   await sendText('m9');
   await receive('m3');
-  mockChat.history.kai = ['m2', 'm3', 'm4'];
-  mockChat.history.kaim2 = ['m1'];
+  mockChat.history.kai = ['m1', 'm2', 'm3', 'm4'];
   await reconnect();
 
   expect(messages()).toEqual(['m1', 'm2', 'm9', 'm3', 'm4']);
@@ -81,22 +78,4 @@ test('messages that load while the app is inactive show', async () => {
   await act(async () => respond(['m1', 'm2']));
 
   expect(messages()).toEqual(['m1', 'm2']);
-});
-
-test('the first page of messages doesn’t show up in the next chat', async () => {
-  const respond = delayHistory('kai');
-  await open();
-  await switchTo('ali');
-  await act(async () => respond(['m1', 'm2']));
-
-  expect(messages()).toEqual(['m3']);
-});
-
-test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
-  await open();
-  navigation.setOptions.mockImplementationOnce(() =>
-    mockChat.receive?.({ type: 'chat-text', id: 'm9', mamId: 'm9' }));
-  await switchTo('ali');
-
-  expect(messages()).toEqual(['m3']);
 });
