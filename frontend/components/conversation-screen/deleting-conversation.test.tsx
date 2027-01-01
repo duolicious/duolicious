@@ -8,6 +8,7 @@ import {
   reconnect,
   root,
   scrollToTop,
+  sendText,
   setUpEachTest,
   switchTo,
   text,
@@ -122,8 +123,8 @@ describe('deleting a conversation that’s open', () => {
   });
 
   test('drops pages that were still loading', async () => {
-    await open();
     const respond = delayHistory('kaim1');
+    await open();
     await scrollToTop();
 
     await act(() => deleteConversation('kai'));
@@ -146,19 +147,20 @@ describe('deleting a conversation that’s open', () => {
   });
 
   test.each([
-    ['an empty chat that’s in the inbox', true, [], [], { kai: {} }],
-    ['a chat that isn’t in the inbox', true, ['m1'], [], {}],
-    ['a chat whose only message was refused', false, ['m1'], ['m1'], {}],
+    ['an empty chat that’s in the inbox', true, [], { kai: {} }],
+    ['a chat that isn’t in the inbox', true, ['m1'], {}],
+    ['a chat whose only message was refused', false, [], {}],
   ])('for %s, is offered: %s', async (
-    _, isOffered, messageIds, unsent, conversationsMap,
+    _, isOffered, messageIds, conversationsMap,
   ) => {
-    mockChat.isAvailable = false;
     mockChat.history.kai = messageIds;
-    mockChat.unsent = unsent;
+    mockChat.unsent = ['m9'];
     const none = { conversationsMap: {} };
     notify('inbox', { chats: { conversationsMap }, intros: none, archive: none });
 
     await open();
+    await sendText('m9');
+    await act(async () => setSkipped('kai', { isSkipped: true }));
 
     expect(text().includes('"Delete"')).toBe(isOffered);
   });

@@ -9,8 +9,10 @@ import {
 } from '../../../events/events';
 
 import {
+  MESSAGES_PER_PAGE,
   Message,
   MessageStatus,
+  StoredMessage,
   fetchConversation,
   onReceiveMessage,
   sendMessage,
@@ -145,27 +147,27 @@ const sendMessageAndNotify = (
 const fetchConversationAndNotify = async (
   withPersonUuid: string,
   beforeId: string = '',
-): Promise<string[] | 'timeout'> => {
-  const conversation = await fetchConversation(withPersonUuid, beforeId);
+): Promise<{ messages: StoredMessage[], isStart: boolean } | 'timeout'> => {
+  const messages = await fetchConversation(withPersonUuid, beforeId);
 
-  if (conversation === 'timeout') {
-    return conversation;
+  if (messages === 'timeout') {
+    return messages;
   }
 
-  for (const message of conversation) {
+  for (const message of messages) {
     notifyMessage({ status: 'sent', message });
   }
 
-  return conversation.map(message => message.id);
+  return { messages, isStart: messages.length < MESSAGES_PER_PAGE };
 };
 
 const onReceiveMessageAndNotify: typeof onReceiveMessage = (
-  callback?: (message: Message) => void,
-  otherPersonUuid?: string,
-  doMarkDisplayed?: boolean,
+  callback,
+  otherPersonUuid,
+  doMarkDisplayed,
 ) => {
   return onReceiveMessage(
-    (message: Message) => {
+    (message) => {
       notifyMessage({ status: 'sent', message });
       callback?.(message);
     },
@@ -177,7 +179,6 @@ const onReceiveMessageAndNotify: typeof onReceiveMessage = (
 export {
   fetchConversationAndNotify,
   getMessage,
-  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
   useMessage,

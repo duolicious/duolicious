@@ -44,7 +44,7 @@ test('the first page of messages doesn’t show up in the next chat', async () =
 test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
   await open();
   navigation.setOptions.mockImplementationOnce(() =>
-    mockChat.receive?.({ type: 'chat-text', id: 'm9' }));
+    mockChat.receive?.({ type: 'chat-text', id: 'm9', mamId: 'm9' }));
   await switchTo('ali');
 
   expect(messages()).toEqual(['m3']);
