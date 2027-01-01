@@ -126,6 +126,17 @@ const touches: Record<string, (page: Page, chat: GestureChat) => Promise<Point>>
   'a voice message': async (page) => middle(await box(voice(page))),
 };
 
+test('opening their profile and going back keeps your place', async ({ page, chat }) => {
+  const link = message(page, chat.link);
+  const before = await box(link);
+
+  await page.getByRole('link', { name: 'Robin', exact: true }).click();
+  await expect(link).toHaveCount(0);
+  await page.goBack();
+  await page.waitForTimeout(1000);
+  expect(await link.boundingBox()).toEqual(before);
+});
+
 test.describe('touch', () => {
   test.skip(({ hasTouch }) => !hasTouch);
 
@@ -343,6 +354,23 @@ test.describe('mouse', () => {
       await expectUntouched(page, chat);
     });
   }
+
+  test('typing keeps your place, and follows the newest message at the end', async ({ page, chat }) => {
+    const input = visible(page.getByPlaceholder('Type a message...'));
+
+    await input.fill('a\nb\nc\nd');
+    await expect(upsell(page)).toBeInViewport({ ratio: 1 });
+    await input.fill('');
+    await input.blur();
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await expect(upsell(page)).toBeInViewport({ ratio: 1 });
+
+    const before = await box(message(page, chat.question));
+    await input.click();
+    await input.fill('a');
+    await page.waitForTimeout(1000);
+    expect(await message(page, chat.question).boundingBox()).toEqual(before);
+  });
 
   test('selecting text does not show when it was delivered', async ({ page, chat }) => {
     const { x, y, width } = await box(message(page, chat.question));

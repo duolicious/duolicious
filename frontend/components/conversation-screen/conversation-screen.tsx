@@ -2,9 +2,8 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useRef,
 } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused, useNavigationState } from '@react-navigation/native';
@@ -17,7 +16,7 @@ import { getTopRouteName } from '../../navigation/linking';
 import type { RootParamList } from '../../navigation/linking';
 import { dismissConversationNotificationsOnMobile } from '../../notifications/mobile';
 import { useIsActive } from '../../util/use-is-active';
-import { delay, possessive } from '../../util/util';
+import { possessive } from '../../util/util';
 import { INBOX_PANEL_HEADER_HEIGHT, InboxPanel } from '../inbox-tab';
 import { LoadingOrError } from '../loading-or-error';
 import { openDeleteConversationModal } from '../modal/delete-conversation-modal';
@@ -43,7 +42,7 @@ import {
 } from './conversation-prompts';
 import { ConversationScreenNavBar } from './conversation-screen-nav-bar';
 import { Input } from './input';
-import { MessageList, useScrollState } from './message-list';
+import { MessageList } from './message-list';
 import { QuoteCard } from './quote';
 import { SkippedBar } from './skipped-bar';
 import { useClosedConversation } from './use-closed-conversation';
@@ -154,16 +153,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
     return listen<GifPickedEvent>('gif-picked', onPressSend);
   }, [onPressSend, isScreenFocused]);
 
-  const listRef = useRef<ScrollView>(null);
-  const scrollStateRef = useScrollState();
-
-  const onFocus = useCallback(async () => {
-    if (!messageIds?.length) return;
-
-    await delay(200);
-    listRef.current?.scrollToEnd({ animated: true });
-  }, [messageIds]);
-
   const onPressDelete = personUuid && (conversation || hasSentMessage)
     ? () => openDeleteConversationModal({
       personUuid,
@@ -175,6 +164,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const isLoading =
     messageIds === null ||
+    draft === null ||
     messageIds.length === 0 && !prospect.details && isAvailableUser;
 
   return (
@@ -211,8 +201,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         {isLoading && <LoadingOrError isError={prospect.isError} />}
         {!isLoading && personUuid &&
           <MessageList
-            listRef={listRef}
-            scrollStateRef={scrollStateRef}
             messageIds={messageIds}
             personUuid={personUuid}
             prospect={prospect}
@@ -229,7 +217,6 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
             saveDraft={saveDraft}
             onPressGif={onPressGif}
             onAudioComplete={onAudioComplete}
-            onFocus={onFocus}
           />
         }
         {(isSkipped || !isAvailableUser) &&

@@ -1,4 +1,4 @@
-import { act, delayProspect, open, setUpEachTest, switchTo } from './test-harness';
+import { act, delay, open, setUpEachTest, switchTo } from './test-harness';
 import { notify } from '../../events/events';
 import { offerNotificationsOnce } from '../modal/notification-offer-modal';
 
@@ -20,7 +20,7 @@ test('notifications are offered after sending a GIF', async () => {
 
 test('notifications aren’t offered if the GIF couldn’t be sent', async () => {
   await open();
-  delayProspect();
+  delay('prospect');
   await switchTo('eve');
   await pickGif();
 

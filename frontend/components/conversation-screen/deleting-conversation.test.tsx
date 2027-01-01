@@ -33,7 +33,7 @@ setUpEachTest();
 describe('deleting a conversation that’s open', () => {
   test('replaces it with a notice beside the inbox until the skip is undone', async () => {
     await open();
-    expect(text()).toMatch(/m1.*m2.*half-typed/);
+    expect(text()).toMatch(/m2.*m1.*half-typed/);
 
     await act(() => postSkipped('kai', true, { alsoDelete: true }));
 

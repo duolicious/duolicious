@@ -500,7 +500,6 @@ const Input = ({
   saveDraft,
   onPressGif,
   onAudioComplete,
-  onFocus,
 }: {
   initialValue?: string
   onPressSend: (text: string, card?: QuoteCard) => Promise<boolean>
@@ -508,7 +507,6 @@ const Input = ({
   saveDraft: (text: string) => void
   onPressGif: () => void
   onAudioComplete: (audioBase64: string) => void
-  onFocus: () => void,
 }) => {
   const { appTheme } = useAppTheme();
   const { hovered: isGifHovered, hoverProps: gifHoverProps } = useHover();
@@ -863,7 +861,6 @@ const Input = ({
               value={text}
               onChangeText={handleTextChange}
               onKeyPress={handleKeyPress}
-              onFocus={onFocus}
             />
             <Pressable role="button" onPress={onPressGif} hitSlop={10} {...gifHoverProps}>
               <Animated.View
