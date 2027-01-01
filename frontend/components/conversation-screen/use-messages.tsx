@@ -23,16 +23,25 @@ import {
 } from '../../chat/application-layer/hooks/message';
 import { listen, useDerivedEvent } from '../../events/events';
 
-const firstMamId = (messageIds: string[]): string => {
-  for (const id of messageIds) {
-    const message = getMessage(id)?.message;
+const mamIdOf = (messageId: string): string | undefined => {
+  const message = getMessage(messageId)?.message;
 
-    if (message && message.type !== 'typing' && message.mamId) {
-      return message.mamId;
-    }
-  }
+  return message && message.type !== 'typing' ? message.mamId : undefined;
+};
 
-  return '';
+const insertInOrder = (messageIds: string[], messageId: string): string[] => {
+  const index = 1 + _.findLastIndex(messageIds, (id) =>
+    _.lt(mamIdOf(id), mamIdOf(messageId)));
+
+  return [...messageIds.slice(0, index), messageId, ...messageIds.slice(index)];
+};
+
+const mergeNewestPage = (messageIds: string[], page: string[]): string[] => {
+  const missing = _.difference(page, messageIds);
+  const merged = missing.reduce(insertInOrder, messageIds);
+  const mayLeaveGap = missing.length === MESSAGES_PER_PAGE;
+
+  return mayLeaveGap ? _.dropWhile(merged, (id) => id !== page[0]) : merged;
 };
 
 const useHasSentMessage = (messageIds: string[] | null): boolean =>
@@ -105,14 +114,13 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     (messageIds.length < MESSAGES_PER_PAGE ||
       messageIds[0] === oldestMessageId);
 
-  const update = useCallback((
-    change: (messageIds: string[] | null) => string[] | null,
-  ) => {
-    setChat((chat) => ({ ...chat, messageIds: change(chat.messageIds) }));
-  }, []);
+  const update = useCallback((change: (messageIds: string[]) => string[]) =>
+    setChat((chat) => chat.personUuid === personUuid
+      ? { personUuid, messageIds: change(chat.messageIds ?? []) }
+      : chat), [personUuid]);
 
   const add = useCallback((messageId: string) =>
-    update((messageIds) => [...(messageIds ?? []), messageId]), []);
+    update((messageIds) => [...messageIds, messageId]), [update]);
 
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
@@ -125,7 +133,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     add(id);
 
     return status;
-  }, [personUuid]);
+  }, [personUuid, add]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -143,18 +151,12 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   useEffect(() => {
     if (!isConnected || !personUuid) return;
 
-    fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (fetchedMessageIds === 'timeout') return;
+    fetchConversationAndNotify(personUuid).then((page) => {
+      if (page === 'timeout') return;
 
-      const lastFetchedId = _.last(fetchedMessageIds);
-
-      update((messageIds) =>
-        messageIds === null ||
-        lastFetchedId && !messageIds.includes(lastFetchedId)
-          ? fetchedMessageIds
-          : messageIds);
+      update((messageIds) => mergeNewestPage(messageIds, page));
     });
-  }, [personUuid, isConnected]);
+  }, [personUuid, isConnected, update]);
 
   useEffect(() => {
     if (!personUuid) return;
@@ -166,7 +168,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       personUuid,
       isFocused,
     );
-  }, [personUuid, isFocused]);
+  }, [personUuid, isFocused, add]);
 
   useLayoutEffect(() => listen<DeletedConversation>(
     EV_CONVERSATION_DELETED,
@@ -176,7 +178,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       messageIdsRef.current = [];
       update(() => []);
     },
-  ), [personUuid]);
+  ), [personUuid, update]);
 
   const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
     if (
@@ -192,7 +194,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     const olderMessageIds = await fetchConversationAndNotify(
       personUuid,
-      firstMamId(messageIds),
+      messageIds.map(mamIdOf).find(Boolean),
     );
 
     isLoadingOlder.current = false;
@@ -206,12 +208,12 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     onBeforeAdding();
 
-    update((current) => current?.[0] === messageIds[0]
+    update((current) => current[0] === messageIds[0]
       ? [...olderMessageIds, ...current]
       : current);
 
     if (!olderMessageIds.length) setOldestMessageId(messageIds[0]);
-  }, [personUuid, messageIds, oldestMessageId]);
+  }, [personUuid, messageIds, oldestMessageId, update]);
 
   return {
     messageIds,

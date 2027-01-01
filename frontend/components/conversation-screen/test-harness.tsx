@@ -1,8 +1,9 @@
-import { AppState, ScrollView } from 'react-native';
+import { AppState, AppStateStatus, ScrollView } from 'react-native';
 import { notify } from '../../events/events';
 import { setSkipped } from '../../hide-and-block/hide-and-block';
 import { setProspectHint } from '../../navigation/prospect-cache';
 import { ConversationScreen } from './conversation-screen';
+import { Input } from './input';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
@@ -122,14 +123,27 @@ const switchTo = async (personUuid: string) => {
     () => renderer.update(chatWith(personUuid))));
 };
 
+const setOnline = async (isOnline: boolean) => {
+  await act(async () => { notify('chat-is-online', isOnline); });
+};
+
 const reconnect = async () => {
-  await act(async () => { notify('chat-is-online', false); });
-  await act(async () => { notify('chat-is-online', true); });
+  await setOnline(false);
+  await setOnline(true);
+};
+
+const setAppState = async (state: AppStateStatus) => {
+  await act(async () => jest.mocked(AppState.addEventListener).mock.calls
+    .forEach(([, listener]) => listener(state)));
 };
 
 const receive = async (...ids: string[]) => {
   await act(async () => ids.forEach((id) =>
     mockChat.receive?.({ type: 'chat-text', id })));
+};
+
+const sendText = async (id: string) => {
+  await act(async () => root().findByType(Input).props.onPressSend(id));
 };
 
 const scrollToTop = async (offsets = [50, 0]) => {
@@ -202,6 +216,9 @@ export {
   reconnect,
   root,
   scrollToTop,
+  sendText,
+  setAppState,
+  setOnline,
   setUpEachTest,
   switchTo,
   text,
