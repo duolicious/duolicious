@@ -180,7 +180,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     },
   ), [personUuid, update]);
 
-  const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
+  const loadOlder = useCallback(async () => {
     if (
       !personUuid ||
       !messageIds?.length ||
@@ -205,8 +205,6 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     ) {
       return;
     }
-
-    onBeforeAdding();
 
     update((current) => current[0] === messageIds[0]
       ? [...olderMessageIds, ...current]

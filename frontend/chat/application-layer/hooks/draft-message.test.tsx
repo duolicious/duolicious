@@ -1,4 +1,5 @@
 import { expect, jest, test } from '@jest/globals';
+import { notify } from '../../../events/events';
 import { useDraftMessage } from './draft-message';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -14,9 +15,7 @@ jest.mock('../../../kv-storage/draft-messages', () => ({
   setDraftMessage: () => Promise.resolve(),
 }));
 
-jest.mock('../../../kv-storage/session-token', () => ({
-  sessionPersonUuid: () => Promise.resolve('me'),
-}));
+notify('signed-in-user', { personUuid: 'me' });
 
 const seen: (string | null)[] = [];
 

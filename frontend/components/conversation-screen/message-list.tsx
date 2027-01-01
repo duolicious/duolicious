@@ -1,44 +1,30 @@
-import {
-  Fragment,
-  RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-} from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import * as _ from 'lodash';
 import { getMessage } from '../../chat/application-layer/hooks/message';
-import { delay } from '../../util/util';
 import { ChatMessage, TypingIndicator } from './chat-message';
 import { ConversationStart } from './conversation-start';
 import { MessageDivider } from './message-divider';
 import { Prospect } from './use-prospect';
 
-const useScrollState = () => useRef({
-  hasFinishedFirstLoad: false,
-  offset: 0,
-  layoutMeasurement: { height: 0 },
-  contentHeight: 0,
-});
+const NEAR = 100;
 
-const isCloseToTop = ({ contentOffset }: NativeScrollEvent) =>
-  contentOffset.y < 1;
+const IS_WEB = Platform.OS === 'web';
 
-const isAwayFromBottom = (
-  { layoutMeasurement, contentOffset, contentSize }: NativeScrollEvent,
-) => Math.abs(
-  layoutMeasurement.height + contentOffset.y - contentSize.height) >= 1;
+const isFromCurrentUser = (messageId: string | undefined): boolean => {
+  const message = getMessage(messageId ?? '')?.message;
+
+  return !!message && message.type !== 'typing' && message.fromCurrentUser;
+};
 
 const MessageList = ({
-  listRef,
-  scrollStateRef,
   messageIds,
   personUuid,
   prospect,
@@ -46,121 +32,118 @@ const MessageList = ({
   wasEmpty,
   loadOlder,
 }: {
-  listRef: RefObject<ScrollView | null>
-  scrollStateRef: ReturnType<typeof useScrollState>
   messageIds: string[]
   personUuid: string
   prospect: Prospect
   isAtStart: boolean
   wasEmpty: boolean
-  loadOlder: (onBeforeAdding: () => void) => void
+  loadOlder: () => void
 }) => {
   const { name, photoUuid } = prospect;
   const hasMessages = messageIds.length > 0;
   const uniqueMessageIds = _.uniq(messageIds);
-  const lastMessageId = _.last(messageIds);
+  const newestMessageId = _.last(messageIds);
 
-  const openedAtMessageId = useRef(lastMessageId);
+  const listRef = useRef<ScrollView>(null);
+  const distanceFromNewest = useRef(0);
 
   useLayoutEffect(() => {
-    listRef.current?.scrollToEnd({ animated: false });
-  }, []);
-
-  // Scroll to end when a new message is added
-  useEffect(() => {
-    if (lastMessageId === openedAtMessageId.current) return;
-
-    (async () => {
-      await delay(500);
-      listRef.current?.scrollToEnd({ animated: true });
-    })();
-  }, [lastMessageId]);
-
-  const onScroll = useCallback((
-    { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
-  ) => {
-    scrollStateRef.current.offset = nativeEvent.contentOffset.y;
-    scrollStateRef.current.layoutMeasurement = nativeEvent.layoutMeasurement;
-
     if (
-      isCloseToTop(nativeEvent) &&
-      scrollStateRef.current.hasFinishedFirstLoad
+      isFromCurrentUser(newestMessageId) ||
+      distanceFromNewest.current < NEAR
     ) {
-      // Scrolling prevents the list from moving up to the newly added speech
-      // bubbles and triggering another fetch
-      loadOlder(() => listRef.current?.scrollTo({ y: 2, animated: false }));
+      listRef.current?.scrollTo({ y: 0, animated: false });
     }
+  }, [newestMessageId]);
 
-    if (isAwayFromBottom(nativeEvent)) {
-      scrollStateRef.current.hasFinishedFirstLoad = true;
-    }
-  }, [loadOlder]);
+  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
 
-  const onContentSizeChange = useCallback((_: number, contentHeight: number) => {
-    const { offset, layoutMeasurement } = scrollStateRef.current;
-    const distanceToBottom =
-      scrollStateRef.current.contentHeight - (offset + layoutMeasurement.height);
+    distanceFromNewest.current = Math.abs(contentOffset.y);
 
-    scrollStateRef.current.contentHeight = contentHeight;
+    const distanceFromOldest =
+      contentSize.height - layoutMeasurement.height - distanceFromNewest.current;
 
-    if (distanceToBottom < 100) {
-      listRef.current?.scrollToEnd({ animated: true });
-    }
-  }, []);
+    if (distanceFromOldest < NEAR) loadOlder();
+  };
+
+  const rows = [
+    isAtStart &&
+      <View key="start" style={[styles.row, !hasMessages && styles.grow]}>
+        <ConversationStart prospect={prospect} hasMessages={hasMessages} />
+      </View>,
+    ...uniqueMessageIds.map((messageId, i) => {
+      const previousMessage = getMessage(uniqueMessageIds[i - 1])?.message;
+      const message = getMessage(messageId)?.message;
+
+      return (
+        <View key={messageId} style={styles.row}>
+          {previousMessage && message &&
+            <MessageDivider
+              previousMessage={previousMessage}
+              message={message}
+            />
+          }
+          <ChatMessage
+            messageId={messageId}
+            personUuid={personUuid}
+            name={name}
+            avatarUuid={photoUuid}
+            isLastMessage={i === uniqueMessageIds.length - 1}
+            doRiseIn={wasEmpty && i === 0}
+          />
+        </View>
+      );
+    }),
+    <View key="typing" style={[styles.row, styles.typingIndicator]}>
+      <TypingIndicator personUuid={personUuid} avatarUuid={photoUuid} />
+    </View>,
+  ];
 
   return (
     <ScrollView
+      {...{ isInvertedVirtualizedList: !IS_WEB }}
+      removeClippedSubviews={Platform.OS === 'android'}
       ref={listRef}
       onScroll={onScroll}
-      onContentSizeChange={onContentSizeChange}
       scrollEventThrottle={0}
-      maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
-      contentContainerStyle={[styles.content, !hasMessages && styles.empty]}
+      scrollsToTop={false}
+      maintainVisibleContentPosition={{
+        minIndexForVisible: 0,
+        autoscrollToTopThreshold: NEAR,
+      }}
+      style={styles.list}
+      contentContainerStyle={styles.content}
     >
-      {isAtStart &&
-        <ConversationStart prospect={prospect} hasMessages={hasMessages} />
-      }
-      {uniqueMessageIds.map((messageId, i) => {
-        const previousMessage = getMessage(uniqueMessageIds[i - 1])?.message;
-        const message = getMessage(messageId)?.message;
-
-        return (
-          <Fragment key={messageId}>
-            {previousMessage && message &&
-              <MessageDivider
-                previousMessage={previousMessage}
-                message={message}
-              />
-            }
-            <ChatMessage
-              messageId={messageId}
-              personUuid={personUuid}
-              name={name}
-              avatarUuid={photoUuid}
-              isLastMessage={i === uniqueMessageIds.length - 1}
-              doRiseIn={wasEmpty && i === 0}
-            />
-          </Fragment>
-        );
-      })}
-      <View style={styles.typingIndicator}>
-        <TypingIndicator personUuid={personUuid} avatarUuid={photoUuid} />
-      </View>
+      {IS_WEB ? rows : rows.reverse()}
     </ScrollView>
   );
 };
 
+const upsideDown = Platform.select({
+  web: {},
+  android: { transform: [{ scale: -1 }] },
+  default: { transform: [{ scaleY: -1 }] },
+});
+
 const styles = StyleSheet.create({
+  list: IS_WEB
+    ? { flexBasis: 0, flexDirection: 'column-reverse' }
+    : upsideDown,
   content: {
-    paddingTop: 10,
+    flexGrow: 1,
+    justifyContent: IS_WEB ? 'flex-start' : 'flex-end',
+    [IS_WEB ? 'paddingTop' : 'paddingBottom']: 10,
     maxWidth: 600,
     width: '100%',
     alignSelf: 'center',
     gap: 10,
   },
-  empty: {
-    justifyContent: 'center',
-    alignItems: 'center',
+  row: {
+    ...upsideDown,
+    gap: 10,
+  },
+  grow: {
     flexGrow: 1,
   },
   typingIndicator: {
@@ -171,5 +154,4 @@ const styles = StyleSheet.create({
 
 export {
   MessageList,
-  useScrollState,
 };

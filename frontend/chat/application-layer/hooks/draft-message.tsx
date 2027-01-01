@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import debounce from 'lodash/debounce';
 import { getDraftMessage, setDraftMessage } from '../../../kv-storage/draft-messages';
-import { sessionPersonUuid } from '../../../kv-storage/session-token';
+import { useDerivedSignedInUser } from '../../../events/signed-in-user';
 
 // A React hook that loads and persists a draft message for a specific
 // sender/recipient pair. While loading the draft, it returns `undefined`.
@@ -11,16 +11,10 @@ const useDraftMessage = (
   recipientPersonUuid: string | null | undefined,
 ): [string | null, (draft: string) => void, () => void] => {
   // Current logged-in user UUID (sender)
-  const [senderPersonUuid, setSenderPersonUuid] = useState<string | null>(null);
+  const senderPersonUuid =
+    useDerivedSignedInUser((signedInUser) => signedInUser?.personUuid);
   const [loaded, setLoaded] =
     useState<{ recipientPersonUuid: string, draft: string } | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      const uuid = await sessionPersonUuid();
-      setSenderPersonUuid(uuid ?? null);
-    })();
-  }, []);
 
   // Load draft when the identifiers become available / change.
   useEffect(() => {

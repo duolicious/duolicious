@@ -12,15 +12,19 @@ const mockChat: {
   hasInboxPanel: boolean
   isAvailable: boolean
   prospect: Promise<void> | undefined
+  draft: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
+  own: string[]
   receive: ((message: { type: string, id: string }) => void) | undefined
 } = {
   hasInboxPanel: true,
   isAvailable: true,
   prospect: undefined,
+  draft: undefined,
   history: {},
   unsent: [],
+  own: [],
   receive: undefined,
 };
 
@@ -31,6 +35,8 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
     message: {
       type: 'chat-text',
       mamId: mockChat.unsent.includes(id) ? undefined : id,
+      fromCurrentUser: mockChat.own.includes(id),
+      timestamp: new Date(0),
     },
   } : null;
 
@@ -64,11 +70,12 @@ jest.mock('../../api/api', () => ({
   japi: async () => ({ ok: true }),
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
-  getDraftMessage: async () => 'half-typed',
+  getDraftMessage: async () => {
+    await mockChat.draft;
+
+    return 'half-typed';
+  },
   setDraftMessage: jest.fn(async () => undefined),
-}));
-jest.mock('../../kv-storage/session-token', () => ({
-  sessionPersonUuid: async () => 'me',
 }));
 jest.mock('../../notifications/notifications', () => ({}));
 jest.mock('../../notifications/mobile', () => ({
@@ -146,19 +153,19 @@ const sendText = async (id: string) => {
   await act(async () => root().findByType(Input).props.onPressSend(id));
 };
 
-const scrollToTop = async (offsets = [50, 0]) => {
-  for (const y of offsets) {
-    await act(async () => {
-      renderer.root.findByType(ScrollView).props.onScroll({
-        nativeEvent: {
-          contentOffset: { y },
-          contentSize: { height: 500 },
-          layoutMeasurement: { height: 100 },
-        },
-      });
+const scrollTo = async (distanceFromNewest: number) => {
+  await act(async () => {
+    root().findByType(ScrollView).props.onScroll({
+      nativeEvent: {
+        contentOffset: { y: distanceFromNewest },
+        contentSize: { height: 500 },
+        layoutMeasurement: { height: 100 },
+      },
     });
-  }
+  });
 };
+
+const scrollToTop = () => scrollTo(400);
 
 const delayHistory = (key: string) => {
   let respond!: (messageIds: string[]) => void;
@@ -166,9 +173,9 @@ const delayHistory = (key: string) => {
   return respond;
 };
 
-const delayProspect = () => {
+const delay = (request: 'prospect' | 'draft') => {
   let respond!: () => void;
-  mockChat.prospect = new Promise((resolve) => { respond = resolve; });
+  mockChat[request] = new Promise((resolve) => { respond = resolve; });
   return respond;
 };
 
@@ -176,7 +183,7 @@ const root = () => renderer.root;
 
 const text = () => JSON.stringify(renderer.toJSON());
 
-const messages = () => text().match(/\bm\d\b/g) ?? [];
+const messages = () => (text().match(/\bm\d\b/g) ?? []).reverse();
 
 const setUpEachTest = () => {
   beforeEach(() => {
@@ -188,13 +195,16 @@ const setUpEachTest = () => {
       hasInboxPanel: true,
       isAvailable: true,
       prospect: undefined,
+      draft: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
+      own: [],
     });
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
     setSkipped('kai', { isSkipped: false });
     setSkipped('ali', { isSkipped: false });
+    notify('signed-in-user', { personUuid: 'me' });
     notify('inbox', null);
     notify('chat-is-online', true);
   });
@@ -206,8 +216,8 @@ const setUpEachTest = () => {
 
 export {
   act,
+  delay,
   delayHistory,
-  delayProspect,
   messages,
   mockChat,
   navigation,
@@ -215,6 +225,7 @@ export {
   receive,
   reconnect,
   root,
+  scrollTo,
   scrollToTop,
   sendText,
   setAppState,
