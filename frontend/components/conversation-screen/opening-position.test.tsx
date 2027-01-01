@@ -1,6 +1,7 @@
 import { ScrollView } from 'react-native';
 import {
   act,
+  mockChat,
   open,
   receive,
   root,
@@ -16,18 +17,19 @@ const scrolls = () => list().instance.scrollToEnd.mock.calls;
 
 const wait = () => act(async () => { jest.runOnlyPendingTimers(); });
 
-const layOut = (height: number) =>
-  act(async () => list().props.onLayout({ nativeEvent: { layout: { height } } }));
-
 const grow = (height: number) =>
   act(async () => list().props.onContentSizeChange(100, height));
 
-const scrollTo = (y: number, height: number) =>
+const scrollTo = (
+  y: number,
+  height: number,
+  layoutMeasurement = { height: 100 },
+) =>
   act(async () => list().props.onScroll({
     nativeEvent: {
       contentOffset: { y },
       contentSize: { height },
-      layoutMeasurement: { height: 100 },
+      layoutMeasurement,
     },
   }));
 
@@ -64,7 +66,6 @@ test('a message that grows is followed only from the bottom', async () => {
 
 test('a message that outgrows the window is followed', async () => {
   await open();
-  await layOut(600);
   await grow(400);
   scrolls().length = 0;
   await grow(900);
@@ -72,13 +73,25 @@ test('a message that outgrows the window is followed', async () => {
   expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
-test('a message that grows is followed while the keyboard is open', async () => {
+test('a message that grows is followed if the enlarged window shows the end', async () => {
+  const layoutMeasurement = { height: 600 };
+
   await open();
-  await layOut(600);
-  await grow(500);
-  await layOut(300);
+  await grow(900);
+  await scrollTo(100, 900, layoutMeasurement);
+  layoutMeasurement.height = 780;
   scrolls().length = 0;
-  await grow(800);
+  await grow(1200);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('the introduction stays in place when the keyboard opens', async () => {
+  mockChat.history.kai = [];
+  await open();
+  scrolls().length = 0;
+  await grow(600);
+  await grow(300);
+
+  expect(scrolls()).toEqual([]);
 });

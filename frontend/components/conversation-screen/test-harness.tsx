@@ -132,8 +132,8 @@ const receive = async (...ids: string[]) => {
     mockChat.receive?.({ type: 'chat-text', id })));
 };
 
-const scrollToTop = async () => {
-  for (const y of [50, 0]) {
+const scrollToTop = async (offsets = [50, 0]) => {
+  for (const y of offsets) {
     await act(async () => {
       renderer.root.findByType(ScrollView).props.onScroll({
         nativeEvent: {

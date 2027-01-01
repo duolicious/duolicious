@@ -155,6 +155,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [onPressSend, isScreenFocused]);
 
   const listRef = useRef<ScrollView>(null);
+  const hasFinishedFirstLoadRef = useRef(false);
 
   const onFocus = useCallback(async () => {
     if (!messageIds?.length) return;
@@ -211,6 +212,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         {!isLoading && personUuid &&
           <MessageList
             listRef={listRef}
+            hasFinishedFirstLoadRef={hasFinishedFirstLoadRef}
             messageIds={messageIds}
             personUuid={personUuid}
             prospect={prospect}

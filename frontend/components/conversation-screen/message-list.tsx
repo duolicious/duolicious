@@ -31,6 +31,7 @@ const isAwayFromBottom = (
 
 const MessageList = ({
   listRef,
+  hasFinishedFirstLoadRef,
   messageIds,
   personUuid,
   prospect,
@@ -39,6 +40,7 @@ const MessageList = ({
   loadOlder,
 }: {
   listRef: RefObject<ScrollView | null>
+  hasFinishedFirstLoadRef: RefObject<boolean>
   messageIds: string[]
   personUuid: string
   prospect: Prospect
@@ -52,9 +54,8 @@ const MessageList = ({
   const lastMessageId = _.last(messageIds);
 
   const openedAtMessageId = useRef(lastMessageId);
-  const hasFinishedFirstLoad = useRef(false);
   const scrollOffsetRef = useRef(0);
-  const layoutHeightRef = useRef(0);
+  const layoutMeasurementRef = useRef({ height: Infinity });
   const contentHeightRef = useRef(0);
 
   useLayoutEffect(() => {
@@ -75,37 +76,34 @@ const MessageList = ({
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
     scrollOffsetRef.current = nativeEvent.contentOffset.y;
-    layoutHeightRef.current = nativeEvent.layoutMeasurement.height;
+    layoutMeasurementRef.current = nativeEvent.layoutMeasurement;
 
-    if (isCloseToTop(nativeEvent) && hasFinishedFirstLoad.current) {
+    if (isCloseToTop(nativeEvent) && hasFinishedFirstLoadRef.current) {
       // Scrolling prevents the list from moving up to the newly added speech
       // bubbles and triggering another fetch
       loadOlder(() => listRef.current?.scrollTo({ y: 2, animated: false }));
     }
 
     if (isAwayFromBottom(nativeEvent)) {
-      hasFinishedFirstLoad.current = true;
+      hasFinishedFirstLoadRef.current = true;
     }
   }, [loadOlder]);
 
   const onContentSizeChange = useCallback((_: number, contentHeight: number) => {
     const distanceToBottom =
       contentHeightRef.current -
-      (scrollOffsetRef.current + layoutHeightRef.current);
+      (scrollOffsetRef.current + layoutMeasurementRef.current.height);
 
     contentHeightRef.current = contentHeight;
 
-    if (distanceToBottom < 100) {
+    if (hasMessages && distanceToBottom < 100) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, []);
+  }, [hasMessages]);
 
   return (
     <ScrollView
       ref={listRef}
-      onLayout={({ nativeEvent }) => {
-        layoutHeightRef.current ||= nativeEvent.layout.height;
-      }}
       onScroll={onScroll}
       onContentSizeChange={onContentSizeChange}
       scrollEventThrottle={0}
