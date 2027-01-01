@@ -40,3 +40,18 @@ test('skipping someone doesn’t close the next chat', async () => {
 
   expect(text()).toContain('composer');
 });
+
+test('a skip that lands as another chat is opened doesn’t close that one', async () => {
+  await open();
+  setSkipped('ali', { isSkipped: true });
+  await act(async () => setSkipped('kai', { networkState: 'posting' }));
+
+  delayProspect();
+  await act(async () => {
+    setSkipped('kai', { isSkipped: true, networkState: 'settled' });
+    await switchTo('ali');
+  });
+
+  expect(text()).toContain('You skipped Ali');
+  expect(text()).not.toContain('now in your archive');
+});

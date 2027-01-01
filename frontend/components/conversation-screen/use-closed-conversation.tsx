@@ -17,10 +17,19 @@ type ClosedConversationOutcome =
   | 'deleted and skipped'
   | 'deleted and reported';
 
+type ClosedState = {
+  handle: string
+  isDeleted: boolean
+  justSkipped: 'skipped' | 'reported' | null
+};
+
+const openState = (handle: string): ClosedState =>
+  ({ handle, isDeleted: false, justSkipped: null });
+
 const getClosedConversationOutcome = ({ isDeleted, isSkipped, justSkipped }: {
   isDeleted: boolean
   isSkipped: boolean
-  justSkipped: 'skipped' | 'reported' | null
+  justSkipped: ClosedState['justSkipped']
 }): ClosedConversationOutcome | null => {
   if (!isSkipped) return isDeleted ? 'deleted' : null;
   if (!isDeleted) return justSkipped;
@@ -45,15 +54,10 @@ const useClosedConversation = ({
   navigation: NativeStackNavigationProp<RootParamList>
   clearDraft: () => void
 }) => {
-  const [closedHandle, setClosedHandle] = useState(handle);
-  const [isDeleted, setIsDeleted] = useState(false);
-  const [justSkipped, setJustSkipped] =
-    useState<'skipped' | 'reported' | null>(null);
+  const [state, setState] = useState(() => openState(handle));
 
-  if (closedHandle !== handle) {
-    setClosedHandle(handle);
-    setIsDeleted(false);
-    setJustSkipped(null);
+  if (state.handle !== handle) {
+    setState(openState(handle));
   }
 
   useLayoutEffect(() => listen<DeletedConversation>(
@@ -64,8 +68,11 @@ const useClosedConversation = ({
       clearDraft();
 
       if (showInboxPanel) {
-        setIsDeleted(true);
-        setJustSkipped(deleted.justSkipped ?? null);
+        setState({
+          handle,
+          isDeleted: true,
+          justSkipped: deleted.justSkipped ?? null,
+        });
       } else if (navigation.isFocused()) {
         notifyIconToast(
           'Conversation deleted',
@@ -74,19 +81,23 @@ const useClosedConversation = ({
         navigation.popToTop();
       }
     },
-  ), [personUuid, showInboxPanel, navigation, clearDraft]);
+  ), [handle, personUuid, showInboxPanel, navigation, clearDraft]);
 
   const onPostSkip = useCallback((wasReported: boolean) => {
     if (showInboxPanel) {
-      setJustSkipped(wasReported ? 'reported' : 'skipped');
+      setState((state) => ({
+        ...state,
+        handle,
+        justSkipped: wasReported ? 'reported' : 'skipped',
+      }));
     } else if (navigation.isFocused()) {
       navigation.popToTop();
     }
-  }, [showInboxPanel, navigation]);
+  }, [handle, showInboxPanel, navigation]);
 
   const { isSkipped } = useSkipped(personUuid, onPostSkip);
 
-  const isJustDeleted = isDeleted && !hasMessages;
+  const isJustDeleted = state.isDeleted && !hasMessages;
 
   return {
     isSkipped,
@@ -94,9 +105,10 @@ const useClosedConversation = ({
     closedOutcome: getClosedConversationOutcome({
       isDeleted: isJustDeleted,
       isSkipped,
-      justSkipped,
+      justSkipped: state.justSkipped,
     }),
-    onUndoSkip: useCallback(() => setIsDeleted(false), []),
+    onUndoSkip: useCallback(
+      () => setState((state) => ({ ...state, isDeleted: false })), []),
   };
 };
 

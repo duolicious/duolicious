@@ -180,6 +180,7 @@ const setUpEachTest = () => {
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
     setSkipped('kai', { isSkipped: false });
+    setSkipped('ali', { isSkipped: false });
     notify('inbox', null);
     notify('chat-is-online', true);
   });
