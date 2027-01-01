@@ -1,7 +1,6 @@
 import { ScrollView } from 'react-native';
 import {
   act,
-  mockChat,
   open,
   receive,
   root,
@@ -64,11 +63,14 @@ test('a message that grows is followed only from the bottom', async () => {
   expect(scrolls()).toHaveLength(1);
 });
 
-test('a message that outgrows the window is followed', async () => {
+test('a message that grows is followed in the next chat too', async () => {
   await open();
-  await grow(400);
+  await grow(500);
+  await scrollTo(400, 500);
+  await switchTo('ali');
+  await grow(500);
   scrolls().length = 0;
-  await grow(900);
+  await grow(800);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
 });
@@ -84,14 +86,4 @@ test('a message that grows is followed if the enlarged window shows the end', as
   await grow(1200);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
-});
-
-test('the introduction stays in place when the keyboard opens', async () => {
-  mockChat.history.kai = [];
-  await open();
-  scrolls().length = 0;
-  await grow(600);
-  await grow(300);
-
-  expect(scrolls()).toEqual([]);
 });

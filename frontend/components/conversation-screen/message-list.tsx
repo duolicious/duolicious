@@ -21,6 +21,13 @@ import { ConversationStart } from './conversation-start';
 import { MessageDivider } from './message-divider';
 import { Prospect } from './use-prospect';
 
+const useScrollState = () => useRef({
+  hasFinishedFirstLoad: false,
+  offset: 0,
+  layoutMeasurement: { height: 0 },
+  contentHeight: 0,
+});
+
 const isCloseToTop = ({ contentOffset }: NativeScrollEvent) =>
   contentOffset.y < 1;
 
@@ -31,7 +38,7 @@ const isAwayFromBottom = (
 
 const MessageList = ({
   listRef,
-  hasFinishedFirstLoadRef,
+  scrollStateRef,
   messageIds,
   personUuid,
   prospect,
@@ -40,7 +47,7 @@ const MessageList = ({
   loadOlder,
 }: {
   listRef: RefObject<ScrollView | null>
-  hasFinishedFirstLoadRef: RefObject<boolean>
+  scrollStateRef: ReturnType<typeof useScrollState>
   messageIds: string[]
   personUuid: string
   prospect: Prospect
@@ -54,9 +61,6 @@ const MessageList = ({
   const lastMessageId = _.last(messageIds);
 
   const openedAtMessageId = useRef(lastMessageId);
-  const scrollOffsetRef = useRef(0);
-  const layoutMeasurementRef = useRef({ height: Infinity });
-  const contentHeightRef = useRef(0);
 
   useLayoutEffect(() => {
     listRef.current?.scrollToEnd({ animated: false });
@@ -75,31 +79,34 @@ const MessageList = ({
   const onScroll = useCallback((
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
-    scrollOffsetRef.current = nativeEvent.contentOffset.y;
-    layoutMeasurementRef.current = nativeEvent.layoutMeasurement;
+    scrollStateRef.current.offset = nativeEvent.contentOffset.y;
+    scrollStateRef.current.layoutMeasurement = nativeEvent.layoutMeasurement;
 
-    if (isCloseToTop(nativeEvent) && hasFinishedFirstLoadRef.current) {
+    if (
+      isCloseToTop(nativeEvent) &&
+      scrollStateRef.current.hasFinishedFirstLoad
+    ) {
       // Scrolling prevents the list from moving up to the newly added speech
       // bubbles and triggering another fetch
       loadOlder(() => listRef.current?.scrollTo({ y: 2, animated: false }));
     }
 
     if (isAwayFromBottom(nativeEvent)) {
-      hasFinishedFirstLoadRef.current = true;
+      scrollStateRef.current.hasFinishedFirstLoad = true;
     }
   }, [loadOlder]);
 
   const onContentSizeChange = useCallback((_: number, contentHeight: number) => {
+    const { offset, layoutMeasurement } = scrollStateRef.current;
     const distanceToBottom =
-      contentHeightRef.current -
-      (scrollOffsetRef.current + layoutMeasurementRef.current.height);
+      scrollStateRef.current.contentHeight - (offset + layoutMeasurement.height);
 
-    contentHeightRef.current = contentHeight;
+    scrollStateRef.current.contentHeight = contentHeight;
 
-    if (hasMessages && distanceToBottom < 100) {
+    if (distanceToBottom < 100) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [hasMessages]);
+  }, []);
 
   return (
     <ScrollView
@@ -164,4 +171,5 @@ const styles = StyleSheet.create({
 
 export {
   MessageList,
+  useScrollState,
 };

@@ -43,7 +43,7 @@ import {
 } from './conversation-prompts';
 import { ConversationScreenNavBar } from './conversation-screen-nav-bar';
 import { Input } from './input';
-import { MessageList } from './message-list';
+import { MessageList, useScrollState } from './message-list';
 import { QuoteCard } from './quote';
 import { SkippedBar } from './skipped-bar';
 import { useClosedConversation } from './use-closed-conversation';
@@ -155,7 +155,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [onPressSend, isScreenFocused]);
 
   const listRef = useRef<ScrollView>(null);
-  const hasFinishedFirstLoadRef = useRef(false);
+  const scrollStateRef = useScrollState();
 
   const onFocus = useCallback(async () => {
     if (!messageIds?.length) return;
@@ -212,7 +212,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
         {!isLoading && personUuid &&
           <MessageList
             listRef={listRef}
-            hasFinishedFirstLoadRef={hasFinishedFirstLoadRef}
+            scrollStateRef={scrollStateRef}
             messageIds={messageIds}
             personUuid={personUuid}
             prospect={prospect}
