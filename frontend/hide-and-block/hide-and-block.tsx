@@ -48,20 +48,10 @@ const useSkipped = (
   personUuid: string | null | undefined,
   onPostSkip?: (wasReported: boolean) => void
 ) => {
-  const [statePersonUuid, setStatePersonUuid] = useState(personUuid);
-  const [state, setState] = useState<SkippedState>(lastState(personUuid));
+  const [state, setState] = useState(() => lastState(personUuid));
 
-  if (statePersonUuid !== personUuid) {
-    setStatePersonUuid(personUuid);
-    setState((oldState) => {
-      const newState = lastState(personUuid)
-
-      if (_.isEqual(oldState, newState)) {
-        return oldState;
-      } else {
-        return newState;
-      }
-    });
+  if (state.personUuid !== personUuid) {
+    setState(lastState(personUuid));
   }
 
   useEffect(() => {
@@ -69,10 +59,12 @@ const useSkipped = (
       return;
     }
 
-    const onEvent = (newState: SkippedState | undefined) => {
-      if (newState === undefined) {
+    const onEvent = (event: SkippedState | undefined) => {
+      if (event === undefined) {
         return;
       }
+
+      const newState = { ...event, personUuid };
 
       setState((oldState) => {
         // Fire `onPostSkip` when a posted skip lands

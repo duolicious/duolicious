@@ -16,6 +16,9 @@ const scrolls = () => list().instance.scrollToEnd.mock.calls;
 
 const wait = () => act(async () => { jest.runOnlyPendingTimers(); });
 
+const layOut = (height: number) =>
+  act(async () => list().props.onLayout({ nativeEvent: { layout: { height } } }));
+
 const grow = (height: number) =>
   act(async () => list().props.onContentSizeChange(100, height));
 
@@ -46,6 +49,7 @@ test('a new message is scrolled to', async () => {
 
 test('a message that grows is followed only from the bottom', async () => {
   await open();
+  await layOut(100);
   await grow(500);
   await scrollTo(400, 500);
   scrolls().length = 0;
@@ -57,4 +61,14 @@ test('a message that grows is followed only from the bottom', async () => {
   await grow(1100);
 
   expect(scrolls()).toHaveLength(1);
+});
+
+test('a message that outgrows the window is followed', async () => {
+  await open();
+  await layOut(600);
+  await grow(400);
+  scrolls().length = 0;
+  await grow(900);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });

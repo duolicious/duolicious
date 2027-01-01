@@ -133,6 +133,8 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   ): Promise<boolean> => {
     const status = send({ type: 'chat-text', text, questionCard });
 
+    if (!status) return false;
+
     offerNotificationsAfterSending(name);
 
     return await status === 'sent';

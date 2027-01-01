@@ -76,10 +76,13 @@ const useMarkReadOnFocus = (
 };
 
 const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
-  const [messageIds, setMessageIds] = useState<string[] | null>(null);
+  const [chat, setChat] = useState<{
+    personUuid: string | undefined
+    messageIds: string[] | null
+  }>({ personUuid, messageIds: null });
   const [oldestMessageId, setOldestMessageId] = useState<string>();
   const [wasEmpty, setWasEmpty] = useState(false);
-  const [messagesPersonUuid, setMessagesPersonUuid] = useState(personUuid);
+  const { messageIds } = chat;
   const messageIdsRef = useRef(messageIds);
   const isLoadingOlder = useRef(false);
   const isFocused = useMarkReadOnFocus(personUuid, _.last(messageIds));
@@ -88,9 +91,8 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   // If the user navigates to the conversation screen via a deep link, but the
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
-  if (messagesPersonUuid !== personUuid) {
-    setMessagesPersonUuid(personUuid);
-    setMessageIds(null);
+  if (chat.personUuid !== personUuid) {
+    setChat({ personUuid, messageIds: null });
     setWasEmpty(false);
   }
 
@@ -103,8 +105,14 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     (messageIds.length < MESSAGES_PER_PAGE ||
       messageIds[0] === oldestMessageId);
 
+  const update = useCallback((
+    change: (messageIds: string[] | null) => string[] | null,
+  ) => {
+    setChat((chat) => ({ ...chat, messageIds: change(chat.messageIds) }));
+  }, []);
+
   const add = useCallback((messageId: string) =>
-    setMessageIds((messageIds) => [...(messageIds ?? []), messageId]), []);
+    update((messageIds) => [...(messageIds ?? []), messageId]), []);
 
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
@@ -140,7 +148,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
       const lastFetchedId = _.last(fetchedMessageIds);
 
-      setMessageIds((messageIds) =>
+      update((messageIds) =>
         messageIds === null ||
         lastFetchedId && !messageIds.includes(lastFetchedId)
           ? fetchedMessageIds
@@ -166,7 +174,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       if (!deleted || deleted.personUuid !== personUuid) return;
 
       messageIdsRef.current = [];
-      setMessageIds([]);
+      update(() => []);
     },
   ), [personUuid]);
 
@@ -198,7 +206,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     onBeforeAdding();
 
-    setMessageIds((current) => current?.[0] === messageIds[0]
+    update((current) => current?.[0] === messageIds[0]
       ? [...olderMessageIds, ...current]
       : current);
 

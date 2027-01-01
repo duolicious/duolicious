@@ -42,6 +42,8 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
       mockChat.receive = callback;
       return () => { mockChat.receive = undefined; };
     },
+    sendMessageAndNotify: (_: string, { text }: { text: string }) =>
+      ({ id: text, status: Promise.resolve('sent') }),
   };
 });
 jest.mock('../../api/api', () => ({
@@ -116,7 +118,8 @@ const open = async () => {
 };
 
 const switchTo = async (personUuid: string) => {
-  await act(async () => { renderer.update(chatWith(personUuid)); });
+  await act(async () => renderer.unstable_flushSync(
+    () => renderer.update(chatWith(personUuid))));
 };
 
 const reconnect = async () => {
