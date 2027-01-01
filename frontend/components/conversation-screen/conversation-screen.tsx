@@ -141,7 +141,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
   }, [send, name]);
 
   const onAudioComplete = useCallback((audioBase64: string) => {
-    send({ type: 'chat-audio', audioBase64 }, { timeoutMs: 2 * 60 * 1000 });
+    if (!send({ type: 'chat-audio', audioBase64 }, { timeoutMs: 2 * 60 * 1000 })) return;
 
     offerNotificationsAfterSending(name);
   }, [send, name]);
