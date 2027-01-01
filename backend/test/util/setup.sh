@@ -630,7 +630,7 @@ wait_for_audio_creation_by_uuid () {
 
 # Authenticate to the XMPP websocket test server using UUID and token.
 # Posts config, then a SASL PLAIN auth stanza encoded in base64.
-# Example: chat_auth "$userUuid" "$userToken"
+# Example: chat_auth "$userUuid" "$userToken" [relay connection id]
 chat_auth () {
   local fromUuid=$1
   local fromToken=$2
