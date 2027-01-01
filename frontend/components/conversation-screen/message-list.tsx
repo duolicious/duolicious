@@ -24,7 +24,7 @@ import { Prospect } from './use-prospect';
 const useScrollState = () => useRef({
   hasFinishedFirstLoad: false,
   offset: 0,
-  layoutMeasurement: { height: 0 },
+  layoutMeasurement: { height: Infinity },
   contentHeight: 0,
 });
 
@@ -57,7 +57,6 @@ const MessageList = ({
 }) => {
   const { name, photoUuid } = prospect;
   const hasMessages = messageIds.length > 0;
-  const uniqueMessageIds = _.uniq(messageIds);
   const lastMessageId = _.last(messageIds);
 
   const openedAtMessageId = useRef(lastMessageId);
@@ -120,8 +119,8 @@ const MessageList = ({
       {isAtStart &&
         <ConversationStart prospect={prospect} hasMessages={hasMessages} />
       }
-      {uniqueMessageIds.map((messageId, i) => {
-        const previousMessage = getMessage(uniqueMessageIds[i - 1])?.message;
+      {messageIds.map((messageId, i) => {
+        const previousMessage = getMessage(messageIds[i - 1])?.message;
         const message = getMessage(messageId)?.message;
 
         return (
@@ -137,7 +136,7 @@ const MessageList = ({
               personUuid={personUuid}
               name={name}
               avatarUuid={photoUuid}
-              isLastMessage={i === uniqueMessageIds.length - 1}
+              isLastMessage={i === messageIds.length - 1}
               doRiseIn={wasEmpty && i === 0}
             />
           </Fragment>

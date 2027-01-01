@@ -46,8 +46,8 @@ test('older messages load even if the previous chat is stuck loading them', asyn
 });
 
 test('a page of older messages doesn’t show up in the next chat', async () => {
-  await open();
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await switchTo('ali');
@@ -57,8 +57,8 @@ test('a page of older messages doesn’t show up in the next chat', async () => 
 });
 
 test('messages that arrive while older ones load stay', async () => {
-  await open();
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await receive('m3');

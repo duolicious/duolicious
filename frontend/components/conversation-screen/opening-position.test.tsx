@@ -1,9 +1,11 @@
 import { ScrollView } from 'react-native';
 import {
   act,
+  delayHistory,
   open,
   receive,
   root,
+  sendText,
   setUpEachTest,
   switchTo,
 } from './test-harness';
@@ -46,6 +48,18 @@ test('a new message is scrolled to', async () => {
   await wait();
 
   expect(scrolls()).toEqual([[{ animated: false }], [{ animated: true }]]);
+});
+
+test('messages that load above one you sent are scrolled past', async () => {
+  const respond = delayHistory('kai');
+  await open();
+  await sendText('m9');
+  await grow(100);
+  scrolls().length = 0;
+  await act(async () => respond(['m1', 'm2']));
+  await grow(500);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
 test('a message that grows is followed only from the bottom', async () => {

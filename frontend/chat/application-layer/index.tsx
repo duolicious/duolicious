@@ -146,6 +146,8 @@ type ChatTextMessage = ChatBaseMessage & {
 
 type ChatMessage = ChatAudioMessage | ChatTextMessage;
 
+type StoredMessage = ChatMessage & { mamId: string };
+
 type TypingMessage = {
   from: string
   to: string
@@ -820,7 +822,7 @@ const removeConversation = (deleted: DeletedConversation) => {
 };
 
 const onReceiveMessage = (
-  callback?: (message: Message) => void,
+  callback?: (message: StoredMessage | TypingMessage) => void,
   otherPersonUuid?: string,
   doMarkDisplayed?: boolean,
 ): (() => void) | undefined => {
@@ -842,7 +844,7 @@ const onReceiveMessage = (
         from: from as string,
         to: to as string,
         id: id as string,
-        mamId: (mamId || undefined) as string | undefined,
+        mamId: mamId as string,
       };
 
       if (type === 'chat' && audioUuid) {
@@ -918,7 +920,7 @@ const onReceiveMessage = (
       return;
     }
 
-    const message: ChatMessage = unpacked.type === 'chat-text' ? {
+    const message: StoredMessage = unpacked.type === 'chat-text' ? {
       ...unpacked,
       type: 'chat-text',
       timestamp: new Date(),
@@ -963,7 +965,7 @@ const refetchIfConversationDeleted = async <T,>(
 const fetchConversation = async (
   withPersonUuid: string,
   beforeId: string = '',
-): Promise<ChatMessage[] | 'timeout'> => {
+): Promise<StoredMessage[] | 'timeout'> => {
   const queryId = getRandomString(10);
 
   const data = {
@@ -990,7 +992,7 @@ const fetchConversation = async (
     }
   };
 
-  const responseDetector = (doc: any): ChatMessage | null => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const responseDetector = (doc: any): StoredMessage | null => { // eslint-disable-line @typescript-eslint/no-explicit-any
     try {
       const {
         message: {
@@ -1032,7 +1034,7 @@ const fetchConversation = async (
           from: from,
           to: to,
           id: id,
-          mamId: mamId || undefined,
+          mamId,
           timestamp: new Date(timestamp),
           fromCurrentUser: jidMatchesSignedInUser(from),
         };
@@ -1043,7 +1045,7 @@ const fetchConversation = async (
           from: from,
           to: to,
           id: id,
-          mamId: mamId || undefined,
+          mamId,
           timestamp: new Date(timestamp),
           fromCurrentUser: jidMatchesSignedInUser(from),
           ...(questionCardFromWire(doc.message.result.forwarded.message) ?? {}),
@@ -1200,6 +1202,7 @@ export {
   Inbox,
   Message,
   ChatMessage,
+  StoredMessage,
   TypingMessage,
   MessageStatus,
   awaitEarlierInboxRefresh,
