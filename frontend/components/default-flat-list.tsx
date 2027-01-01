@@ -87,7 +87,6 @@ type FetchPageError = {
 
 type Book<ItemT> = {
   pages: Page<ItemT>[]
-  isRefreshing: boolean
   error: FetchPageError | null
 };
 
@@ -122,7 +121,6 @@ const pageNumberToFetch = <ItemT,>(book: Book<ItemT>) =>
 
 const setBookFetching = <ItemT,>(book: Book<ItemT>): void => {
   book.pages.push('fetching');
-  book.isRefreshing = false;
   book.error = null;
 };
 
@@ -143,13 +141,11 @@ const setBookError = <ItemT,>(
   error: FetchPageError,
 ): void => {
   book.pages = [];
-  book.isRefreshing = false;
   book.error = error;
 };
 
 const setBookRefreshing = <ItemT,>(book: Book<ItemT>): void => {
   book.pages = [];
-  book.isRefreshing = true;
   book.error = null;
 };
 
@@ -157,7 +153,7 @@ const getBookOrDefault = <ItemT,>(
   books: Books<ItemT>,
   dataKey: string
 ): Book<ItemT> =>
-  books[dataKey] ?? { pages: [], isRefreshing: false, error: null };
+  books[dataKey] ?? { pages: [], error: null };
 
 const setBookFetchingInBooks = <ItemT,>(
   books: Books<ItemT>,
@@ -384,7 +380,12 @@ const useList = <ItemT, ListType>(ref: Ref<{ refresh: () => Promise<void> }>, pr
 
     setBookFetchingInBooks(books, dataKey);
 
+    const { pages } = books[dataKey];
     const page = await fetchPage(pageNumberToFetchVal);
+
+    if (!Array.isArray(page) && books[dataKey].pages !== pages) {
+      return;
+    }
 
     if (Array.isArray(page)) {
       setBookFetchedInBooks(books, page, dataKey, pageNumberToFetchVal - 1);
@@ -403,10 +404,6 @@ const useList = <ItemT, ListType>(ref: Ref<{ refresh: () => Promise<void> }>, pr
     const firstPageLoaded = new Promise<void>((resolve) => {
       firstPageWaiters.current.push(resolve);
     });
-
-    const book = getBookOrDefault(books, dataKey);
-
-    if (book.isRefreshing) return firstPageLoaded;
 
     setBookRefreshingInBooks(books, dataKey);
 
