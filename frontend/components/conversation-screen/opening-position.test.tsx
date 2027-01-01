@@ -49,7 +49,6 @@ test('a new message is scrolled to', async () => {
 
 test('a message that grows is followed only from the bottom', async () => {
   await open();
-  await layOut(100);
   await grow(500);
   await scrollTo(400, 500);
   scrolls().length = 0;
@@ -69,6 +68,17 @@ test('a message that outgrows the window is followed', async () => {
   await grow(400);
   scrolls().length = 0;
   await grow(900);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('a message that grows is followed while the keyboard is open', async () => {
+  await open();
+  await layOut(600);
+  await grow(500);
+  await layOut(300);
+  scrolls().length = 0;
+  await grow(800);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
 });

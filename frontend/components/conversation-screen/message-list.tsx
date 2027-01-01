@@ -75,6 +75,7 @@ const MessageList = ({
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
     scrollOffsetRef.current = nativeEvent.contentOffset.y;
+    layoutHeightRef.current = nativeEvent.layoutMeasurement.height;
 
     if (isCloseToTop(nativeEvent) && hasFinishedFirstLoad.current) {
       // Scrolling prevents the list from moving up to the newly added speech
@@ -103,7 +104,7 @@ const MessageList = ({
     <ScrollView
       ref={listRef}
       onLayout={({ nativeEvent }) => {
-        layoutHeightRef.current = nativeEvent.layout.height;
+        layoutHeightRef.current ||= nativeEvent.layout.height;
       }}
       onScroll={onScroll}
       onContentSizeChange={onContentSizeChange}
