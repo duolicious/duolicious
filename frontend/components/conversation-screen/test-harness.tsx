@@ -3,6 +3,7 @@ import { notify } from '../../events/events';
 import { setSkipped } from '../../hide-and-block/hide-and-block';
 import { setProspectHint } from '../../navigation/prospect-cache';
 import { ConversationScreen } from './conversation-screen';
+import { Input } from './input';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { act, create } = require('react-test-renderer');
@@ -132,6 +133,10 @@ const receive = async (...ids: string[]) => {
     mockChat.receive?.({ type: 'chat-text', id })));
 };
 
+const sendText = async (id: string) => {
+  await act(async () => { root().findByType(Input).props.onPressSend(id); });
+};
+
 const scrollToTop = async (offsets = [50, 0]) => {
   for (const y of offsets) {
     await act(async () => {
@@ -202,6 +207,7 @@ export {
   reconnect,
   root,
   scrollToTop,
+  sendText,
   setUpEachTest,
   switchTo,
   text,
