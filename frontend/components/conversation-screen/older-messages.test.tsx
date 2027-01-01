@@ -34,9 +34,20 @@ test('older messages load when the next chat is scrolled straight to its top', a
   expect(messages()).toEqual(['m2', 'm3']);
 });
 
-test('a page of older messages doesn’t show up in the next chat', async () => {
+test('older messages load even if the previous chat is stuck loading them', async () => {
+  delayHistory('kaim1');
+  mockChat.history.alim3 = ['m2'];
   await open();
+  await scrollToTop();
+  await switchTo('ali');
+  await scrollToTop();
+
+  expect(messages()).toEqual(['m2', 'm3']);
+});
+
+test('a page of older messages doesn’t show up in the next chat', async () => {
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await switchTo('ali');
@@ -46,8 +57,8 @@ test('a page of older messages doesn’t show up in the next chat', async () => 
 });
 
 test('messages that arrive while older ones load stay', async () => {
-  await open();
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await receive('m3');

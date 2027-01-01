@@ -10,24 +10,29 @@ const { act, create } = require('react-test-renderer');
 
 const mockChat: {
   hasInboxPanel: boolean
-  isAvailable: boolean
   prospect: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
-  receive: ((message: { type: string, id: string }) => void) | undefined
+  sending: string[]
+  receive: ((
+    message: { type: string, id: string, mamId: string },
+  ) => void) | undefined
 } = {
   hasInboxPanel: true,
-  isAvailable: true,
   prospect: undefined,
   history: {},
   unsent: [],
+  sending: [],
   receive: undefined,
 };
 
 jest.mock('../../chat/websocket-layer', () => ({}));
 jest.mock('../../chat/application-layer/hooks/message', () => {
+  const getStatus = (id: string) =>
+    mockChat.unsent.includes(id) ? 'not unique' : 'sent';
+
   const getMessage = (id: string) => id ? {
-    status: mockChat.unsent.includes(id) ? 'not unique' : 'sent',
+    status: getStatus(id),
     message: {
       type: 'chat-text',
       mamId: mockChat.unsent.includes(id) ? undefined : id,
@@ -36,15 +41,24 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
 
   return {
     getMessage,
-    messageEventKey: (id: string) => id,
-    fetchConversationAndNotify: async (personUuid: string, beforeId = '') =>
-      (await mockChat.history[personUuid + beforeId]) ?? [],
+    fetchConversationAndNotify: async (personUuid: string, beforeId = '') => {
+      const ids = (await mockChat.history[personUuid + beforeId]) ?? [];
+
+      return {
+        messages: ids.map((id) => ({ id, mamId: id })),
+        isStart: !(personUuid + ids[0] in mockChat.history),
+      };
+    },
     onReceiveMessageAndNotify: (callback: typeof mockChat.receive) => {
       mockChat.receive = callback;
       return () => { mockChat.receive = undefined; };
     },
-    sendMessageAndNotify: (_: string, { text }: { text: string }) =>
-      ({ id: text, status: Promise.resolve('sent') }),
+    sendMessageAndNotify: (_: string, { text }: { text: string }) => ({
+      id: text,
+      status: mockChat.sending.includes(text)
+        ? new Promise(() => undefined)
+        : Promise.resolve(getStatus(text)),
+    }),
   };
 });
 jest.mock('../../api/api', () => ({
@@ -56,7 +70,7 @@ jest.mock('../../api/api', () => ({
       json: {
         person_uuid: endpoint.split('/').pop(),
         name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
-        is_available: mockChat.isAvailable,
+        is_available: true,
         match_percentage: 80,
       },
     };
@@ -139,11 +153,11 @@ const setAppState = async (state: AppStateStatus) => {
 
 const receive = async (...ids: string[]) => {
   await act(async () => ids.forEach((id) =>
-    mockChat.receive?.({ type: 'chat-text', id })));
+    mockChat.receive?.({ type: 'chat-text', id, mamId: id })));
 };
 
 const sendText = async (id: string) => {
-  await act(async () => root().findByType(Input).props.onPressSend(id));
+  await act(async () => { root().findByType(Input).props.onPressSend(id); });
 };
 
 const scrollToTop = async (offsets = [50, 0]) => {
@@ -176,7 +190,7 @@ const root = () => renderer.root;
 
 const text = () => JSON.stringify(renderer.toJSON());
 
-const messages = () => text().match(/\bm\d\b/g) ?? [];
+const messages = () => text().match(/\bm\d+\b/g) ?? [];
 
 const setUpEachTest = () => {
   beforeEach(() => {
@@ -186,10 +200,10 @@ const setUpEachTest = () => {
     navigation.isFocused.mockReturnValue(true);
     Object.assign(mockChat, {
       hasInboxPanel: true,
-      isAvailable: true,
       prospect: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
+      sending: [],
     });
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });

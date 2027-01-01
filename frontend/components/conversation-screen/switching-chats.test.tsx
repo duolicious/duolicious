@@ -5,6 +5,7 @@ import {
   messages,
   open,
   reconnect,
+  sendText,
   setUpEachTest,
   switchTo,
   text,
@@ -27,6 +28,14 @@ test('messages that were fetched again don’t show up in the next chat', async 
   await switchTo('ali');
 
   expect(messages()).toEqual([]);
+});
+
+test('messages you send after switching chats show', async () => {
+  await open();
+  await switchTo('ali');
+  await sendText('m9');
+
+  expect(messages()).toEqual(['m3', 'm9']);
 });
 
 test('skipping someone doesn’t close the next chat', async () => {

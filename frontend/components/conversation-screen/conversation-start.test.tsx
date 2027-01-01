@@ -62,22 +62,14 @@ test('a short chat has the small start above its messages', async () => {
   expect([hasLargeStart(), hasSmallStart()]).toEqual([false, true]);
 });
 
-test.each([
-  ['a long chat', 'n59'],
-  ['a long chat with a message stored twice', 'n58'],
-])('%s has no start until its oldest message loads', async (_, lastId) => {
-  mockChat.history.kai = [
-    ...Array.from({ length: 49 }, (_, i) => `n${i + 10}`),
-    lastId,
-  ];
-  mockChat.history.kain10 = ['m0'];
+test('a long chat has no start until its oldest message loads', async () => {
+  mockChat.history.kaim1 = ['m0'];
   await open();
-  await scrollToTop();
 
-  expect(messages()).toEqual(['m0']);
   expect(hasSmallStart()).toBe(false);
 
   await scrollToTop();
 
+  expect(messages()).toEqual(['m0', 'm1', 'm2']);
   expect(hasSmallStart()).toBe(true);
 });

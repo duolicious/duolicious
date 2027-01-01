@@ -11,45 +11,32 @@ import * as _ from 'lodash';
 import {
   DeletedConversation,
   EV_CONVERSATION_DELETED,
-  MESSAGES_PER_PAGE,
   markDisplayed,
 } from '../../chat/application-layer';
 import {
   fetchConversationAndNotify,
   getMessage,
-  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message';
-import { listen, useDerivedEvent } from '../../events/events';
+import {
+  LoadedMessages,
+  NOTHING_LOADED,
+  addNewestPage,
+  addOlderPage,
+  addSending,
+  addStored,
+  failSending,
+  getMessageIds,
+  isSyncDue,
+} from '../../chat/application-layer/loaded-messages';
+import { listen } from '../../events/events';
 
 const mamIdOf = (messageId: string): string | undefined => {
   const message = getMessage(messageId)?.message;
 
   return message && message.type !== 'typing' ? message.mamId : undefined;
 };
-
-const insertInOrder = (messageIds: string[], messageId: string): string[] => {
-  const index = 1 + _.findLastIndex(messageIds, (id) =>
-    _.lt(mamIdOf(id), mamIdOf(messageId)));
-
-  return [...messageIds.slice(0, index), messageId, ...messageIds.slice(index)];
-};
-
-const mergeNewestPage = (messageIds: string[], page: string[]): string[] => {
-  const missing = _.difference(page, messageIds);
-  const merged = missing.reduce(insertInOrder, messageIds);
-  const mayLeaveGap = missing.length === MESSAGES_PER_PAGE;
-
-  return mayLeaveGap ? _.dropWhile(merged, (id) => id !== page[0]) : merged;
-};
-
-const useHasSentMessage = (messageIds: string[] | null): boolean =>
-  useDerivedEvent(
-    messageEventKey(_.last(messageIds) ?? ''),
-    () => (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent'),
-    [messageIds],
-  );
 
 const useMarkReadOnFocus = (
   personUuid: string | undefined,
@@ -85,23 +72,19 @@ const useMarkReadOnFocus = (
 };
 
 const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
-  const [chat, setChat] = useState<{
-    personUuid: string | undefined
-    messageIds: string[] | null
-  }>({ personUuid, messageIds: null });
-  const [oldestMessageId, setOldestMessageId] = useState<string>();
+  const [chat, setChat] = useState({ personUuid, loaded: NOTHING_LOADED });
   const [wasEmpty, setWasEmpty] = useState(false);
-  const { messageIds } = chat;
+  const { loaded } = chat;
+  const messageIds = useMemo(() => getMessageIds(loaded), [loaded]);
   const messageIdsRef = useRef(messageIds);
-  const isLoadingOlder = useRef(false);
+  const loadingBefore = useRef<string>(undefined);
   const isFocused = useMarkReadOnFocus(personUuid, _.last(messageIds));
-  const hasSentMessage = useHasSentMessage(messageIds);
 
   // If the user navigates to the conversation screen via a deep link, but the
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   if (chat.personUuid !== personUuid) {
-    setChat({ personUuid, messageIds: null });
+    setChat({ personUuid, loaded: NOTHING_LOADED });
     setWasEmpty(false);
   }
 
@@ -109,18 +92,11 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     setWasEmpty(true);
   }
 
-  const isAtStart =
-    messageIds !== null &&
-    (messageIds.length < MESSAGES_PER_PAGE ||
-      messageIds[0] === oldestMessageId);
-
-  const update = useCallback((change: (messageIds: string[]) => string[]) =>
-    setChat((chat) => chat.personUuid === personUuid
-      ? { personUuid, messageIds: change(chat.messageIds ?? []) }
-      : chat), [personUuid]);
-
-  const add = useCallback((messageId: string) =>
-    update((messageIds) => [...messageIds, messageId]), [update]);
+  const update = useCallback((
+    change: (loaded: LoadedMessages) => LoadedMessages,
+  ) => setChat((chat) => chat.personUuid === personUuid
+    ? { personUuid, loaded: change(chat.loaded) }
+    : chat), [personUuid]);
 
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
@@ -130,10 +106,18 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     const { id, status } = sendMessageAndNotify(personUuid, content, config);
 
-    add(id);
+    update((loaded) => addSending(loaded, id));
+
+    status.then(() => {
+      const mamId = mamIdOf(id);
+
+      update((loaded) => mamId
+        ? addStored(loaded, [{ id, mamId }])
+        : failSending(loaded, id));
+    });
 
     return status;
-  }, [personUuid, add]);
+  }, [personUuid, update]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -148,27 +132,39 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     messageIdsRef.current = messageIds;
   }, [messageIds]);
 
-  useEffect(() => {
-    if (!isConnected || !personUuid) return;
+  const sync = useCallback(() => {
+    if (!personUuid) return;
 
     fetchConversationAndNotify(personUuid).then((page) => {
       if (page === 'timeout') return;
 
-      update((messageIds) => mergeNewestPage(messageIds, page));
+      update((loaded) => addNewestPage(loaded, page));
     });
-  }, [personUuid, isConnected, update]);
+  }, [personUuid, update]);
+
+  useEffect(() => {
+    if (isConnected) sync();
+  }, [isConnected, sync]);
+
+  const isDue = isConnected && isFocused && isSyncDue(loaded);
+
+  useEffect(() => {
+    if (isDue) sync();
+  }, [isDue, sync]);
 
   useEffect(() => {
     if (!personUuid) return;
 
     return onReceiveMessageAndNotify(
       (message) => {
-        if (message.type !== 'typing') add(message.id);
+        if (message.type === 'typing') return;
+
+        update((loaded) => addStored(loaded, [message]));
       },
       personUuid,
       isFocused,
     );
-  }, [personUuid, isFocused, add]);
+  }, [personUuid, isFocused, update]);
 
   useLayoutEffect(() => listen<DeletedConversation>(
     EV_CONVERSATION_DELETED,
@@ -176,51 +172,44 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       if (!deleted || deleted.personUuid !== personUuid) return;
 
       messageIdsRef.current = [];
-      update(() => []);
+      update(() =>
+        addNewestPage(NOTHING_LOADED, { messages: [], isStart: true }));
     },
   ), [personUuid, update]);
 
   const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
+    const before = loaded.stored[0]?.mamId;
+
     if (
       !personUuid ||
-      !messageIds?.length ||
-      messageIds[0] === oldestMessageId ||
-      isLoadingOlder.current
+      !before ||
+      loaded.isAtStart ||
+      loadingBefore.current === before
     ) {
       return;
     }
 
-    isLoadingOlder.current = true;
+    loadingBefore.current = before;
 
-    const olderMessageIds = await fetchConversationAndNotify(
-      personUuid,
-      messageIds.map(mamIdOf).find(Boolean),
-    );
+    const page = await fetchConversationAndNotify(personUuid, before);
 
-    isLoadingOlder.current = false;
+    loadingBefore.current = undefined;
 
-    if (
-      olderMessageIds === 'timeout' ||
-      messageIdsRef.current?.[0] !== messageIds[0]
-    ) {
+    if (page === 'timeout' || messageIdsRef.current?.[0] !== messageIds?.[0]) {
       return;
     }
 
     onBeforeAdding();
 
-    update((current) => current[0] === messageIds[0]
-      ? [...olderMessageIds, ...current]
-      : current);
-
-    if (!olderMessageIds.length) setOldestMessageId(messageIds[0]);
-  }, [personUuid, messageIds, oldestMessageId, update]);
+    update((loaded) => addOlderPage(loaded, page, before));
+  }, [personUuid, loaded, messageIds, update]);
 
   return {
     messageIds,
     messageIdsRef,
-    hasSentMessage,
+    hasSentMessage: loaded.stored.length > 0,
     wasEmpty,
-    isAtStart,
+    isAtStart: loaded.isAtStart,
     send,
     sendTyping,
     loadOlder,

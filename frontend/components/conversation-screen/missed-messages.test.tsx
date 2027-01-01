@@ -17,8 +17,6 @@ import {
 
 setUpEachTest();
 
-const fullPage = [..._.times(48, (i) => `m2${i + 10}`), 'm6', 'm7'];
-
 test.each([
   ['newer messages', [], ['m2', 'm3'], ['m1', 'm2', 'm3']],
   ['messages before one you have', ['m5'], ['m2', 'm3', 'm4', 'm5'], ['m1', 'm2', 'm3', 'm4', 'm5']],
@@ -28,31 +26,24 @@ test.each([
   await open();
   await receive(...received);
   mockChat.history.kai = history;
+  mockChat.history.kaim2 = ['m1'];
   await reconnect();
 
   expect(messages()).toEqual(expected);
 });
 
-test('missing a page of messages shows the chat from that page on', async () => {
-  await open();
-  mockChat.history.kai = fullPage;
-  await reconnect();
-
-  expect(messages()).toEqual(['m6', 'm7']);
-});
-
 test.each([
-  ['opening a chat', () => setOnline(false).then(open), ['m1', 'm2'], ['m1', 'm2', 'm8', 'm9']],
-  ['missing a page of messages', () => open().then(() => setOnline(false)), fullPage, ['m6', 'm7', 'm8', 'm9']],
-])('messages you send before the page loads stay after %s', async (_, start, history, expected) => {
-  mockChat.unsent = ['m8', 'm9'];
+  ['opening a chat', () => setOnline(false).then(open), ['m1', 'm2', 'm8', 'm9']],
+  ['missing a page of messages', () => open().then(() => setOnline(false)), ['m6', 'm7', 'm8', 'm9']],
+])('messages you send before the page loads stay after %s', async (_, start, expected) => {
+  mockChat.sending = ['m9'];
   await start();
-  await sendText('m8');
+  await sendText('m9');
   const respond = delayHistory('kai');
   await setOnline(true);
-  await sendText('m9');
-  mockChat.unsent = ['m8'];
-  await act(async () => respond(history));
+  await sendText('m8');
+  mockChat.history.kaim6 = ['m5'];
+  await act(async () => respond(expected.slice(0, 2)));
 
   expect(messages()).toEqual(expected);
 });
@@ -63,9 +54,24 @@ test('a refused message stays where it is when newer ones load', async () => {
   await sendText('m9');
   await receive('m3');
   mockChat.history.kai = ['m2', 'm3', 'm4'];
+  mockChat.history.kaim2 = ['m1'];
   await reconnect();
 
   expect(messages()).toEqual(['m1', 'm2', 'm9', 'm3', 'm4']);
+});
+
+test('messages you sent from another device show after a while', async () => {
+  const received = _.times(25, (i) => `m4${i + 10}`);
+  await open();
+  mockChat.history.kai = ['m2', 'm3', ...received];
+  mockChat.history.kaim2 = ['m1'];
+  await receive(..._.initial(received));
+
+  expect(messages()).toEqual(['m1', 'm2', ..._.initial(received)]);
+
+  await receive(..._.takeRight(received));
+
+  expect(messages()).toEqual(['m1', 'm2', 'm3', ...received]);
 });
 
 test('messages that load while the app is inactive show', async () => {
@@ -89,7 +95,7 @@ test('the first page of messages doesn’t show up in the next chat', async () =
 test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
   await open();
   navigation.setOptions.mockImplementationOnce(() =>
-    mockChat.receive?.({ type: 'chat-text', id: 'm9' }));
+    mockChat.receive?.({ type: 'chat-text', id: 'm9', mamId: 'm9' }));
   await switchTo('ali');
 
   expect(messages()).toEqual(['m3']);
