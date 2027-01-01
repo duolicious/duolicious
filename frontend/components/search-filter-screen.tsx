@@ -538,6 +538,8 @@ const SearchFilterScreen_ = ({navigation}: NativeStackScreenProps<SearchFilterPa
       >
         <BackButton onPress={goBack} position="left" />
         <DefaultText
+          role="heading"
+          aria-level={1}
           style={{
             fontWeight: '700',
             fontSize: 20,
