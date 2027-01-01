@@ -42,6 +42,8 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
       mockChat.receive = callback;
       return () => { mockChat.receive = undefined; };
     },
+    sendMessageAndNotify: (_: string, { text }: { text: string }) =>
+      ({ id: text, status: Promise.resolve('sent') }),
   };
 });
 jest.mock('../../api/api', () => ({
@@ -116,7 +118,8 @@ const open = async () => {
 };
 
 const switchTo = async (personUuid: string) => {
-  await act(async () => { renderer.update(chatWith(personUuid)); });
+  await act(async () => renderer.unstable_flushSync(
+    () => renderer.update(chatWith(personUuid))));
 };
 
 const reconnect = async () => {
@@ -129,8 +132,8 @@ const receive = async (...ids: string[]) => {
     mockChat.receive?.({ type: 'chat-text', id })));
 };
 
-const scrollToTop = async () => {
-  for (const y of [50, 0]) {
+const scrollToTop = async (offsets = [50, 0]) => {
+  for (const y of offsets) {
     await act(async () => {
       renderer.root.findByType(ScrollView).props.onScroll({
         nativeEvent: {
@@ -177,6 +180,7 @@ const setUpEachTest = () => {
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
     setSkipped('kai', { isSkipped: false });
+    setSkipped('ali', { isSkipped: false });
     notify('inbox', null);
     notify('chat-is-online', true);
   });

@@ -19,12 +19,16 @@ const wait = () => act(async () => { jest.runOnlyPendingTimers(); });
 const grow = (height: number) =>
   act(async () => list().props.onContentSizeChange(100, height));
 
-const scrollTo = (y: number, height: number) =>
+const scrollTo = (
+  y: number,
+  height: number,
+  layoutMeasurement = { height: 100 },
+) =>
   act(async () => list().props.onScroll({
     nativeEvent: {
       contentOffset: { y },
       contentSize: { height },
-      layoutMeasurement: { height: 100 },
+      layoutMeasurement,
     },
   }));
 
@@ -57,4 +61,29 @@ test('a message that grows is followed only from the bottom', async () => {
   await grow(1100);
 
   expect(scrolls()).toHaveLength(1);
+});
+
+test('a message that grows is followed in the next chat too', async () => {
+  await open();
+  await grow(500);
+  await scrollTo(400, 500);
+  await switchTo('ali');
+  await grow(500);
+  scrolls().length = 0;
+  await grow(800);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('a message that grows is followed if the enlarged window shows the end', async () => {
+  const layoutMeasurement = { height: 600 };
+
+  await open();
+  await grow(900);
+  await scrollTo(100, 900, layoutMeasurement);
+  layoutMeasurement.height = 780;
+  scrolls().length = 0;
+  await grow(1200);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });

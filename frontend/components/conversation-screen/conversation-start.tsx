@@ -11,6 +11,7 @@ import { Avatar } from '../avatar';
 import { DefaultText } from '../default-text';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { useWindowWidthCheck } from '../navigation/web-layout';
+import { Prospect } from './use-prospect';
 
 const OUTLINE_WIDTH = 4;
 
@@ -22,7 +23,7 @@ const SHRINK_MS = 700;
 
 const isLargeWindow = (windowWidth: number): boolean => windowWidth >= 1600;
 
-const ConversationStart = ({
+const Introduction = ({
   name,
   photoUuid,
   photoBlurhash,
@@ -176,7 +177,49 @@ const ConversationStart = ({
   );
 };
 
+const ConversationStart = ({ prospect, hasMessages }: {
+  prospect: Prospect
+  hasMessages: boolean
+}) => {
+  const { name, photoUuid, photoBlurhash, isAvailableUser, details } = prospect;
+
+  if (!details && !isAvailableUser) return null;
+
+  return (
+    <View style={hasMessages ? styles.smallStart : styles.start}>
+      {name && details &&
+        <Animated.View
+          entering={FadeIn.duration(220)}
+          needsOffscreenAlphaCompositing={true}
+          style={styles.start}
+        >
+          <Introduction
+            name={name}
+            photoUuid={photoUuid ?? null}
+            photoBlurhash={photoBlurhash ?? null}
+            viewerPhotoUuid={details.viewer_photo_uuid ?? null}
+            viewerPhotoBlurhash={details.viewer_photo_blurhash ?? null}
+            matchPercentage={details.match_percentage ?? null}
+            hasMessages={hasMessages}
+          />
+        </Animated.View>
+      }
+    </View>
+  );
+};
+
 const styles = StyleSheet.create({
+  start: {
+    flexGrow: 1,
+    width: '100%',
+    alignItems: 'center',
+  },
+  smallStart: {
+    minHeight: IS_SHORT_SCREEN ? 108 : 150,
+    width: '100%',
+    paddingBottom: IS_SHORT_SCREEN ? 0 : 20,
+    alignItems: 'center',
+  },
   spaceAbove: {
     flexGrow: 3,
   },
@@ -255,5 +298,4 @@ const styles = StyleSheet.create({
 
 export {
   ConversationStart,
-  IS_SHORT_SCREEN,
 };

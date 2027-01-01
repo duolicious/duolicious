@@ -1,30 +1,11 @@
-import { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Flag from 'react-native-feather/lib/Flag';
 import Trash2 from 'react-native-feather/lib/Trash2';
 import X from 'react-native-feather/lib/X';
 import { useAppTheme } from '../../app-theme/app-theme';
 import { DefaultText } from '../default-text';
-
-type ClosedConversationOutcome =
-  | 'skipped'
-  | 'reported'
-  | 'deleted'
-  | 'deleted and skipped'
-  | 'deleted and reported';
-
-const getClosedConversationOutcome = ({ isDeleted, isSkipped, justSkipped }: {
-  isDeleted: boolean
-  isSkipped: boolean
-  justSkipped: 'skipped' | 'reported' | null
-}): ClosedConversationOutcome | null => {
-  if (!isSkipped) return isDeleted ? 'deleted' : null;
-  if (!isDeleted) return justSkipped;
-
-  return justSkipped === 'reported'
-    ? 'deleted and reported'
-    : 'deleted and skipped';
-};
+import { UndoSkipButton } from './skipped-bar';
+import { ClosedConversationOutcome } from './use-closed-conversation';
 
 const getContent = (
   outcome: ClosedConversationOutcome,
@@ -73,14 +54,16 @@ const getContent = (
 
 const ClosedConversationNotice = ({
   outcome,
+  personUuid,
   name,
   isAvailableUser,
-  undoSkipButton,
+  onUndoSkip,
 }: {
   outcome: ClosedConversationOutcome
+  personUuid: string
   name: string | undefined
   isAvailableUser: boolean
-  undoSkipButton: ReactNode
+  onUndoSkip: () => void
 }) => {
   const { appTheme } = useAppTheme();
   const { Icon, title, body } = getContent(outcome, name, isAvailableUser);
@@ -99,7 +82,9 @@ const ClosedConversationNotice = ({
       <DefaultText style={{ textAlign: 'center', color: appTheme.hintColor }}>
         {body}
       </DefaultText>
-      {canUndoSkip && undoSkipButton}
+      {canUndoSkip &&
+        <UndoSkipButton personUuid={personUuid} onUndoSkip={onUndoSkip} />
+      }
     </View>
   );
 };
@@ -121,5 +106,4 @@ const styles = StyleSheet.create({
 
 export {
   ClosedConversationNotice,
-  getClosedConversationOutcome,
 };
