@@ -11,7 +11,6 @@ import * as _ from 'lodash';
 import {
   DeletedConversation,
   EV_CONVERSATION_DELETED,
-  MESSAGES_PER_PAGE,
   markDisplayed,
 } from '../../chat/application-layer';
 import {
@@ -21,6 +20,14 @@ import {
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message';
+import {
+  LoadedMessages,
+  NOTHING_LOADED,
+  addMessage,
+  addNewestPage,
+  addOlderPage,
+  isAtStart,
+} from '../../chat/application-layer/loaded-messages';
 import { listen, useDerivedEvent } from '../../events/events';
 
 const firstMamId = (messageIds: string[]): string => {
@@ -76,13 +83,10 @@ const useMarkReadOnFocus = (
 };
 
 const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
-  const [chat, setChat] = useState<{
-    personUuid: string | undefined
-    messageIds: string[] | null
-  }>({ personUuid, messageIds: null });
-  const [oldestMessageId, setOldestMessageId] = useState<string>();
+  const [chat, setChat] = useState({ personUuid, loaded: NOTHING_LOADED });
   const [wasEmpty, setWasEmpty] = useState(false);
-  const { messageIds } = chat;
+  const { loaded } = chat;
+  const { messageIds } = loaded;
   const messageIdsRef = useRef(messageIds);
   const loadingBefore = useRef<string>(undefined);
   const isFocused = useMarkReadOnFocus(personUuid, _.last(messageIds));
@@ -92,7 +96,8 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   if (chat.personUuid !== personUuid) {
-    setChat({ personUuid, messageIds: null });
+    setChat(({ loaded }) =>
+      ({ personUuid, loaded: { ...loaded, messageIds: null } }));
     setWasEmpty(false);
   }
 
@@ -100,19 +105,11 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     setWasEmpty(true);
   }
 
-  const isAtStart =
-    messageIds !== null &&
-    (messageIds.length < MESSAGES_PER_PAGE ||
-      messageIds[0] === oldestMessageId);
-
   const update = useCallback((
-    change: (messageIds: string[] | null) => string[] | null,
+    change: (loaded: LoadedMessages) => LoadedMessages,
   ) => setChat((chat) => chat.personUuid === personUuid
-    ? { personUuid, messageIds: change(chat.messageIds) }
+    ? { personUuid, loaded: change(chat.loaded) }
     : chat), [personUuid]);
-
-  const add = useCallback((messageId: string) =>
-    update((messageIds) => [...(messageIds ?? []), messageId]), [update]);
 
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
@@ -122,10 +119,10 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     const { id, status } = sendMessageAndNotify(personUuid, content, config);
 
-    add(id);
+    update((loaded) => addMessage(loaded, id));
 
     return status;
-  }, [personUuid, add]);
+  }, [personUuid, update]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -143,16 +140,10 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   useEffect(() => {
     if (!isConnected || !personUuid) return;
 
-    fetchConversationAndNotify(personUuid).then((fetchedMessageIds) => {
-      if (fetchedMessageIds === 'timeout') return;
+    fetchConversationAndNotify(personUuid).then((page) => {
+      if (page === 'timeout') return;
 
-      const lastFetchedId = _.last(fetchedMessageIds);
-
-      update((messageIds) =>
-        messageIds === null ||
-        lastFetchedId && !messageIds.includes(lastFetchedId)
-          ? fetchedMessageIds
-          : messageIds);
+      update((loaded) => addNewestPage(loaded, page));
     });
   }, [personUuid, isConnected, update]);
 
@@ -161,12 +152,14 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     return onReceiveMessageAndNotify(
       (message) => {
-        if (message.type !== 'typing') add(message.id);
+        if (message.type === 'typing') return;
+
+        update((loaded) => addMessage(loaded, message.id));
       },
       personUuid,
       isFocused,
     );
-  }, [personUuid, isFocused, add]);
+  }, [personUuid, isFocused, update]);
 
   useLayoutEffect(() => listen<DeletedConversation>(
     EV_CONVERSATION_DELETED,
@@ -174,7 +167,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       if (!deleted || deleted.personUuid !== personUuid) return;
 
       messageIdsRef.current = [];
-      update(() => []);
+      update((loaded) => ({ ...loaded, messageIds: [] }));
     },
   ), [personUuid, update]);
 
@@ -184,7 +177,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     if (
       !personUuid ||
       !messageIds?.length ||
-      messageIds[0] === oldestMessageId ||
+      messageIds[0] === loaded.oldestMessageId ||
       loadingBefore.current === before
     ) {
       return;
@@ -192,15 +185,12 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     loadingBefore.current = before;
 
-    const olderMessageIds = await fetchConversationAndNotify(
-      personUuid,
-      before,
-    );
+    const page = await fetchConversationAndNotify(personUuid, before);
 
     loadingBefore.current = undefined;
 
     if (
-      olderMessageIds === 'timeout' ||
+      page === 'timeout' ||
       messageIdsRef.current?.[0] !== messageIds[0]
     ) {
       return;
@@ -208,19 +198,15 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     onBeforeAdding();
 
-    update((current) => current?.[0] === messageIds[0]
-      ? [...olderMessageIds, ...current]
-      : current);
-
-    if (!olderMessageIds.length) setOldestMessageId(messageIds[0]);
-  }, [personUuid, messageIds, oldestMessageId, update]);
+    update((loaded) => addOlderPage(loaded, page, messageIds[0]));
+  }, [personUuid, loaded, messageIds, update]);
 
   return {
     messageIds,
     messageIdsRef,
     hasSentMessage,
     wasEmpty,
-    isAtStart,
+    isAtStart: isAtStart(loaded),
     send,
     sendTyping,
     loadOlder,
