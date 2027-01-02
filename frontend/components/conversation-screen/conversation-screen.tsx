@@ -175,6 +175,7 @@ const ConversationScreen = ({navigation, route}: NativeStackScreenProps<RootPara
 
   const isLoading =
     messageIds === null ||
+    draft === null ||
     messageIds.length === 0 && !prospect.details && isAvailableUser;
 
   return (

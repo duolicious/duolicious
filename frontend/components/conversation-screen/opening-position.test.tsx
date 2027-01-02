@@ -1,4 +1,4 @@
-import { ScrollView } from 'react-native';
+import { Platform, ScrollView } from 'react-native';
 import {
   act,
   delayHistory,
@@ -16,6 +16,8 @@ import {
 } from './test-harness';
 
 setUpEachTest();
+
+afterEach(() => { jest.restoreAllMocks(); });
 
 const list = () => root().findByType(ScrollView);
 
@@ -55,16 +57,22 @@ test('a new message is scrolled to', async () => {
   expect(scrolls()).toEqual([[{ animated: false }], [{ animated: true }]]);
 });
 
-test('messages that load above one you sent are scrolled past', async () => {
+test.each<[typeof Platform.OS, boolean]>([
+  ['web', false],
+  ['android', true],
+])('messages that load above one you sent are scrolled past on %s', async (
+  os, animated,
+) => {
   const respond = delayHistory('kai');
   await open();
   await sendText('m9');
   await grow(100);
   scrolls().length = 0;
   await act(async () => respond(['m1', 'm2']));
+  jest.replaceProperty(Platform, 'OS', os);
   await grow(500);
 
-  expect(scrolls()).toEqual([[{ animated: false }]]);
+  expect(scrolls()).toEqual([[{ animated }]]);
 
   mockChat.history.kai = ['m1', 'm2', 'm3', 'm9'];
   await reconnect();
@@ -87,7 +95,7 @@ test('messages that load above one you sent are scrolled past in the next chat t
   await act(async () => respond(['m3']));
   await grow(500);
 
-  expect(scrolls()).toEqual([[{ animated: false }]]);
+  expect(scrolls()).toEqual([[{ animated: true }]]);
 });
 
 test('a message you’re sending and missed ones that load above it are scrolled to', async () => {
@@ -170,6 +178,7 @@ test('a message that grows is followed only from the bottom', async () => {
   await open();
   await grow(500);
   await scrollTo(400, 500);
+  jest.replaceProperty(Platform, 'OS', 'web');
   scrolls().length = 0;
   await grow(800);
 

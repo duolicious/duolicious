@@ -1,7 +1,7 @@
 import * as _ from 'lodash';
 import {
   act,
-  delayProspect,
+  delay,
   delayReceipt,
   messages,
   mockChat,
@@ -28,7 +28,7 @@ const risingMessages = () =>
 
 test('an empty chat has a spinner until its start loads', async () => {
   mockChat.history.kai = [];
-  const respond = delayProspect();
+  const respond = delay('prospect');
   await open();
 
   expect([hasSpinner(), hasLargeStart()]).toEqual([true, false]);
@@ -39,7 +39,7 @@ test('an empty chat has a spinner until its start loads', async () => {
 });
 
 test('messages show before the start loads', async () => {
-  const respond = delayProspect();
+  const respond = delay('prospect');
   await open();
 
   expect(messages()).toEqual(['m1', 'm2']);
@@ -48,6 +48,18 @@ test('messages show before the start loads', async () => {
   await act(async () => respond());
 
   expect(hasSmallStart()).toBe(true);
+});
+
+test('messages show together with the message box', async () => {
+  const respond = delay('draft');
+  await open();
+
+  expect([hasSpinner(), messages()]).toEqual([true, []]);
+
+  await act(async () => respond());
+
+  expect(messages()).toEqual(['m1', 'm2']);
+  expect(text()).toContain('composer');
 });
 
 test('an empty chat has the large start until the first message', async () => {

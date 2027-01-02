@@ -8,6 +8,7 @@ import {
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -124,7 +125,9 @@ const MessageList = ({
     scrollStateRef.current.contentHeight = contentHeight;
 
     if (distanceToBottom < 100) {
-      listRef.current?.scrollToEnd({ animated: layoutMeasurement.height > 0 });
+      listRef.current?.scrollToEnd({
+        animated: Platform.OS !== 'web' || layoutMeasurement.height > 0,
+      });
     }
   }, []);
 

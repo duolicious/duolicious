@@ -11,6 +11,7 @@ const { act, create } = require('react-test-renderer');
 const mockChat: {
   hasInboxPanel: boolean
   prospect: Promise<void> | undefined
+  draft: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
   sending: Record<string, Promise<void>>
@@ -20,6 +21,7 @@ const mockChat: {
 } = {
   hasInboxPanel: true,
   prospect: undefined,
+  draft: undefined,
   history: {},
   unsent: [],
   sending: {},
@@ -80,7 +82,11 @@ jest.mock('../../api/api', () => ({
   japi: async () => ({ ok: true }),
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
-  getDraftMessage: async () => 'half-typed',
+  getDraftMessage: async () => {
+    await mockChat.draft;
+
+    return 'half-typed';
+  },
   setDraftMessage: jest.fn(async () => undefined),
 }));
 jest.mock('../../kv-storage/session-token', () => ({
@@ -186,9 +192,9 @@ const delayReceipt = (id: string) => {
   };
 };
 
-const delayProspect = () => {
+const delay = (request: 'prospect' | 'draft') => {
   let respond!: () => void;
-  mockChat.prospect = new Promise((resolve) => { respond = resolve; });
+  mockChat[request] = new Promise((resolve) => { respond = resolve; });
   return respond;
 };
 
@@ -207,6 +213,7 @@ const setUpEachTest = () => {
     Object.assign(mockChat, {
       hasInboxPanel: true,
       prospect: undefined,
+      draft: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
       sending: {},
@@ -226,8 +233,8 @@ const setUpEachTest = () => {
 
 export {
   act,
+  delay,
   delayHistory,
-  delayProspect,
   delayReceipt,
   messages,
   mockChat,
