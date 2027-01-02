@@ -64,7 +64,7 @@ test('messages that load above one you sent are scrolled past', async () => {
   await act(async () => respond(['m1', 'm2']));
   await grow(500);
 
-  expect(scrolls()).toEqual([[{ animated: true }]]);
+  expect(scrolls()).toEqual([[{ animated: false }]]);
 
   mockChat.history.kai = ['m1', 'm2', 'm3', 'm9'];
   await reconnect();
@@ -87,7 +87,7 @@ test('messages that load above one you sent are scrolled past in the next chat t
   await act(async () => respond(['m3']));
   await grow(500);
 
-  expect(scrolls()).toEqual([[{ animated: true }]]);
+  expect(scrolls()).toEqual([[{ animated: false }]]);
 });
 
 test('a message you’re sending and missed ones that load above it are scrolled to', async () => {

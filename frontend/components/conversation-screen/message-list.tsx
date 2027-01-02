@@ -115,7 +115,7 @@ const MessageList = ({
     scrollStateRef.current.contentHeight = contentHeight;
 
     if (distanceToBottom < 100) {
-      listRef.current?.scrollToEnd({ animated: true });
+      listRef.current?.scrollToEnd({ animated: layoutMeasurement.height > 0 });
     }
   }, []);
 
