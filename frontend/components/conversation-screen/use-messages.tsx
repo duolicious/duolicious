@@ -28,6 +28,7 @@ import {
   addStored,
   failSending,
   getMessageIds,
+  isSyncDue,
 } from '../../chat/application-layer/loaded-messages';
 import { listen } from '../../events/events';
 
@@ -131,15 +132,25 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     messageIdsRef.current = messageIds;
   }, [messageIds]);
 
-  useEffect(() => {
-    if (!isConnected || !personUuid) return;
+  const sync = useCallback(() => {
+    if (!personUuid) return;
 
     fetchConversationAndNotify(personUuid).then((page) => {
       if (page === 'timeout') return;
 
       update((loaded) => addNewestPage(loaded, page));
     });
-  }, [personUuid, isConnected, update]);
+  }, [personUuid, update]);
+
+  useEffect(() => {
+    if (isConnected) sync();
+  }, [isConnected, sync]);
+
+  const isDue = isConnected && isFocused && isSyncDue(loaded);
+
+  useEffect(() => {
+    if (isDue) sync();
+  }, [isDue, sync]);
 
   useEffect(() => {
     if (!personUuid) return;

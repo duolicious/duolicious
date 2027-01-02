@@ -11,8 +11,11 @@ type Page = {
 type LoadedMessages = {
   stored: Row[]
   unsent: { id: string, hasFailed?: boolean, after?: string }[]
+  syncedUntil?: string
   isAtStart: boolean
 };
+
+const MAX_UNSYNCED = 25;
 
 const NOTHING_LOADED: LoadedMessages = {
   stored: [],
@@ -21,8 +24,7 @@ const NOTHING_LOADED: LoadedMessages = {
 };
 
 const placeFailed = (loaded: LoadedMessages): LoadedMessages => {
-  const newest = _.last(loaded.stored)?.mamId
-    ?? (loaded.isAtStart ? '' : undefined);
+  const newest = _.last(loaded.stored)?.mamId ?? loaded.syncedUntil;
   const failed = _.takeWhile(loaded.unsent, 'hasFailed');
 
   return {
@@ -45,15 +47,15 @@ const addNewestPage = (
   loaded: LoadedMessages,
   { messages, isStart }: Page,
 ): LoadedMessages => {
-  const newest = _.last(messages);
-  const isUpToDate = !!newest &&
-    _.some([...loaded.stored, ...loaded.unsent], { id: newest.id });
+  const start = _.first(messages)?.mamId ?? '';
+  const isContinuous = !isStart && start <= (loaded.syncedUntil ?? '');
 
   return addStored({
     ...loaded,
     stored: loaded.stored.filter(
-      ({ mamId }) => isUpToDate || mamId > (newest?.mamId ?? '')),
-    isAtStart: isStart || isUpToDate && loaded.isAtStart,
+      ({ mamId }) => isContinuous || mamId >= start),
+    syncedUntil: _.last(messages)?.mamId ?? '',
+    isAtStart: isStart || isContinuous && loaded.isAtStart,
   }, messages);
 };
 
@@ -77,6 +79,9 @@ const failSending = (loaded: LoadedMessages, id: string): LoadedMessages =>
       (message) => message.id === id ? { id, hasFailed: true } : message),
   });
 
+const isSyncDue = ({ stored, syncedUntil = '' }: LoadedMessages): boolean =>
+  stored.filter(({ mamId }) => mamId > syncedUntil).length >= MAX_UNSYNCED;
+
 const getMessageIds = (
   { stored, unsent, isAtStart }: LoadedMessages,
 ): string[] | null => {
@@ -97,4 +102,5 @@ export {
   addStored,
   failSending,
   getMessageIds,
+  isSyncDue,
 };

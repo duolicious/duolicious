@@ -55,7 +55,9 @@ const scrolledUp = [newest('def'), older('d', 'abc')];
 
 test.each([
   ['nothing is missing', [newest('def')], 'abcdef'],
+  ['the last few are missing', [newest('fgh')], 'abcdefgh'],
   ['one before a live message is missing', [stored('h'), newest('fgh')], 'abcdefgh'],
+  ['it lacks a live message', [stored('i'), newest('fgh')], 'abcdefghi'],
   ['it’s empty', [whole('')], 'abcdef'],
 ])('a page keeps older messages if %s', (_name, changes, expected) => {
   expect(shown([...scrolledUp, ...changes])).toBe(expected);
@@ -64,6 +66,7 @@ test.each([
 test.each([
   ['all of it is missing', [newest('hij')], 'hij'],
   ['only its first message isn’t missing', [stored('h'), newest('hij')], 'hij'],
+  ['there could be a gap before it', [stored('hij'), newest('hij')], 'hij'],
   ['it’s the whole chat', [whole('fg')], 'fg'],
 ])('a page replaces older messages if %s', (_name, changes, expected) => {
   expect(shown([...scrolledUp, ...changes])).toBe(expected);
@@ -94,6 +97,7 @@ test.each([
   ['has older messages and one that’s stored twice', [newest('aba', 'abc')], false],
   ['has loaded its first page', [newest('def'), older('d', 'abc', true)], true],
   ['loaded whole and then gained messages', [whole('abc'), stored('de'), newest('cde')], true],
+  ['loaded whole and then missed a few', [whole('abc'), newest('cde')], true],
   ['missed a page after it loaded whole', [whole('abc'), newest('efg')], false],
 ])('whether a chat is at its start if it %s', (_name, changes, expected) => {
   expect(load(changes).isAtStart).toBe(expected);

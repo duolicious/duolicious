@@ -1,3 +1,4 @@
+import * as _ from 'lodash';
 import {
   act,
   delayHistory,
@@ -7,6 +8,7 @@ import {
   receive,
   reconnect,
   sendText,
+  setAppState,
   setOnline,
   setUpEachTest,
 } from './test-harness';
@@ -14,7 +16,9 @@ import {
 setUpEachTest();
 
 test.each([
+  ['newer messages', [], ['m2', 'm3'], ['m1', 'm2', 'm3']],
   ['messages before one you have', ['m5'], ['m2', 'm3', 'm4', 'm5'], ['m1', 'm2', 'm3', 'm4', 'm5']],
+  ['messages before one it lacks', ['m4'], ['m2', 'm3'], ['m1', 'm2', 'm3', 'm4']],
   ['no messages', [], [], ['m1', 'm2']],
 ])('reconnecting and finding %s', async (_, received, history, expected) => {
   await open();
@@ -51,4 +55,27 @@ test('a refused message stays where it is when newer ones load', async () => {
   await reconnect();
 
   expect(messages()).toEqual(['m1', 'm2', 'm9', 'm3', 'm4']);
+});
+
+test('messages you sent from another device show after a while', async () => {
+  const received = _.times(25, (i) => `m4${i + 10}`);
+  await open();
+  mockChat.history.kai = ['m2', 'm3', ...received];
+  mockChat.history.kaim2 = ['m1'];
+  await receive(..._.initial(received));
+
+  expect(messages()).toEqual(['m1', 'm2', ..._.initial(received)]);
+
+  await receive(..._.takeRight(received));
+
+  expect(messages()).toEqual(['m1', 'm2', 'm3', ...received]);
+});
+
+test('messages that load while the app is inactive show', async () => {
+  const respond = delayHistory('kai');
+  await open();
+  await setAppState('inactive');
+  await act(async () => respond(['m1', 'm2']));
+
+  expect(messages()).toEqual(['m1', 'm2']);
 });

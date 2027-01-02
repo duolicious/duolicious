@@ -1,4 +1,4 @@
-import { AppState, ScrollView } from 'react-native';
+import { AppState, AppStateStatus, ScrollView } from 'react-native';
 import { notify } from '../../events/events';
 import { setSkipped } from '../../hide-and-block/hide-and-block';
 import { setProspectHint } from '../../navigation/prospect-cache';
@@ -146,6 +146,11 @@ const reconnect = async () => {
   await setOnline(true);
 };
 
+const setAppState = async (state: AppStateStatus) => {
+  await act(async () => jest.mocked(AppState.addEventListener).mock.calls
+    .forEach(([, listener]) => listener(state)));
+};
+
 const receive = async (...ids: string[]) => {
   await act(async () => ids.forEach((id) =>
     mockChat.receive?.({ type: 'chat-text', id, mamId: id })));
@@ -226,6 +231,7 @@ export {
   root,
   scrollToTop,
   sendText,
+  setAppState,
   setOnline,
   setUpEachTest,
   switchTo,
