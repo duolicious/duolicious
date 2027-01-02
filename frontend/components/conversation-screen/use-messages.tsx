@@ -84,7 +84,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   const [wasEmpty, setWasEmpty] = useState(false);
   const { messageIds } = chat;
   const messageIdsRef = useRef(messageIds);
-  const isLoadingOlder = useRef(false);
+  const loadingBefore = useRef<string>(undefined);
   const isFocused = useMarkReadOnFocus(personUuid, _.last(messageIds));
   const hasSentMessage = useHasSentMessage(messageIds);
 
@@ -107,12 +107,12 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
   const update = useCallback((
     change: (messageIds: string[] | null) => string[] | null,
-  ) => {
-    setChat((chat) => ({ ...chat, messageIds: change(chat.messageIds) }));
-  }, []);
+  ) => setChat((chat) => chat.personUuid === personUuid
+    ? { personUuid, messageIds: change(chat.messageIds) }
+    : chat), [personUuid]);
 
   const add = useCallback((messageId: string) =>
-    update((messageIds) => [...(messageIds ?? []), messageId]), []);
+    update((messageIds) => [...(messageIds ?? []), messageId]), [update]);
 
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
@@ -125,7 +125,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     add(id);
 
     return status;
-  }, [personUuid]);
+  }, [personUuid, add]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -154,7 +154,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
           ? fetchedMessageIds
           : messageIds);
     });
-  }, [personUuid, isConnected]);
+  }, [personUuid, isConnected, update]);
 
   useEffect(() => {
     if (!personUuid) return;
@@ -166,7 +166,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       personUuid,
       isFocused,
     );
-  }, [personUuid, isFocused]);
+  }, [personUuid, isFocused, add]);
 
   useLayoutEffect(() => listen<DeletedConversation>(
     EV_CONVERSATION_DELETED,
@@ -176,26 +176,28 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       messageIdsRef.current = [];
       update(() => []);
     },
-  ), [personUuid]);
+  ), [personUuid, update]);
 
   const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
+    const before = firstMamId(messageIds ?? []);
+
     if (
       !personUuid ||
       !messageIds?.length ||
       messageIds[0] === oldestMessageId ||
-      isLoadingOlder.current
+      loadingBefore.current === before
     ) {
       return;
     }
 
-    isLoadingOlder.current = true;
+    loadingBefore.current = before;
 
     const olderMessageIds = await fetchConversationAndNotify(
       personUuid,
-      firstMamId(messageIds),
+      before,
     );
 
-    isLoadingOlder.current = false;
+    loadingBefore.current = undefined;
 
     if (
       olderMessageIds === 'timeout' ||
@@ -211,7 +213,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       : current);
 
     if (!olderMessageIds.length) setOldestMessageId(messageIds[0]);
-  }, [personUuid, messageIds, oldestMessageId]);
+  }, [personUuid, messageIds, oldestMessageId, update]);
 
   return {
     messageIds,
