@@ -6,6 +6,7 @@ import {
   mockChat,
   navigation,
   open,
+  receive,
   reconnect,
   root,
   scrollToTop,
@@ -134,10 +135,23 @@ describe('deleting a conversation that’s open', () => {
     await sendText('m9');
 
     await act(() => deleteConversation('kai'));
+    await act(() => deleteConversation('ali'));
     mockChat.history.kai = history;
     await act(async () => respond());
 
     expect(messages()).toEqual(history);
+  });
+
+  test('doesn’t delay receipts in other chats', async () => {
+    const respond = delayReceipt('m5');
+    await open();
+    await sendText('m5');
+
+    await act(() => deleteConversation('ali'));
+    await act(async () => respond());
+    await receive('m9');
+
+    expect(messages()).toEqual(['m1', 'm2', 'm5', 'm9']);
   });
 
   test('drops pages that were still loading', async () => {

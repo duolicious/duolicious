@@ -29,7 +29,7 @@ import {
   failSending,
   getMessageIds,
 } from '../../chat/application-layer/loaded-messages';
-import { lastEvent, listen } from '../../events/events';
+import { listen } from '../../events/events';
 
 const mamIdOf = (messageId: string): string | undefined => {
   const message = getMessage(messageId)?.message;
@@ -113,7 +113,11 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   ) => {
     if (!personUuid) return;
 
-    const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
+    let isDeleted = false;
+    const unlisten = listen<DeletedConversation>(
+      EV_CONVERSATION_DELETED,
+      (deleted) => { isDeleted ||= deleted?.personUuid === personUuid; },
+    );
     const { id, status } = sendMessageAndNotify(personUuid, content, config);
 
     update((loaded) => addSending(loaded, id));
@@ -121,7 +125,9 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     status.then(() => {
       const mamId = mamIdOf(id);
 
-      if (mamId && lastEvent(EV_CONVERSATION_DELETED) !== lastDeleted) {
+      unlisten();
+
+      if (mamId && isDeleted) {
         loadNewest();
         return;
       }
