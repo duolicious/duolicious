@@ -24,7 +24,7 @@ import { Prospect } from './use-prospect';
 const useScrollState = () => useRef({
   hasFinishedFirstLoad: false,
   offset: 0,
-  layoutMeasurement: { height: Infinity },
+  layoutMeasurement: { height: 0 },
   contentHeight: 0,
 });
 
@@ -57,23 +57,35 @@ const MessageList = ({
 }) => {
   const { name, photoUuid } = prospect;
   const hasMessages = messageIds.length > 0;
-  const lastMessageId = _.last(messageIds);
 
-  const openedAtMessageId = useRef(lastMessageId);
+  const shownMessageIds = useRef(messageIds);
 
   useLayoutEffect(() => {
     listRef.current?.scrollToEnd({ animated: false });
   }, []);
 
+  useLayoutEffect(() => {
+    const hasScrolled = scrollStateRef.current.layoutMeasurement.height > 0;
+
+    if (!hasScrolled) scrollStateRef.current.contentHeight = 0;
+  }, [messageIds.length]);
+
   // Scroll to end when a new message is added
   useEffect(() => {
-    if (lastMessageId === openedAtMessageId.current) return;
+    const lastSentId = _.findLast(
+      messageIds, (id) => getMessage(id)?.status === 'sent');
+    const newestIds = _.compact([lastSentId, _.last(messageIds)]);
+    const hasNew = _.difference(newestIds, shownMessageIds.current).length > 0;
+
+    shownMessageIds.current = messageIds;
+
+    if (!hasNew) return;
 
     (async () => {
       await delay(500);
       listRef.current?.scrollToEnd({ animated: true });
     })();
-  }, [lastMessageId]);
+  }, [messageIds]);
 
   const onScroll = useCallback((
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
@@ -137,7 +149,7 @@ const MessageList = ({
               name={name}
               avatarUuid={photoUuid}
               isLastMessage={i === messageIds.length - 1}
-              doRiseIn={wasEmpty && i === 0}
+              doRiseIn={wasEmpty && messageIds.length === 1}
             />
           </Fragment>
         );

@@ -844,7 +844,7 @@ const onReceiveMessage = (
         from: from as string,
         to: to as string,
         id: id as string,
-        mamId: mamId as string,
+        mamId,
       };
 
       if (type === 'chat' && audioUuid) {

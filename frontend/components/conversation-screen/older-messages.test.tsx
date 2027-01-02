@@ -13,6 +13,7 @@ import {
 setUpEachTest();
 
 test('older messages load after the previous chat ran out of them', async () => {
+  mockChat.history.kaim1 = [];
   await open();
   await scrollToTop();
 
@@ -24,6 +25,7 @@ test('older messages load after the previous chat ran out of them', async () => 
 });
 
 test('older messages load when the next chat is scrolled straight to its top', async () => {
+  mockChat.history.kaim1 = [];
   await open();
   await scrollToTop();
 

@@ -1,6 +1,7 @@
 import {
   act,
   delayHistory,
+  delayReceipt,
   messages,
   mockChat,
   navigation,
@@ -122,6 +123,23 @@ describe('deleting a conversation that’s open', () => {
     expect(messages()).toEqual(['m2']);
   });
 
+  test.each([
+    ['drops', 'before', []],
+    ['keeps', 'after', ['m9']],
+  ])('%s a message that was stored %s it, whose receipt comes later', async (
+    _, __, history,
+  ) => {
+    const respond = delayReceipt('m9');
+    await open();
+    await sendText('m9');
+
+    await act(() => deleteConversation('kai'));
+    mockChat.history.kai = history;
+    await act(async () => respond());
+
+    expect(messages()).toEqual(history);
+  });
+
   test('drops pages that were still loading', async () => {
     const respond = delayHistory('kaim1');
     await open();
@@ -134,6 +152,7 @@ describe('deleting a conversation that’s open', () => {
   });
 
   test('doesn’t stop the next chat from loading older messages', async () => {
+    mockChat.history.kaim1 = [];
     await open();
     await scrollToTop();
     await act(() => deleteConversation('kai'));
@@ -147,19 +166,19 @@ describe('deleting a conversation that’s open', () => {
   });
 
   test.each([
-    ['an empty chat that’s in the inbox', true, [], { kai: {} }],
-    ['a chat that isn’t in the inbox', true, ['m1'], {}],
-    ['a chat whose only message was refused', false, [], {}],
+    ['an empty chat that’s in the inbox', true, [], [], { kai: {} }],
+    ['a chat that isn’t in the inbox', true, ['m1'], [], {}],
+    ['a chat whose only message was refused', false, [], ['m9'], {}],
   ])('for %s, is offered: %s', async (
-    _, isOffered, messageIds, conversationsMap,
+    _, isOffered, messageIds, unsent, conversationsMap,
   ) => {
     mockChat.history.kai = messageIds;
-    mockChat.unsent = ['m9'];
+    mockChat.unsent = unsent;
     const none = { conversationsMap: {} };
     notify('inbox', { chats: { conversationsMap }, intros: none, archive: none });
 
     await open();
-    await sendText('m9');
+    await Promise.all(unsent.map(sendText));
     await act(async () => setSkipped('kai', { isSkipped: true }));
 
     expect(text().includes('"Delete"')).toBe(isOffered);

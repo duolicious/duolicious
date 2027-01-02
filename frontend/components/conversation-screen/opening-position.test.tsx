@@ -2,9 +2,14 @@ import { ScrollView } from 'react-native';
 import {
   act,
   delayHistory,
+  delayReceipt,
+  messages,
+  mockChat,
   open,
   receive,
+  reconnect,
   root,
+  scrollToTop,
   sendText,
   setUpEachTest,
   switchTo,
@@ -60,6 +65,78 @@ test('messages that load above one you sent are scrolled past', async () => {
   await grow(500);
 
   expect(scrolls()).toEqual([[{ animated: true }]]);
+
+  mockChat.history.kai = ['m1', 'm2', 'm3', 'm9'];
+  await reconnect();
+  await grow(900);
+
+  expect(scrolls()).toHaveLength(2);
+});
+
+test('messages that load above one you sent are scrolled past in the next chat too', async () => {
+  const layoutMeasurement = { height: 100 };
+  const respond = delayHistory('ali');
+  await open();
+  await grow(500);
+  await scrollTo(0, 500, layoutMeasurement);
+  await switchTo('ali');
+  layoutMeasurement.height = 0;
+  await sendText('m9');
+  await grow(100);
+  scrolls().length = 0;
+  await act(async () => respond(['m3']));
+  await grow(500);
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+});
+
+test('a message you’re sending and missed ones that load above it are scrolled to', async () => {
+  delayReceipt('m9');
+  await open();
+  scrolls().length = 0;
+  await sendText('m9');
+  await wait();
+
+  expect(scrolls()).toEqual([[{ animated: true }]]);
+
+  mockChat.history.kai = ['m2', 'm3'];
+  await reconnect();
+  await wait();
+
+  expect(scrolls()).toEqual([[{ animated: true }], [{ animated: true }]]);
+});
+
+test('messages that move or load above the ones you have aren’t scrolled to', async () => {
+  const respond = delayReceipt('m5');
+  mockChat.history.kaim1 = ['m0'];
+  await open();
+  await sendText('m5');
+  await receive('m9');
+  await grow(500);
+  await wait();
+  scrolls().length = 0;
+  await act(async () => respond());
+  await scrollToTop();
+  await grow(900);
+  await wait();
+
+  expect(messages()).toEqual(['m0', 'm1', 'm2', 'm5', 'm9']);
+  expect(scrolls()).toEqual([]);
+});
+
+test.each([
+  ['a short chat', ['m1', 'm2']],
+  ['an empty chat', []],
+])('%s that fits on the screen stays put when its height changes', async (
+  _, history,
+) => {
+  mockChat.history.kai = history;
+  await open();
+  await grow(500);
+  scrolls().length = 0;
+  await grow(520);
+
+  expect(scrolls()).toEqual([]);
 });
 
 test('a message that grows is followed only from the bottom', async () => {

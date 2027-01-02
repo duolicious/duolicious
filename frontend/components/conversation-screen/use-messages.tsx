@@ -29,7 +29,7 @@ import {
   failSending,
   getMessageIds,
 } from '../../chat/application-layer/loaded-messages';
-import { listen } from '../../events/events';
+import { lastEvent, listen } from '../../events/events';
 
 const mamIdOf = (messageId: string): string | undefined => {
   const message = getMessage(messageId)?.message;
@@ -97,12 +97,23 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     ? { personUuid, loaded: change(chat.loaded) }
     : chat), [personUuid]);
 
+  const loadNewest = useCallback(() => {
+    if (!personUuid) return;
+
+    fetchConversationAndNotify(personUuid).then((page) => {
+      if (page === 'timeout') return;
+
+      update((loaded) => addNewestPage(loaded, page));
+    });
+  }, [personUuid, update]);
+
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
     config?: Parameters<typeof sendMessageAndNotify>[2],
   ) => {
     if (!personUuid) return;
 
+    const lastDeleted = lastEvent(EV_CONVERSATION_DELETED);
     const { id, status } = sendMessageAndNotify(personUuid, content, config);
 
     update((loaded) => addSending(loaded, id));
@@ -110,13 +121,18 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     status.then(() => {
       const mamId = mamIdOf(id);
 
+      if (mamId && lastEvent(EV_CONVERSATION_DELETED) !== lastDeleted) {
+        loadNewest();
+        return;
+      }
+
       update((loaded) => mamId
         ? addStored(loaded, [{ id, mamId }])
         : failSending(loaded, id));
     });
 
     return status;
-  }, [personUuid, update]);
+  }, [personUuid, update, loadNewest]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -132,14 +148,8 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   }, [messageIds]);
 
   useEffect(() => {
-    if (!isConnected || !personUuid) return;
-
-    fetchConversationAndNotify(personUuid).then((page) => {
-      if (page === 'timeout') return;
-
-      update((loaded) => addNewestPage(loaded, page));
-    });
-  }, [personUuid, isConnected, update]);
+    if (isConnected) loadNewest();
+  }, [isConnected, loadNewest]);
 
   useEffect(() => {
     if (!personUuid) return;
@@ -167,11 +177,10 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   ), [personUuid, update]);
 
   const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
-    const before = loaded.stored[0]?.mamId;
+    const before = loaded.stored[0]?.mamId ?? '';
 
     if (
       !personUuid ||
-      !before ||
       loaded.isAtStart ||
       loadingBefore.current === before
     ) {
@@ -184,13 +193,13 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     loadingBefore.current = undefined;
 
-    if (page === 'timeout' || messageIdsRef.current?.[0] !== messageIds?.[0]) {
-      return;
-    }
+    if (page === 'timeout') return;
 
-    onBeforeAdding();
+    if (messageIdsRef.current?.[0] === messageIds?.[0]) onBeforeAdding();
 
-    update((loaded) => addOlderPage(loaded, page, before));
+    update((loaded) => before
+      ? addOlderPage(loaded, page, before)
+      : addNewestPage(loaded, page));
   }, [personUuid, loaded, messageIds, update]);
 
   return {

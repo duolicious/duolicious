@@ -1,12 +1,15 @@
+import * as _ from 'lodash';
 import {
   act,
   delayProspect,
+  delayReceipt,
   messages,
   mockChat,
   open,
   receive,
   root,
   scrollToTop,
+  sendText,
   setUpEachTest,
   text,
 } from './test-harness';
@@ -19,6 +22,9 @@ const hasSmallStart = () => /You and Kai.*80% match/.test(text());
 const hasLargeStart = () => text().includes('This is the start');
 
 const hasSpinner = () => root().findAllByType(LogoActivityIndicator).length > 0;
+
+const risingMessages = () =>
+  _.map(root().findAllByProps({ doRiseIn: true }), 'props.messageId');
 
 test('an empty chat has a spinner until its start loads', async () => {
   mockChat.history.kai = [];
@@ -56,6 +62,20 @@ test('an empty chat has the large start until the first message', async () => {
   expect([hasLargeStart(), hasSmallStart()]).toEqual([false, true]);
 });
 
+test('only the first message of an empty chat rises in', async () => {
+  mockChat.history.kai = [];
+  delayReceipt('m5');
+  await open();
+  await sendText('m5');
+
+  expect(risingMessages()).toEqual(['m5']);
+
+  await receive('m3');
+
+  expect(messages()).toEqual(['m3', 'm5']);
+  expect(risingMessages()).toEqual([]);
+});
+
 test('a short chat has the small start above its messages', async () => {
   await open();
 
@@ -63,13 +83,15 @@ test('a short chat has the small start above its messages', async () => {
 });
 
 test('a long chat has no start until its oldest message loads', async () => {
-  mockChat.history.kaim1 = ['m0'];
+  mockChat.history = { kai: ['m4', 'm5'], kaim4: ['m2', 'm3'], kaim2: ['m1'] };
   await open();
+  await scrollToTop();
 
+  expect(messages()).toEqual(['m2', 'm3', 'm4', 'm5']);
   expect(hasSmallStart()).toBe(false);
 
   await scrollToTop();
 
-  expect(messages()).toEqual(['m0', 'm1', 'm2']);
+  expect(messages()).toEqual(['m1', 'm2', 'm3', 'm4', 'm5']);
   expect(hasSmallStart()).toBe(true);
 });

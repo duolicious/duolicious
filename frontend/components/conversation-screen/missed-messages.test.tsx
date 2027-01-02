@@ -1,6 +1,7 @@
 import {
   act,
   delayHistory,
+  delayReceipt,
   messages,
   mockChat,
   open,
@@ -30,7 +31,7 @@ test.each([
   ['opening a chat', () => setOnline(false).then(open), ['m1', 'm2', 'm8', 'm9']],
   ['missing a page of messages', () => open().then(() => setOnline(false)), ['m6', 'm7', 'm8', 'm9']],
 ])('messages you send before the page loads stay after %s', async (_, start, expected) => {
-  mockChat.sending = ['m9'];
+  delayReceipt('m9');
   await start();
   await sendText('m9');
   const respond = delayHistory('kai');

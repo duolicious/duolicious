@@ -13,7 +13,7 @@ const mockChat: {
   prospect: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
-  sending: string[]
+  sending: Record<string, Promise<void>>
   receive: ((
     message: { type: string, id: string, mamId: string },
   ) => void) | undefined
@@ -22,20 +22,23 @@ const mockChat: {
   prospect: undefined,
   history: {},
   unsent: [],
-  sending: [],
+  sending: {},
   receive: undefined,
 };
 
 jest.mock('../../chat/websocket-layer', () => ({}));
 jest.mock('../../chat/application-layer/hooks/message', () => {
-  const getStatus = (id: string) =>
-    mockChat.unsent.includes(id) ? 'not unique' : 'sent';
+  const getStatus = (id: string) => {
+    if (id in mockChat.sending) return 'sending';
+
+    return mockChat.unsent.includes(id) ? 'not unique' : 'sent';
+  };
 
   const getMessage = (id: string) => id ? {
     status: getStatus(id),
     message: {
       type: 'chat-text',
-      mamId: mockChat.unsent.includes(id) ? undefined : id,
+      mamId: getStatus(id) === 'sent' ? id : undefined,
     },
   } : null;
 
@@ -55,9 +58,8 @@ jest.mock('../../chat/application-layer/hooks/message', () => {
     },
     sendMessageAndNotify: (_: string, { text }: { text: string }) => ({
       id: text,
-      status: mockChat.sending.includes(text)
-        ? new Promise(() => undefined)
-        : Promise.resolve(getStatus(text)),
+      status: Promise.resolve(mockChat.sending[text])
+        .then(() => getStatus(text)),
     }),
   };
 });
@@ -175,6 +177,15 @@ const delayHistory = (key: string) => {
   return respond;
 };
 
+const delayReceipt = (id: string) => {
+  let respond!: () => void;
+  mockChat.sending[id] = new Promise((resolve) => { respond = resolve; });
+  return () => {
+    delete mockChat.sending[id];
+    respond();
+  };
+};
+
 const delayProspect = () => {
   let respond!: () => void;
   mockChat.prospect = new Promise((resolve) => { respond = resolve; });
@@ -185,7 +196,7 @@ const root = () => renderer.root;
 
 const text = () => JSON.stringify(renderer.toJSON());
 
-const messages = () => text().match(/\bm\d+\b/g) ?? [];
+const messages = () => text().match(/\bm\d\b/g) ?? [];
 
 const setUpEachTest = () => {
   beforeEach(() => {
@@ -198,7 +209,7 @@ const setUpEachTest = () => {
       prospect: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
-      sending: [],
+      sending: {},
     });
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
@@ -217,6 +228,7 @@ export {
   act,
   delayHistory,
   delayProspect,
+  delayReceipt,
   messages,
   mockChat,
   navigation,

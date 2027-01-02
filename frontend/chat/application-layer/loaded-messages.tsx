@@ -10,7 +10,7 @@ type Page = {
 
 type LoadedMessages = {
   stored: Row[]
-  unsent: { id: string, hasFailed?: boolean, after?: string }[]
+  unsent: { id: string, hasFailed?: boolean, idsAbove?: string[] }[]
   isAtStart: boolean
 };
 
@@ -21,15 +21,19 @@ const NOTHING_LOADED: LoadedMessages = {
 };
 
 const placeFailed = (loaded: LoadedMessages): LoadedMessages => {
-  const newest = _.last(loaded.stored)?.mamId
-    ?? (loaded.isAtStart ? '' : undefined);
-  const failed = _.takeWhile(loaded.unsent, 'hasFailed');
+  const messageIds = getMessageIds(loaded) ?? [];
 
   return {
     ...loaded,
-    unsent: loaded.unsent.map((message, i) => i < failed.length
-      ? { ...message, after: message.after ?? newest }
-      : message),
+    unsent: loaded.unsent.map((message) => {
+      if (!message.hasFailed || message.idsAbove) return message;
+
+      const idsAbove = _.takeWhile(messageIds, (id) => id !== message.id);
+
+      return idsAbove.length || loaded.isAtStart
+        ? { ...message, idsAbove }
+        : message;
+    }),
   };
 };
 
@@ -80,12 +84,18 @@ const failSending = (loaded: LoadedMessages, id: string): LoadedMessages =>
 const getMessageIds = (
   { stored, unsent, isAtStart }: LoadedMessages,
 ): string[] | null => {
-  const messages = _.sortBy(
-    [...stored, ...unsent],
-    (message) => 'mamId' in message ? message.mamId : message.after,
-  );
+  const messageIds = unsent.reduce((ids, { id, idsAbove }) => {
+    if (!idsAbove) return [...ids, id];
 
-  return messages.length || isAtStart ? _.uniq(_.map(messages, 'id')) : null;
+    const index = _.findLastIndex(
+      ids, (otherId) => idsAbove.includes(otherId)) + 1;
+
+    return index || isAtStart
+      ? [...ids.slice(0, index), id, ...ids.slice(index)]
+      : ids;
+  }, _.uniq(_.map(stored, 'id')));
+
+  return messageIds.length || isAtStart ? messageIds : null;
 };
 
 export {

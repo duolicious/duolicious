@@ -2,6 +2,7 @@ import {
   act,
   delayHistory,
   delayProspect,
+  delayReceipt,
   messages,
   mockChat,
   navigation,
@@ -48,6 +49,17 @@ test('a message that arrives as you switch chats doesn’t show up in the next c
   await switchTo('ali');
 
   expect(messages()).toEqual(['m3']);
+});
+
+test('the next chat starts from nothing', async () => {
+  delayReceipt('m9');
+  await open();
+  await sendText('m9');
+  delayHistory('ali');
+  await switchTo('ali');
+
+  expect(messages()).toEqual([]);
+  expect(text()).not.toContain('This is the start');
 });
 
 test('messages you send after switching chats show', async () => {
