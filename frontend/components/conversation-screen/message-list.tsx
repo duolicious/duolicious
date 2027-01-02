@@ -2,7 +2,6 @@ import {
   Fragment,
   RefObject,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
 } from 'react';
@@ -59,6 +58,7 @@ const MessageList = ({
   const hasMessages = messageIds.length > 0;
 
   const shownMessageIds = useRef(messageIds);
+  const isFollowing = useRef(true);
 
   useLayoutEffect(() => {
     listRef.current?.scrollToEnd({ animated: false });
@@ -71,18 +71,24 @@ const MessageList = ({
   }, [messageIds.length]);
 
   // Scroll to end when a new message is added
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const shown = shownMessageIds.current;
     const lastSentId = _.findLast(
       messageIds, (id) => getMessage(id)?.status === 'sent');
     const newestIds = _.compact([lastSentId, _.last(messageIds)]);
-    const hasNew = _.difference(newestIds, shownMessageIds.current).length > 0;
+    const hasNew = _.difference(newestIds, shown).length > 0;
+    const hasMoved = !_.isEqual(
+      _.intersection(shown, messageIds), _.intersection(messageIds, shown));
 
     shownMessageIds.current = messageIds;
 
-    if (!hasNew) return;
+    if (!hasNew && !(hasMoved && isFollowing.current)) return;
+
+    if (!hasNew) listRef.current?.scrollToEnd({ animated: false });
 
     (async () => {
       await delay(500);
+      isFollowing.current = true;
       listRef.current?.scrollToEnd({ animated: true });
     })();
   }, [messageIds]);
@@ -90,6 +96,9 @@ const MessageList = ({
   const onScroll = useCallback((
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
+    isFollowing.current = !isAwayFromBottom(nativeEvent) ||
+      isFollowing.current &&
+      nativeEvent.contentOffset.y >= scrollStateRef.current.offset;
     scrollStateRef.current.offset = nativeEvent.contentOffset.y;
     scrollStateRef.current.layoutMeasurement = nativeEvent.layoutMeasurement;
 

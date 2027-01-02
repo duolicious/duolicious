@@ -106,7 +106,31 @@ test('a message you’re sending and missed ones that load above it are scrolled
   expect(scrolls()).toEqual([[{ animated: true }], [{ animated: true }]]);
 });
 
-test('messages that move or load above the ones you have aren’t scrolled to', async () => {
+test.each([
+  ['at the end', 400],
+  ['on the way to the end', 10],
+])('a receipt that moves your message up keeps you %s', async (_, y) => {
+  const respond = delayReceipt('m5');
+  await open();
+  await sendText('m5');
+  await receive('m9');
+  await grow(500);
+  await scrollTo(400, 500);
+  await scrollTo(5, 500);
+  await wait();
+  await scrollTo(y, 500);
+  scrolls().length = 0;
+  await act(async () => respond());
+
+  expect(messages()).toEqual(['m1', 'm2', 'm5', 'm9']);
+  expect(scrolls()).toEqual([[{ animated: false }]]);
+
+  await wait();
+
+  expect(scrolls()).toEqual([[{ animated: false }], [{ animated: true }]]);
+});
+
+test('messages that move or load above don’t scroll you if you scrolled up', async () => {
   const respond = delayReceipt('m5');
   mockChat.history.kaim1 = ['m0'];
   await open();
@@ -114,6 +138,9 @@ test('messages that move or load above the ones you have aren’t scrolled to', 
   await receive('m9');
   await grow(500);
   await wait();
+  await scrollTo(400, 500);
+  await scrollTo(100, 500);
+  await scrollTo(150, 500);
   scrolls().length = 0;
   await act(async () => respond());
   await scrollToTop();
