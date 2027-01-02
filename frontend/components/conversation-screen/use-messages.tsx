@@ -16,38 +16,26 @@ import {
 import {
   fetchConversationAndNotify,
   getMessage,
-  messageEventKey,
   onReceiveMessageAndNotify,
   sendMessageAndNotify,
 } from '../../chat/application-layer/hooks/message';
 import {
   LoadedMessages,
   NOTHING_LOADED,
-  addMessage,
   addNewestPage,
   addOlderPage,
-  isAtStart,
+  addSending,
+  addStored,
+  failSending,
+  getMessageIds,
 } from '../../chat/application-layer/loaded-messages';
-import { listen, useDerivedEvent } from '../../events/events';
+import { listen } from '../../events/events';
 
-const firstMamId = (messageIds: string[]): string => {
-  for (const id of messageIds) {
-    const message = getMessage(id)?.message;
+const mamIdOf = (messageId: string): string | undefined => {
+  const message = getMessage(messageId)?.message;
 
-    if (message && message.type !== 'typing' && message.mamId) {
-      return message.mamId;
-    }
-  }
-
-  return '';
+  return message && message.type !== 'typing' ? message.mamId : undefined;
 };
-
-const useHasSentMessage = (messageIds: string[] | null): boolean =>
-  useDerivedEvent(
-    messageEventKey(_.last(messageIds) ?? ''),
-    () => (messageIds ?? []).some((id) => getMessage(id)?.status === 'sent'),
-    [messageIds],
-  );
 
 const useMarkReadOnFocus = (
   personUuid: string | undefined,
@@ -86,18 +74,16 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   const [chat, setChat] = useState({ personUuid, loaded: NOTHING_LOADED });
   const [wasEmpty, setWasEmpty] = useState(false);
   const { loaded } = chat;
-  const { messageIds } = loaded;
+  const messageIds = useMemo(() => getMessageIds(loaded), [loaded]);
   const messageIdsRef = useRef(messageIds);
   const loadingBefore = useRef<string>(undefined);
   const isFocused = useMarkReadOnFocus(personUuid, _.last(messageIds));
-  const hasSentMessage = useHasSentMessage(messageIds);
 
   // If the user navigates to the conversation screen via a deep link, but the
   // conversation screen was already open on a conversation with a different
   // person, then the screen should be cleared.
   if (chat.personUuid !== personUuid) {
-    setChat(({ loaded }) =>
-      ({ personUuid, loaded: { ...loaded, messageIds: null } }));
+    setChat({ personUuid, loaded: NOTHING_LOADED });
     setWasEmpty(false);
   }
 
@@ -111,18 +97,48 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
     ? { personUuid, loaded: change(chat.loaded) }
     : chat), [personUuid]);
 
+  const loadNewest = useCallback(() => {
+    if (!personUuid) return;
+
+    fetchConversationAndNotify(personUuid).then((page) => {
+      if (page === 'timeout') return;
+
+      update((loaded) => addNewestPage(loaded, page));
+    });
+  }, [personUuid, update]);
+
   const send = useCallback((
     content: Parameters<typeof sendMessageAndNotify>[1],
     config?: Parameters<typeof sendMessageAndNotify>[2],
   ) => {
     if (!personUuid) return;
 
+    let isDeleted = false;
+    const unlisten = listen<DeletedConversation>(
+      EV_CONVERSATION_DELETED,
+      (deleted) => { isDeleted ||= deleted?.personUuid === personUuid; },
+    );
     const { id, status } = sendMessageAndNotify(personUuid, content, config);
 
-    update((loaded) => addMessage(loaded, id));
+    update((loaded) => addSending(loaded, id));
+
+    status.then(() => {
+      const mamId = mamIdOf(id);
+
+      unlisten();
+
+      if (mamId && isDeleted) {
+        loadNewest();
+        return;
+      }
+
+      update((loaded) => mamId
+        ? addStored(loaded, [{ id, mamId }])
+        : failSending(loaded, id));
+    });
 
     return status;
-  }, [personUuid, update]);
+  }, [personUuid, update, loadNewest]);
 
   const sendTyping = useMemo(
     () => _.debounce(
@@ -138,14 +154,8 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
   }, [messageIds]);
 
   useEffect(() => {
-    if (!isConnected || !personUuid) return;
-
-    fetchConversationAndNotify(personUuid).then((page) => {
-      if (page === 'timeout') return;
-
-      update((loaded) => addNewestPage(loaded, page));
-    });
-  }, [personUuid, isConnected, update]);
+    if (isConnected) loadNewest();
+  }, [isConnected, loadNewest]);
 
   useEffect(() => {
     if (!personUuid) return;
@@ -154,7 +164,7 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       (message) => {
         if (message.type === 'typing') return;
 
-        update((loaded) => addMessage(loaded, message.id));
+        update((loaded) => addStored(loaded, [message]));
       },
       personUuid,
       isFocused,
@@ -167,17 +177,17 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
       if (!deleted || deleted.personUuid !== personUuid) return;
 
       messageIdsRef.current = [];
-      update((loaded) => ({ ...loaded, messageIds: [] }));
+      update(() =>
+        addNewestPage(NOTHING_LOADED, { messages: [], isStart: true }));
     },
   ), [personUuid, update]);
 
   const loadOlder = useCallback(async (onBeforeAdding: () => void) => {
-    const before = firstMamId(messageIds ?? []);
+    const before = loaded.stored[0]?.mamId ?? '';
 
     if (
       !personUuid ||
-      !messageIds?.length ||
-      messageIds[0] === loaded.oldestMessageId ||
+      loaded.isAtStart ||
       loadingBefore.current === before
     ) {
       return;
@@ -189,24 +199,21 @@ const useMessages = (personUuid: string | undefined, isConnected: boolean) => {
 
     loadingBefore.current = undefined;
 
-    if (
-      page === 'timeout' ||
-      messageIdsRef.current?.[0] !== messageIds[0]
-    ) {
-      return;
-    }
+    if (page === 'timeout') return;
 
-    onBeforeAdding();
+    if (messageIdsRef.current?.[0] === messageIds?.[0]) onBeforeAdding();
 
-    update((loaded) => addOlderPage(loaded, page, messageIds[0]));
+    update((loaded) => before
+      ? addOlderPage(loaded, page, before)
+      : addNewestPage(loaded, page));
   }, [personUuid, loaded, messageIds, update]);
 
   return {
     messageIds,
     messageIdsRef,
-    hasSentMessage,
+    hasSentMessage: loaded.stored.length > 0,
     wasEmpty,
-    isAtStart: isAtStart(loaded),
+    isAtStart: loaded.isAtStart,
     send,
     sendTyping,
     loadOlder,

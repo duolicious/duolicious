@@ -1,7 +1,8 @@
 import {
   act,
+  delay,
   delayHistory,
-  delayProspect,
+  delayReceipt,
   messages,
   mockChat,
   navigation,
@@ -44,10 +45,21 @@ test('the first page of messages doesn’t show up in the next chat', async () =
 test('a message that arrives as you switch chats doesn’t show up in the next chat', async () => {
   await open();
   navigation.setOptions.mockImplementationOnce(() =>
-    mockChat.receive?.({ type: 'chat-text', id: 'm9' }));
+    mockChat.receive?.({ type: 'chat-text', id: 'm9', mamId: 'm9' }));
   await switchTo('ali');
 
   expect(messages()).toEqual(['m3']);
+});
+
+test('the next chat starts from nothing', async () => {
+  delayReceipt('m9');
+  await open();
+  await sendText('m9');
+  delayHistory('ali');
+  await switchTo('ali');
+
+  expect(messages()).toEqual([]);
+  expect(text()).not.toContain('This is the start');
 });
 
 test('messages you send after switching chats show', async () => {
@@ -64,7 +76,7 @@ test('skipping someone doesn’t close the next chat', async () => {
   await refreshInbox();
   await act(async () => setSkipped('kai', { isSkipped: true }));
 
-  delayProspect();
+  delay('prospect');
   await switchTo('ali');
 
   expect(text()).toContain('composer');
@@ -75,7 +87,7 @@ test('a skip that lands as another chat is opened doesn’t close that one', asy
   setSkipped('ali', { isSkipped: true });
   await act(async () => setSkipped('kai', { networkState: 'posting' }));
 
-  delayProspect();
+  delay('prospect');
   await act(async () => {
     setSkipped('kai', { isSkipped: true, networkState: 'settled' });
     await switchTo('ali');

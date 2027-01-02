@@ -1,13 +1,16 @@
 import {
   act,
   delayHistory,
+  delayReceipt,
   messages,
   mockChat,
   navigation,
   open,
+  receive,
   reconnect,
   root,
   scrollToTop,
+  sendText,
   setUpEachTest,
   switchTo,
   text,
@@ -121,9 +124,39 @@ describe('deleting a conversation that’s open', () => {
     expect(messages()).toEqual(['m2']);
   });
 
-  test('drops pages that were still loading', async () => {
+  test.each([
+    ['drops', 'before', []],
+    ['keeps', 'after', ['m9']],
+  ])('%s a message that was stored %s it, whose receipt comes later', async (
+    _, __, history,
+  ) => {
+    const respond = delayReceipt('m9');
     await open();
+    await sendText('m9');
+
+    await act(() => deleteConversation('kai'));
+    await act(() => deleteConversation('ali'));
+    mockChat.history.kai = history;
+    await act(async () => respond());
+
+    expect(messages()).toEqual(history);
+  });
+
+  test('doesn’t delay receipts in other chats', async () => {
+    const respond = delayReceipt('m5');
+    await open();
+    await sendText('m5');
+
+    await act(() => deleteConversation('ali'));
+    await act(async () => respond());
+    await receive('m9');
+
+    expect(messages()).toEqual(['m1', 'm2', 'm5', 'm9']);
+  });
+
+  test('drops pages that were still loading', async () => {
     const respond = delayHistory('kaim1');
+    await open();
     await scrollToTop();
 
     await act(() => deleteConversation('kai'));
@@ -133,6 +166,7 @@ describe('deleting a conversation that’s open', () => {
   });
 
   test('doesn’t stop the next chat from loading older messages', async () => {
+    mockChat.history.kaim1 = [];
     await open();
     await scrollToTop();
     await act(() => deleteConversation('kai'));
@@ -148,17 +182,18 @@ describe('deleting a conversation that’s open', () => {
   test.each([
     ['an empty chat that’s in the inbox', true, [], [], { kai: {} }],
     ['a chat that isn’t in the inbox', true, ['m1'], [], {}],
-    ['a chat whose only message was refused', false, ['m1'], ['m1'], {}],
+    ['a chat whose only message was refused', false, [], ['m9'], {}],
   ])('for %s, is offered: %s', async (
     _, isOffered, messageIds, unsent, conversationsMap,
   ) => {
-    mockChat.isAvailable = false;
     mockChat.history.kai = messageIds;
     mockChat.unsent = unsent;
     const none = { conversationsMap: {} };
     notify('inbox', { chats: { conversationsMap }, intros: none, archive: none });
 
     await open();
+    await Promise.all(unsent.map(sendText));
+    await act(async () => setSkipped('kai', { isSkipped: true }));
 
     expect(text().includes('"Delete"')).toBe(isOffered);
   });

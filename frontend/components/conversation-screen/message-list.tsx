@@ -2,13 +2,13 @@ import {
   Fragment,
   RefObject,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
 } from 'react';
 import {
   NativeScrollEvent,
   NativeSyntheticEvent,
+  Platform,
   ScrollView,
   StyleSheet,
   View,
@@ -57,28 +57,49 @@ const MessageList = ({
 }) => {
   const { name, photoUuid } = prospect;
   const hasMessages = messageIds.length > 0;
-  const uniqueMessageIds = _.uniq(messageIds);
-  const lastMessageId = _.last(messageIds);
 
-  const openedAtMessageId = useRef(lastMessageId);
+  const shownMessageIds = useRef(messageIds);
+  const isFollowing = useRef(true);
 
   useLayoutEffect(() => {
     listRef.current?.scrollToEnd({ animated: false });
   }, []);
 
+  useLayoutEffect(() => {
+    const hasScrolled = scrollStateRef.current.layoutMeasurement.height > 0;
+
+    if (!hasScrolled) scrollStateRef.current.contentHeight = 0;
+  }, [messageIds.length]);
+
   // Scroll to end when a new message is added
-  useEffect(() => {
-    if (lastMessageId === openedAtMessageId.current) return;
+  useLayoutEffect(() => {
+    const shown = shownMessageIds.current;
+    const lastSentId = _.findLast(
+      messageIds, (id) => getMessage(id)?.status === 'sent');
+    const newestIds = _.compact([lastSentId, _.last(messageIds)]);
+    const hasNew = _.difference(newestIds, shown).length > 0;
+    const hasMoved = !_.isEqual(
+      _.intersection(shown, messageIds), _.intersection(messageIds, shown));
+
+    shownMessageIds.current = messageIds;
+
+    if (!hasNew && !(hasMoved && isFollowing.current)) return;
+
+    if (!hasNew) listRef.current?.scrollToEnd({ animated: false });
 
     (async () => {
       await delay(500);
+      isFollowing.current = true;
       listRef.current?.scrollToEnd({ animated: true });
     })();
-  }, [lastMessageId]);
+  }, [messageIds]);
 
   const onScroll = useCallback((
     { nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>,
   ) => {
+    isFollowing.current = !isAwayFromBottom(nativeEvent) ||
+      isFollowing.current &&
+      nativeEvent.contentOffset.y >= scrollStateRef.current.offset;
     scrollStateRef.current.offset = nativeEvent.contentOffset.y;
     scrollStateRef.current.layoutMeasurement = nativeEvent.layoutMeasurement;
 
@@ -104,7 +125,9 @@ const MessageList = ({
     scrollStateRef.current.contentHeight = contentHeight;
 
     if (distanceToBottom < 100) {
-      listRef.current?.scrollToEnd({ animated: true });
+      listRef.current?.scrollToEnd({
+        animated: Platform.OS !== 'web' || layoutMeasurement.height > 0,
+      });
     }
   }, []);
 
@@ -120,8 +143,8 @@ const MessageList = ({
       {isAtStart &&
         <ConversationStart prospect={prospect} hasMessages={hasMessages} />
       }
-      {uniqueMessageIds.map((messageId, i) => {
-        const previousMessage = getMessage(uniqueMessageIds[i - 1])?.message;
+      {messageIds.map((messageId, i) => {
+        const previousMessage = getMessage(messageIds[i - 1])?.message;
         const message = getMessage(messageId)?.message;
 
         return (
@@ -137,8 +160,8 @@ const MessageList = ({
               personUuid={personUuid}
               name={name}
               avatarUuid={photoUuid}
-              isLastMessage={i === uniqueMessageIds.length - 1}
-              doRiseIn={wasEmpty && i === 0}
+              isLastMessage={i === messageIds.length - 1}
+              doRiseIn={wasEmpty && messageIds.length === 1}
             />
           </Fragment>
         );

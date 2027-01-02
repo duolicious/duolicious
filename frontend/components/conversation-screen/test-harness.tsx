@@ -10,41 +10,59 @@ const { act, create } = require('react-test-renderer');
 
 const mockChat: {
   hasInboxPanel: boolean
-  isAvailable: boolean
   prospect: Promise<void> | undefined
+  draft: Promise<void> | undefined
   history: Record<string, string[] | Promise<string[]>>
   unsent: string[]
-  receive: ((message: { type: string, id: string }) => void) | undefined
+  sending: Record<string, Promise<void>>
+  receive: ((
+    message: { type: string, id: string, mamId: string },
+  ) => void) | undefined
 } = {
   hasInboxPanel: true,
-  isAvailable: true,
   prospect: undefined,
+  draft: undefined,
   history: {},
   unsent: [],
+  sending: {},
   receive: undefined,
 };
 
 jest.mock('../../chat/websocket-layer', () => ({}));
 jest.mock('../../chat/application-layer/hooks/message', () => {
+  const getStatus = (id: string) => {
+    if (id in mockChat.sending) return 'sending';
+
+    return mockChat.unsent.includes(id) ? 'not unique' : 'sent';
+  };
+
   const getMessage = (id: string) => id ? {
-    status: mockChat.unsent.includes(id) ? 'not unique' : 'sent',
+    status: getStatus(id),
     message: {
       type: 'chat-text',
-      mamId: mockChat.unsent.includes(id) ? undefined : id,
+      mamId: getStatus(id) === 'sent' ? id : undefined,
     },
   } : null;
 
   return {
     getMessage,
-    messageEventKey: (id: string) => id,
-    fetchConversationAndNotify: async (personUuid: string, beforeId = '') =>
-      (await mockChat.history[personUuid + beforeId]) ?? [],
+    fetchConversationAndNotify: async (personUuid: string, beforeId = '') => {
+      const ids = (await mockChat.history[personUuid + beforeId]) ?? [];
+
+      return {
+        messages: ids.map((id) => ({ id, mamId: id })),
+        isStart: !(personUuid + ids[0] in mockChat.history),
+      };
+    },
     onReceiveMessageAndNotify: (callback: typeof mockChat.receive) => {
       mockChat.receive = callback;
       return () => { mockChat.receive = undefined; };
     },
-    sendMessageAndNotify: (_: string, { text }: { text: string }) =>
-      ({ id: text, status: Promise.resolve('sent') }),
+    sendMessageAndNotify: (_: string, { text }: { text: string }) => ({
+      id: text,
+      status: Promise.resolve(mockChat.sending[text])
+        .then(() => getStatus(text)),
+    }),
   };
 });
 jest.mock('../../api/api', () => ({
@@ -56,7 +74,7 @@ jest.mock('../../api/api', () => ({
       json: {
         person_uuid: endpoint.split('/').pop(),
         name: endpoint.endsWith('/kai') ? 'Kai' : 'Ali',
-        is_available: mockChat.isAvailable,
+        is_available: true,
         match_percentage: 80,
       },
     };
@@ -64,7 +82,11 @@ jest.mock('../../api/api', () => ({
   japi: async () => ({ ok: true }),
 }));
 jest.mock('../../kv-storage/draft-messages', () => ({
-  getDraftMessage: async () => 'half-typed',
+  getDraftMessage: async () => {
+    await mockChat.draft;
+
+    return 'half-typed';
+  },
   setDraftMessage: jest.fn(async () => undefined),
 }));
 jest.mock('../../kv-storage/session-token', () => ({
@@ -123,14 +145,18 @@ const switchTo = async (personUuid: string) => {
     () => renderer.update(chatWith(personUuid))));
 };
 
+const setOnline = async (isOnline: boolean) => {
+  await act(async () => { notify('chat-is-online', isOnline); });
+};
+
 const reconnect = async () => {
-  await act(async () => { notify('chat-is-online', false); });
-  await act(async () => { notify('chat-is-online', true); });
+  await setOnline(false);
+  await setOnline(true);
 };
 
 const receive = async (...ids: string[]) => {
   await act(async () => ids.forEach((id) =>
-    mockChat.receive?.({ type: 'chat-text', id })));
+    mockChat.receive?.({ type: 'chat-text', id, mamId: id })));
 };
 
 const sendText = async (id: string) => {
@@ -157,9 +183,18 @@ const delayHistory = (key: string) => {
   return respond;
 };
 
-const delayProspect = () => {
+const delayReceipt = (id: string) => {
   let respond!: () => void;
-  mockChat.prospect = new Promise((resolve) => { respond = resolve; });
+  mockChat.sending[id] = new Promise((resolve) => { respond = resolve; });
+  return () => {
+    delete mockChat.sending[id];
+    respond();
+  };
+};
+
+const delay = (request: 'prospect' | 'draft') => {
+  let respond!: () => void;
+  mockChat[request] = new Promise((resolve) => { respond = resolve; });
   return respond;
 };
 
@@ -177,10 +212,11 @@ const setUpEachTest = () => {
     navigation.isFocused.mockReturnValue(true);
     Object.assign(mockChat, {
       hasInboxPanel: true,
-      isAvailable: true,
       prospect: undefined,
+      draft: undefined,
       history: { kai: ['m1', 'm2'], ali: ['m3'] },
       unsent: [],
+      sending: {},
     });
     setProspectHint('kai', { personUuid: 'kai', name: 'Kai' });
     setProspectHint('ali', { personUuid: 'ali', name: 'Ali' });
@@ -197,8 +233,9 @@ const setUpEachTest = () => {
 
 export {
   act,
+  delay,
   delayHistory,
-  delayProspect,
+  delayReceipt,
   messages,
   mockChat,
   navigation,
@@ -208,6 +245,7 @@ export {
   root,
   scrollToTop,
   sendText,
+  setOnline,
   setUpEachTest,
   switchTo,
   text,

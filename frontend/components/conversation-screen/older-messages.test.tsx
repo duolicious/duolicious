@@ -1,3 +1,4 @@
+import { ScrollView } from 'react-native';
 import {
   act,
   delayHistory,
@@ -5,6 +6,7 @@ import {
   mockChat,
   open,
   receive,
+  root,
   scrollToTop,
   setUpEachTest,
   switchTo,
@@ -13,6 +15,7 @@ import {
 setUpEachTest();
 
 test('older messages load after the previous chat ran out of them', async () => {
+  mockChat.history.kaim1 = [];
   await open();
   await scrollToTop();
 
@@ -24,6 +27,7 @@ test('older messages load after the previous chat ran out of them', async () => 
 });
 
 test('older messages load when the next chat is scrolled straight to its top', async () => {
+  mockChat.history.kaim1 = [];
   await open();
   await scrollToTop();
 
@@ -45,20 +49,21 @@ test('older messages load even if the previous chat is stuck loading them', asyn
   expect(messages()).toEqual(['m2', 'm3']);
 });
 
-test('a page of older messages doesn’t show up in the next chat', async () => {
-  await open();
+test('a page of older messages doesn’t show up in the next chat or scroll it', async () => {
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await switchTo('ali');
   await act(async () => respond(['m0']));
 
   expect(messages()).toEqual(['m3']);
+  expect(root().findByType(ScrollView).instance.scrollTo).not.toHaveBeenCalled();
 });
 
 test('messages that arrive while older ones load stay', async () => {
-  await open();
   const respond = delayHistory('kaim1');
+  await open();
   await scrollToTop();
 
   await receive('m3');
